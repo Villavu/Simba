@@ -435,11 +435,11 @@ procedure TLZMAEncoder.Hash4Calc(Cur: Int32; out H2, H3, HV: UInt32);
 var
   Temp: UInt32;
 begin
-  Temp := CRC32_TABLE[Buf[Cur]] xor UInt32(Buf[Cur + 1]);
+  Temp := CRC32_SLICES[0, Buf[Cur]] xor UInt32(Buf[Cur + 1]);
   H2 := Temp and (HASH_2_SIZE - 1);
   Temp := Temp xor (UInt32(Buf[Cur + 2]) shl 8);
   H3 := Temp and (HASH_3_SIZE - 1);
-  HV := (Temp xor (CRC32_TABLE[Buf[Cur + 3]] shl 5)) and HASH_MASK;
+  HV := (Temp xor (CRC32_SLICES[0, Buf[Cur + 3]] shl 5)) and HASH_MASK;
 end;
 
 // Offset starts at CYCLIC_SIZE so an empty hash slot reads as too far back.
