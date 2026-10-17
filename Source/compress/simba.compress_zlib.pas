@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  simba.compress_zlib_deflate;
+  simba.compress_deflate;
 
 function Adler32(Data: PByte; Len: PtrUInt): UInt32;
 const

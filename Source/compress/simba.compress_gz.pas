@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  simba.crc, simba.compress_zlib_deflate;
+  simba.crc, simba.compress_deflate;
 
 const
   HEADER_SIZE = 10;

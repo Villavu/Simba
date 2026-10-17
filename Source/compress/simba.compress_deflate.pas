@@ -17,8 +17,9 @@
     FlushBlock        _tr_flush_block   trees.c
     InflateTable      inflate_table     inftrees.c
     TInflateState.Run inflate           inflate.c
+    TInflateState.Fast inflate_fast     inffast.c
 }
-unit simba.compress_zlib_deflate;
+unit simba.compress_deflate;
 
 {$i simba.inc}
 
@@ -32,6 +33,8 @@ function DeflateBound(InSize: PtrUInt): PtrUInt;
 
 function Deflate(InData: PByte; InSize: PtrUInt; OutData: PByte): PtrUInt;
 procedure Inflate(InData: PByte; InSize: PtrUInt; var OutData: PByte; OutOffset: PtrUInt; out OutSize: Int64; out InUsed: PtrUInt);
+// Into exactly OutSize bytes at OutData, which is what the stream must hold.
+procedure InflateTo(InData: PByte; InSize: PtrUInt; OutData: PByte; OutSize: PtrUInt);
 
 implementation
 
@@ -74,6 +77,12 @@ const
   STORED_OVERHEAD = 8;
   BOUND_SLACK     = 64; // headroom over the worst case, which is never reached
   GROW_MIN        = 4096; // first size a growing output buffer takes
+
+  // inflate_fast needs a word of input to refill from and room for the longest
+  // match plus what a word copy runs past it
+  FAST_IN   = 8;
+  FAST_OUT  = MAX_MATCH + 32;
+  FAST_GROW = 65536; // a growing output buffer keeps this much ahead for it
 
   CL_ORDER: array[0..CL_CODES-1] of Byte = (16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15);
   CL_EXTRA: array[0..CL_CODES-1] of Byte = (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,3,7);
@@ -288,7 +297,7 @@ type
     SrcSize: Int32;
 
     Dst, DstStart: PByte;
-    BitBuf: UInt32;
+    BitBuf: UInt64;
     BitCount: Int32;
 
     Head: array[0..HASH_SIZE-1] of Int32;
@@ -316,7 +325,7 @@ type
 
     procedure PutBits(Value: UInt32; Count: Int32); inline;
     procedure AlignByte;
-    procedure SendCode(Code: Int32; const Tree: array of TTreeNode); inline;
+    procedure SendCode(constref Node: TTreeNode); inline;
 
     procedure ClearFreqs;
     function HashAt(Pos: Int32): UInt32; inline;
@@ -337,33 +346,36 @@ type
     function Finish: PtrUInt;
   end;
 
+// whole 32 bit words out of a 64 bit buffer
 procedure TDeflateState.PutBits(Value: UInt32; Count: Int32);
 begin
-  BitBuf := BitBuf or (Value shl BitCount);
+  BitBuf := BitBuf or (UInt64(Value) shl BitCount);
   Inc(BitCount, Count);
-  while (BitCount >= 8) do
+  if (BitCount >= 32) then
+  begin
+    PUInt32(Dst)^ := NtoLE(UInt32(BitBuf));
+    Inc(Dst, 4);
+    BitBuf := BitBuf shr 32;
+    Dec(BitCount, 32);
+  end;
+end;
+
+procedure TDeflateState.AlignByte;
+begin
+  while (BitCount > 0) do
   begin
     Dst^ := Byte(BitBuf);
     Inc(Dst);
     BitBuf := BitBuf shr 8;
     Dec(BitCount, 8);
   end;
+  BitBuf := 0;
+  BitCount := 0;
 end;
 
-procedure TDeflateState.AlignByte;
+procedure TDeflateState.SendCode(constref Node: TTreeNode);
 begin
-  if (BitCount > 0) then
-  begin
-    Dst^ := Byte(BitBuf);
-    Inc(Dst);
-    BitBuf := 0;
-    BitCount := 0;
-  end;
-end;
-
-procedure TDeflateState.SendCode(Code: Int32; const Tree: array of TTreeNode);
-begin
-  PutBits(Tree[Code].Code, Tree[Code].Len);
+  PutBits(Node.Code, Node.Len);
 end;
 
 procedure TDeflateState.ClearFreqs;
@@ -697,7 +709,7 @@ begin
     else if (Count < MinCount) then
     begin
       repeat
-        SendCode(CurLen, ClTree);
+        SendCode(ClTree[CurLen]);
         Dec(Count);
       until (Count = 0);
     end
@@ -705,19 +717,19 @@ begin
     begin
       if (CurLen <> PrevLen) then
       begin
-        SendCode(CurLen, ClTree);
+        SendCode(ClTree[CurLen]);
         Dec(Count);
       end;
-      SendCode(16, ClTree);
+      SendCode(ClTree[16]);
       PutBits(Count - 3, 2);
     end
     else if (Count <= 10) then
     begin
-      SendCode(17, ClTree);
+      SendCode(ClTree[17]);
       PutBits(Count - 3, 3);
     end else
     begin
-      SendCode(18, ClTree);
+      SendCode(ClTree[18]);
       PutBits(Count - 11, 7);
     end;
 
@@ -784,24 +796,24 @@ begin
     Lit := LitBuf[I];
 
     if (Dist = 0) then
-      SendCode(Lit, LitCodes)
+      SendCode(LitCodes[Lit])
     else
     begin
       Code := LenCodeTab[Lit];
-      SendCode(Code + 257, LitCodes);
+      SendCode(LitCodes[Code + 257]);
       Extra := LEN_EXTRA[Code];
       if (Extra <> 0) then
         PutBits((Lit + MIN_MATCH) - LEN_BASE[Code], Extra);
 
       Code := DistCodeOf(Dist);
-      SendCode(Code, DistCodes);
+      SendCode(DistCodes[Code]);
       Extra := DIST_EXTRA[Code];
       if (Extra <> 0) then
         PutBits(Dist - DIST_BASE[Code], Extra);
     end;
   end;
 
-  SendCode(END_BLOCK, LitCodes);
+  SendCode(LitCodes[END_BLOCK]);
 end;
 
 procedure TDeflateState.FlushBlock(EndPos: Int32; Last: Boolean);
@@ -1379,6 +1391,7 @@ type
 
     Dst: PByte;
     DstPos, DstStart, DstCap: PtrUInt;
+    Fixed: Boolean; // Dst cannot grow
 
     Mode: TInflateMode;
     Last: Boolean;
@@ -1397,6 +1410,7 @@ type
     procedure DropBits(Count: Int32); inline;
     procedure ByteBits; inline;
     procedure EnsureOut(Room: PtrUInt);
+    procedure Fast;
     procedure Run;
   end;
 
@@ -1437,12 +1451,146 @@ procedure TInflateState.EnsureOut(Room: PtrUInt);
 begin
   if (DstPos + Room > DstCap) then
   begin
+    if Fixed then
+      CompressCodecException('deflate stream holds more than %d bytes', [DstCap]);
     if (DstCap < GROW_MIN) then
       DstCap := GROW_MIN;
     while (DstCap < DstPos + Room) do
       DstCap := DstCap * 2;
     ReAllocMem(Dst, DstCap);
   end;
+end;
+
+// Codes until the end of the block or until fewer than FAST_IN bytes of input or
+// FAST_OUT of output are left. zlib's hold is 64 bits here and refilled a word
+// at a time, to 56 bits or more, which covers a length and distance with their
+// extra bits. Matches are copied a word at a time, which can write past the
+// match but never past FAST_OUT.
+procedure TInflateState.Fast;
+var
+  Hold, Value: UInt64;
+  Bits, Op, Count, Distance: PtrUInt;
+  Input, InputLast, Output, Beg, Stop, From, Put: PByte;
+  LMask, DMask: UInt32;
+  Here: TCode;
+label
+  DoLen, DoDist;
+begin
+  Hold := BitBuf;
+  Bits := BitCount;
+  Input := Src;
+  InputLast := SrcEnd - FAST_IN;
+  Beg := Dst + DstStart;
+  Output := Dst + DstPos;
+  Stop := Dst + DstCap - FAST_OUT;
+  LMask := (UInt32(1) shl LenBits) - 1;
+  DMask := (UInt32(1) shl DistBits) - 1;
+
+  repeat
+    // the bits above Bits are the next bytes, so loading them again is harmless
+    Hold := Hold or (LEtoN(PUInt64(Input)^) shl Bits);
+    Inc(Input, (63 - Bits) shr 3);
+    Bits := Bits or 56;
+
+    Here := LenCode[Hold and LMask];
+  DoLen:
+    Op := Here.Bits;
+    Hold := Hold shr Op;
+    Dec(Bits, Op);
+    Op := Here.Op;
+    if (Op = 0) then
+    begin
+      Output^ := Byte(Here.Val);
+      Inc(Output);
+    end
+    else if (Op and 16 <> 0) then
+    begin
+      Count := Here.Val;
+      Op := Op and 15;
+      if (Op <> 0) then
+      begin
+        Inc(Count, Hold and ((UInt32(1) shl Op) - 1));
+        Hold := Hold shr Op;
+        Dec(Bits, Op);
+      end;
+
+      Here := DistCode[Hold and DMask];
+    DoDist:
+      Op := Here.Bits;
+      Hold := Hold shr Op;
+      Dec(Bits, Op);
+      Op := Here.Op;
+      if (Op and 16 <> 0) then
+      begin
+        Distance := Here.Val;
+        Op := Op and 15;
+        if (Op <> 0) then
+        begin
+          Inc(Distance, Hold and ((UInt32(1) shl Op) - 1));
+          Hold := Hold shr Op;
+          Dec(Bits, Op);
+        end;
+        if (Distance > PtrUInt(Output - Beg)) then
+          CompressCodecException('invalid distance too far back');
+
+        From := Output - Distance;
+        Put := Output;
+        Inc(Output, Count);
+        if (Distance >= 8) then
+        begin
+          // each word reads only bytes already written
+          repeat
+            PUInt64(Put)^ := PUInt64(From)^;
+            PUInt64(Put + 8)^ := PUInt64(From + 8)^;
+            Inc(Put, 16);
+            Inc(From, 16);
+          until (Put >= Output);
+        end
+        else if (Distance = 1) then
+        begin
+          Value := UInt64(From^) * $0101010101010101;
+          repeat
+            PUInt64(Put)^ := Value;
+            PUInt64(Put + 8)^ := Value;
+            Inc(Put, 16);
+          until (Put >= Output);
+        end else
+        begin
+          repeat
+            Put^ := From^;
+            Inc(Put);
+            Inc(From);
+          until (Put >= Output);
+        end;
+      end
+      else if (Op and 64 = 0) then
+      begin
+        Here := DistCode[Here.Val + (Hold and ((UInt32(1) shl Op) - 1))];
+        goto DoDist;
+      end else
+        CompressCodecException('invalid distance code');
+    end
+    else if (Op and 64 = 0) then
+    begin
+      Here := LenCode[Here.Val + (Hold and ((UInt32(1) shl Op) - 1))];
+      goto DoLen;
+    end
+    else if (Op and 32 <> 0) then
+    begin
+      Mode := imType;
+      Break;
+    end else
+      CompressCodecException('invalid literal/length code');
+  until (Input >= InputLast) or (Output >= Stop);
+
+  // whole bytes left in the hold go back to the input
+  Count := Bits shr 3;
+  Dec(Input, Count);
+  Dec(Bits, Count shl 3);
+  BitBuf := Hold and ((UInt32(1) shl Bits) - 1);
+  BitCount := Bits;
+  Src := Input;
+  DstPos := Output - Dst;
 end;
 
 procedure TInflateState.Run;
@@ -1622,6 +1770,18 @@ begin
 
       imLen:
         begin
+          // inflate.c hands the bulk of a block to inflate_fast
+          if (SrcEnd - Src > FAST_IN) then
+          begin
+            if not Fixed then
+              EnsureOut(FAST_GROW);
+            if (DstCap - DstPos > FAST_OUT) then
+            begin
+              Fast();
+              Continue;
+            end;
+          end;
+
           repeat
             Here := LenCode[BitsOf(LenBits)];
             if (Here.Bits <= BitCount) then
@@ -1762,6 +1922,22 @@ begin
   InUsed := PtrUInt(State.Src - InData) - PtrUInt(State.BitCount div 8);
   if (InUsed > InSize) then
     InUsed := InSize;
+end;
+
+procedure InflateTo(InData: PByte; InSize: PtrUInt; OutData: PByte; OutSize: PtrUInt);
+var
+  State: TInflateState;
+begin
+  State := Default(TInflateState);
+  State.Src := InData;
+  State.SrcEnd := InData + InSize;
+  State.Dst := OutData;
+  State.DstCap := OutSize;
+  State.Fixed := True;
+  State.Run();
+
+  if (State.DstPos <> OutSize) then
+    CompressCodecException('deflate stream holds %d bytes, not %d', [State.DstPos, OutSize]);
 end;
 
 end.
