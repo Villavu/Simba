@@ -48,46 +48,33 @@ uses
   simba.component_button;
 
 type
+  // As wide as the message wrapped to half the monitor.
   TSimbaDialog = class(TForm)
   private type
     TLabelProtectedAccess = class(TLabel);
   private const
-    ButtonTexts: array[ESimbaDialogButton] of String = ('Yes', 'No', 'Ok', 'Cancel', 'Abort', 'Retry', 'Ignore', 'All', 'No to all', 'Yes to all', 'Close');
+    ButtonTexts: array[ESimbaDialogButton] of String = ('Yes', 'No', 'OK', 'Cancel', 'Abort', 'Retry', 'Ignore', 'All', 'No to all', 'Yes to all', 'Close');
     ButtonIcons: array[ESimbaDialogIcon] of Integer = (0, idDialogError, idDialogWarning, idDialogInfo);
+    // at 96 DPI
+    SPACING = 15;
+    BUTTON_SPACING = 5;
+    BUTTON_PADDING = 17;
   private
     FIcon: TImage;
     FMessageLabel: TLabel;
-    FMainPanel: TPanel;
     FButtonPanel: TPanel;
 
-    procedure AddButtons(Buttons: ESimbaDialogButtons);
-    procedure SetIcon(AIcon: ESimbaDialogIcon);
     procedure DoButtonClick(Sender: TObject);
   protected
     procedure CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean); override;
+    // Escape closes, as the title bar's X does
+    procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
+    // the button clicked; CLOSE if closed without one
     DialogResult: ESimbaDialogButton;
 
     constructor Create(AIcon: ESimbaDialogIcon; AButtons: ESimbaDialogButtons; ATitle, AMessage: String); reintroduce;
   end;
-
-procedure TSimbaDialog.CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean);
-var
-  W, H: Integer;
-  I: Integer;
-  ButtonsWidth: Integer;
-begin
-  inherited CalculatePreferredSize(PreferredWidth, PreferredHeight, WithThemeSpace);
-
-  W := 0;
-  H := 0;
-  TLabelProtectedAccess(FMessageLabel).CalculateSize(Monitor.Width div 2, W, H);
-
-  ButtonsWidth := 0;
-  for I := 0 to FButtonPanel.ControlCount - 1 do
-    ButtonsWidth += FButtonPanel.Controls[I].Width;
-  PreferredWidth := FMessageLabel.Left + FMessageLabel.BorderSpacing.Right + Max(W, ButtonsWidth);
-end;
 
 procedure TSimbaDialog.DoButtonClick(Sender: TObject);
 begin
@@ -95,76 +82,98 @@ begin
   Close();
 end;
 
-procedure TSimbaDialog.AddButtons(Buttons: ESimbaDialogButtons);
+// Worked out rather than read from the controls' bounds, which aren't laid out yet. Anchored
+// siblings share the larger of their spacings, so the icon and message have one gap between them.
+procedure TSimbaDialog.CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean);
 var
-  ButtonTyp: ESimbaDialogButton;
-  Button: TSimbaButton;
+  TextWidth, TextHeight, ButtonsWidth, W, H, I: Integer;
 begin
-  for ButtonTyp in Buttons do
+  inherited CalculatePreferredSize(PreferredWidth, PreferredHeight, WithThemeSpace);
+
+  TextWidth := 0;
+  TextHeight := 0;
+  TLabelProtectedAccess(FMessageLabel).CalculateSize(Monitor.Width div 2, TextWidth, TextHeight);
+  TextWidth += FMessageLabel.BorderSpacing.Around * 2;
+  if FIcon.Visible then
+    TextWidth += FIcon.Width + FIcon.BorderSpacing.Around;
+
+  ButtonsWidth := 0;
+  for I := 0 to FButtonPanel.ControlCount - 1 do
   begin
-    Button := TSimbaButton.Create(Self);
-    Button.Parent := FButtonPanel;
-    Button.Caption := ButtonTexts[ButtonTyp];
-    Button.AutoSize := True;
-    Button.Align := alRight;
-    Button.BorderSpacing.Around := 5;
-    Button.Tag := Ord(ButtonTyp);
-    Button.OnClick := @DoButtonClick;
+    W := 0;
+    H := 0;
+    FButtonPanel.Controls[I].GetPreferredSize(W, H);
+    ButtonsWidth += W + FButtonPanel.Controls[I].BorderSpacing.Around * 2;
+  end;
+
+  PreferredWidth := Max(TextWidth, ButtonsWidth);
+end;
+
+procedure TSimbaDialog.KeyDown(var Key: Word; Shift: TShiftState);
+begin
+  inherited KeyDown(Key, Shift);
+
+  if (Key = VK_ESCAPE) then
+  begin
+    Key := 0;
+    Close();
   end;
 end;
 
-procedure TSimbaDialog.SetIcon(AIcon: ESimbaDialogIcon);
-begin
-  if (AIcon = ESimbaDialogIcon.NONE) then
-    FIcon.Visible := False
-  else
-    DialogGlyphs.GetBitmap(DialogGlyphs.DialogIcon[ButtonIcons[AIcon]], FIcon.Picture.Bitmap);
-end;
-
 constructor TSimbaDialog.Create(AIcon: ESimbaDialogIcon; AButtons: ESimbaDialogButtons; ATitle, AMessage: String);
+var
+  MainPanel: TPanel;
+  ButtonType: ESimbaDialogButton;
+  Button: TSimbaButton;
 begin
   CreateNew(Application);
 
-  // default to cancel for when close button is clicked
-  DialogResult := ESimbaDialogButton.CANCEL;
+  DialogResult := ESimbaDialogButton.CLOSE;
 
+  Caption := ATitle;
+  BorderStyle := bsDialog;
+  Position := poScreenCenter;
+  KeyPreview := True;
   Constraints.MinWidth := Scale96ToScreen(200);
   Constraints.MinHeight := Scale96ToScreen(100);
-  Caption := ATitle;
-  Position := poScreenCenter;
   AutoSize := True;
 
-  FMainPanel := TPanel.Create(Self);
-  FMainPanel.Parent := Self;
-  FMainPanel.Align := alClient;
-  FMainPanel.Color := SimbaComponentTheme.ColorBackground;
-  FMainPanel.AutoSize := True;
-  FMainPanel.BevelOuter := bvNone;
+  MainPanel := TPanel.Create(Self);
+  MainPanel.Parent := Self;
+  MainPanel.Align := alClient;
+  MainPanel.Color := SimbaComponentTheme.ColorBackground;
+  MainPanel.AutoSize := True;
+  MainPanel.BevelOuter := bvNone;
 
-  FIcon := TImage.Create(FMainPanel);
-  FIcon.Parent := FMainPanel;
+  FIcon := TImage.Create(Self);
+  FIcon.Parent := MainPanel;
   FIcon.AutoSize := True;
+  FIcon.BorderSpacing.Around := Scale96ToScreen(SPACING);
+  if (AIcon = ESimbaDialogIcon.NONE) then
+    FIcon.Visible := False
+  else
+    DialogGlyphs.ResolutionForPPI[32, Font.PixelsPerInch, 1].GetBitmap(DialogGlyphs.DialogIcon[ButtonIcons[AIcon]], FIcon.Picture.Bitmap); // 32 at 96 DPI
 
+  // right of the icon, or of the panel's edge while it is hidden; both centered down the panel
   FMessageLabel := TLabel.Create(Self);
-  FMessageLabel.Parent := FMainPanel;
+  FMessageLabel.Parent := MainPanel;
   FMessageLabel.Anchors := [akLeft, akTop, akRight];
-  FMessageLabel.AnchorSide[akLeft].Side := asrRight;
   FMessageLabel.AnchorSide[akLeft].Control := FIcon;
+  FMessageLabel.AnchorSide[akLeft].Side := asrRight;
+  FMessageLabel.AnchorSide[akRight].Control := MainPanel;
   FMessageLabel.AnchorSide[akRight].Side := asrRight;
-  FMessageLabel.AnchorSide[akRight].Control := FMainPanel;
+  FMessageLabel.AnchorSide[akTop].Control := MainPanel;
   FMessageLabel.AnchorSide[akTop].Side := asrCenter;
-  FMessageLabel.AnchorSide[akTop].Control := FMainPanel;
   FMessageLabel.Font.Color := SimbaComponentTheme.ColorFont;
   FMessageLabel.WordWrap := True;
-  FMessageLabel.BorderSpacing.Around := 15;
+  FMessageLabel.BorderSpacing.Around := Scale96ToScreen(SPACING);
   FMessageLabel.Caption := AMessage;
 
   FIcon.Anchors := [akLeft, akTop];
-  FIcon.AnchorSide[akLeft].Control := FMainPanel;
+  FIcon.AnchorSide[akLeft].Control := MainPanel;
   FIcon.AnchorSide[akLeft].Side := asrLeft;
-  FIcon.AnchorSide[akTop].Side := asrCenter;
   FIcon.AnchorSide[akTop].Control := FMessageLabel;
-  FIcon.BorderSpacing.Around := 15;
+  FIcon.AnchorSide[akTop].Side := asrCenter;
 
   FButtonPanel := TPanel.Create(Self);
   FButtonPanel.Parent := Self;
@@ -173,19 +182,31 @@ begin
   FButtonPanel.AutoSize := True;
   FButtonPanel.BevelOuter := bvNone;
 
-  SetIcon(AIcon);
-  AddButtons(AButtons);
+  for ButtonType in AButtons do
+  begin
+    Button := TSimbaButton.Create(Self);
+    Button.Parent := FButtonPanel;
+    Button.Caption := ButtonTexts[ButtonType];
+    Button.XPadding := BUTTON_PADDING;
+    Button.AutoSize := True;
+    Button.Align := alRight;
+    Button.BorderSpacing.Around := Scale96ToScreen(BUTTON_SPACING);
+    Button.Tag := Ord(ButtonType);
+    Button.OnClick := @DoButtonClick;
+  end;
 end;
 
 function ShowDialog(Icon: ESimbaDialogIcon; Buttons: ESimbaDialogButtons; Title, Msg: String): ESimbaDialogButton;
+var
+  Dialog: TSimbaDialog;
 begin
-  with TSimbaDialog.Create(Icon, Buttons, Title, Msg) do
+  Dialog := TSimbaDialog.Create(Icon, Buttons, Title, Msg);
   try
-    ShowModal();
+    Dialog.ShowModal();
 
-    Result := DialogResult;
+    Result := Dialog.DialogResult;
   finally
-    Free();
+    Dialog.Free();
   end;
 end;
 
@@ -201,7 +222,7 @@ end;
 
 procedure ShowErrorDialog(Title: String; Err: String; Args: array of const);
 begin
-  ShowDialog(ESimbaDialogIcon.INFO, [ESimbaDialogButton.OK], Title, Err.Format(Args));
+  ShowDialog(ESimbaDialogIcon.ERROR, [ESimbaDialogButton.OK], Title, Err.Format(Args));
 end;
 
 procedure ShowErrorDialog(Title: String; Err: TStringArray; Args: array of const);
@@ -216,16 +237,20 @@ begin
   Result := '';
 
   Dialog := TSaveDialog.Create(nil);
-  Dialog.Filter := Filter;
-  Dialog.Options := Dialog.Options + [ofOverwritePrompt];
-  Dialog.InitialDir := IfThen(InitialDir = '', Application.Location, InitialDir);
-  if Dialog.Execute() then
-  begin
-    Result := Dialog.FileName;
-    if (DefaultExt <> '') and (ExtractFileExt(Result) = '') then
-      Result := ChangeFileExt(Result, DefaultExt);
+  try
+    Dialog.Filter := Filter;
+    Dialog.DefaultExt := DefaultExt; // added before the overwrite prompt checks the name
+    Dialog.Options := Dialog.Options + [ofOverwritePrompt];
+    Dialog.InitialDir := IfThen(InitialDir = '', Application.Location, InitialDir);
+    if Dialog.Execute() then
+    begin
+      Result := Dialog.FileName;
+      if (DefaultExt <> '') and (ExtractFileExt(Result) = '') then
+        Result := ChangeFileExt(Result, DefaultExt);
+    end;
+  finally
+    Dialog.Free();
   end;
-  Dialog.Free();
 end;
 
 end.
