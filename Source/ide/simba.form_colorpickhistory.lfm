@@ -7,7 +7,6 @@ object SimbaColorPickHistoryForm: TSimbaColorPickHistoryForm
   DesignTimePPI = 192
   LCLVersion = '4.0.0.4'
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
   object ContextMenu: TPopupMenu
     OnPopup = ContextMenuPopup
     Left = 96

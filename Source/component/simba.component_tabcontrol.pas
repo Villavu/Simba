@@ -10,7 +10,7 @@ unit simba.component_tabcontrol;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, ImgList, Menus,
+  Classes, SysUtils, Forms, Controls, Graphics, ImgList, Menus,
   attabs,
   simba.base;
 
@@ -52,10 +52,13 @@ type
     FTabCanChangeEvent: TTabCanChangeEvent;
     FTabChangeEvent: TTabChangeEvent;
     FDefaultTitle: String;
+    FActiveTab: TSimbaTab; // last passed to OnTabChange, nil once freed
 
     function GetTabUID: Int64;
     function GetTabHeight: Integer;
+    procedure UpdateTabHeight;
 
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure ShowControl(AControl: TControl); override;
     procedure FontChanged(Sender: TObject); override;
     procedure Paint; override;
@@ -134,42 +137,18 @@ implementation
 
 uses
   simba.component_theme,
+  simba.misc,
   simba.ide_utils;
 
-function TSimbaTab.GetImageIndex: TImageIndex;
-begin
-  Result := GetTabData().TabImageIndex;
-end;
-
-function TSimbaTab.GetTabControl: TSimbaTabControl;
-begin
-  Result := Owner as TSimbaTabControl;
-end;
-
-procedure TSimbaTab.SetImageIndex(Value: TImageIndex);
-begin
-  GetTabData().TabImageIndex := Value;
-end;
-
-constructor TSimbaTab.Create(AOwner: TComponent);
-begin
-  inherited Create(AOwner);
-  FUID := TabControl.GetTabUID();
-  ControlStyle := ControlStyle + [csOpaque];
-end;
-
-function TSimbaTab.GetTabData: TATTabData;
+procedure TSimbaTab.TextChanged;
 var
-  I: Integer;
+  Data: TATTabData;
 begin
-  Result := nil;
+  inherited TextChanged();
 
-  with TabControl.FTabs do
-  begin
-    I := FindTabByObject(Self);
-    if (I > -1) then
-      Result := GetTabData(I);
-  end;
+  Data := GetTabData();
+  if (Data <> nil) then
+    Data.TabCaption := Caption;
 end;
 
 function TSimbaTab.GetIsActiveTab: Boolean;
@@ -177,130 +156,42 @@ begin
   Result := TabControl.ActiveTab = Self;
 end;
 
-procedure TSimbaTab.TextChanged;
+function TSimbaTab.GetImageIndex: TImageIndex;
 var
-  I: Integer;
+  Data: TATTabData;
 begin
-  inherited TextChanged();
-
-  with TabControl.FTabs do
-  begin
-    I := FindTabByObject(Self);
-    if (I > -1) then
-      GetTabData(I).TabCaption := Self.Caption;
-  end;
-end;
-
-function TSimbaTabControl.GetActiveTab: TSimbaTab;
-begin
-  Result := GetTabByIndex(FTabs.TabIndex);
-end;
-
-function TSimbaTabControl.GetTabByIndex(Index: Integer): TSimbaTab;
-begin
-  if (FTabs.GetTabData(Index) <> nil) then
-    Result := TSimbaTab(FTabs.GetTabData(Index).TabObject)
+  Data := GetTabData();
+  if (Data <> nil) then
+    Result := Data.TabImageIndex
   else
-    Result := nil;
+    Result := -1;
 end;
 
-function TSimbaTabControl.GetTabCount: Integer;
+function TSimbaTab.GetTabControl: TSimbaTabControl;
 begin
-  Result := FTabs.TabCount;
+  Result := Owner as TSimbaTabControl;
 end;
 
-procedure TSimbaTabControl.SetActiveTab(Value: TSimbaTab);
+function TSimbaTab.GetTabData: TATTabData;
 begin
-  if (Value <> nil) then
-    FTabs.TabIndex := FTabs.FindTabByObject(Value);
+  Result := TabControl.FTabs.GetTabData(TabControl.FTabs.FindTabByObject(Self));
 end;
 
-function TSimbaTabControl.GetCanAddTabOnDoubleClick: Boolean;
+procedure TSimbaTab.SetImageIndex(Value: TImageIndex);
+var
+  Data: TATTabData;
 begin
-  Result := FTabs.OptMouseDoubleClickPlus;
+  Data := GetTabData();
+  if (Data <> nil) then
+    Data.TabImageIndex := Value;
 end;
 
-function TSimbaTabControl.GetCanMoveTabs: Boolean;
+constructor TSimbaTab.Create(AOwner: TComponent);
 begin
-  Result := FTabs.OptMouseDragEnabled;
-end;
+  inherited Create(AOwner);
 
-procedure TSimbaTabControl.SetCanAddTabOnDoubleClick(Value: Boolean);
-begin
-  FTabs.OptMouseDoubleClickPlus := Value;
-end;
-
-procedure TSimbaTabControl.SetCanMoveTabs(Value: Boolean);
-begin
-  FTabs.OptMouseDragEnabled := Value;
-end;
-
-function TSimbaTabControl.GetShowCloseButtons: Boolean;
-begin
-  Result := FTabs.OptShowXButtons = atbxShowAll;
-end;
-
-procedure TSimbaTabControl.SetShowCloseButtons(Value: Boolean);
-begin
-  if Value then
-    FTabs.OptShowXButtons := atbxShowAll
-  else
-    FTabs.OptShowXButtons := atbxShowNone;
-end;
-
-function TSimbaTabControl.GetIsClickingCloseButton: Boolean;
-begin
-  Result := FTabs.IsClickingCloseButton;
-end;
-
-function TSimbaTabControl.GetOnMouseDown: TMouseEvent;
-begin
-  Result := FTabs.OnMouseDown;
-end;
-
-function TSimbaTabControl.GetOnMouseUp: TMouseEvent;
-begin
-  Result := FTabs.OnMouseUp;
-end;
-
-function TSimbaTabControl.GetOnMouseLeave: TNotifyEvent;
-begin
-  Result := FTabs.OnMouseLeave;
-end;
-
-function TSimbaTabControl.GetOnMouseMove: TMouseMoveEvent;
-begin
-  Result := FTabs.OnMouseMove;
-end;
-
-procedure TSimbaTabControl.SetOnMouseDown(Value: TMouseEvent);
-begin
-  FTabs.OnMouseDown := Value;
-end;
-
-procedure TSimbaTabControl.SetOnMouseUp(Value: TMouseEvent);
-begin
-  FTabs.OnMouseUp := Value;
-end;
-
-procedure TSimbaTabControl.SetOnMouseLeave(Value: TNotifyEvent);
-begin
-  FTabs.OnMouseLeave := Value;
-end;
-
-procedure TSimbaTabControl.SetOnMouseMove(Value: TMouseMoveEvent);
-begin
-  FTabs.OnMouseMove := Value;
-end;
-
-function TSimbaTabControl.GetImages: TImageList;
-begin
-  Result := FTabs.Images;
-end;
-
-procedure TSimbaTabControl.SetImages(AValue: TImageList);
-begin
-  FTabs.Images := AValue;
+  FUID := TabControl.GetTabUID();
+  ControlStyle := ControlStyle + [csOpaque];
 end;
 
 function TSimbaTabControl.GetTabUID: Int64;
@@ -316,7 +207,7 @@ begin
   with TBitmap.Create() do
   try
     Canvas.Font := Self.Font;
-    Canvas.Font.Size := Round(Abs(GetFontData(Canvas.Font.Handle).Height) * 72 / Canvas.Font.PixelsPerInch);
+    Canvas.Font.Size := GetFontSize(Self);
 
     FontHeight := Canvas.TextHeight('Tay');
   finally
@@ -324,6 +215,20 @@ begin
   end;
 
   Result := Max(FontHeight, ImageWidthForDPI(Canvas.Font.PixelsPerInch)) + Scale96ToScreen(8);
+end;
+
+procedure TSimbaTabControl.UpdateTabHeight;
+begin
+  FTabs.Height := GetTabHeight();
+  FTabs.OptTabHeight := FTabs.Height;
+end;
+
+procedure TSimbaTabControl.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+
+  if (Operation = opRemove) and (AComponent = FActiveTab) then
+    FActiveTab := nil;
 end;
 
 procedure TSimbaTabControl.ShowControl(AControl: TControl);
@@ -349,15 +254,18 @@ begin
 
   if (FTabs <> nil) then
   begin
-    FTabs.Height := GetTabHeight();
-    FTabs.OptTabHeight := FTabs.Height;
+    FTabs.ColorFont := SimbaComponentTheme.FontColor(Font);
+    UpdateTabHeight();
   end;
 end;
 
 procedure TSimbaTabControl.Paint;
 begin
   Canvas.Brush.Color := SimbaComponentTheme.ColorActive;
-  Canvas.FillRect(0, FTabs.Height, Width, FTabs.Height + FTabs.BorderSpacing.Bottom);
+  if (FActiveTab = nil) then
+    Canvas.FillRect(0, FTabs.Height, Width, Height)
+  else
+    Canvas.FillRect(0, FTabs.Height, Width, FTabs.Height + FTabs.BorderSpacing.Bottom);
 end;
 
 procedure TSimbaTabControl.CallTabChanged(Data: PtrInt);
@@ -379,14 +287,13 @@ var
   NewTab: TSimbaTab;
 begin
   NewTab := GetTabByIndex(FTabs.TabIndex);
+  if (NewTab = nil) or (NewTab = FActiveTab) then
+    Exit;
+  FActiveTab := NewTab; // before Show: ShowControl sets TabIndex again, which must not re-enter
 
-  if Assigned(NewTab) then
-  begin
-    NewTab.Show();
-
-    if Assigned(FTabChangeEvent) then
-      FTabChangeEvent(Self, NewTab);
-  end;
+  NewTab.Show();
+  if Assigned(FTabChangeEvent) then
+    FTabChangeEvent(Self, NewTab);
 end;
 
 procedure TSimbaTabControl.DoTabPlusClick(Sender: TObject);
@@ -413,6 +320,7 @@ begin
     begin
       Tab.Free();
 
+      // closing the active tab re-selects the same index, which fires no OnTabChanged
       Application.QueueAsyncCall(@CallTabChanged, 0);
     end;
   end;
@@ -435,9 +343,128 @@ begin
 end;
 
 procedure TSimbaTabControl.DoTabChangeQuery(Sender: TObject; ANewTabIndex: Integer; var ACanChange: Boolean);
+var
+  NewTab: TSimbaTab;
 begin
-  if Assigned(FTabCanChangeEvent) and (FTabs.TabIndex <> ANewTabIndex) then
-    FTabCanChangeEvent(Self, GetTabByIndex(FTabs.TabIndex), GetTabByIndex(ANewTabIndex), ACanChange);
+  // compare tabs, not indices: closing or dragging shifts indices before ATTabs asks
+  NewTab := GetTabByIndex(ANewTabIndex);
+  if Assigned(FTabCanChangeEvent) and (NewTab <> FActiveTab) then
+    FTabCanChangeEvent(Self, FActiveTab, NewTab, ACanChange);
+end;
+
+function TSimbaTabControl.GetIsClickingCloseButton: Boolean;
+begin
+  Result := FTabs.IsClickingCloseButton;
+end;
+
+function TSimbaTabControl.GetActiveTab: TSimbaTab;
+begin
+  Result := GetTabByIndex(FTabs.TabIndex);
+end;
+
+function TSimbaTabControl.GetCanAddTabOnDoubleClick: Boolean;
+begin
+  Result := FTabs.OptMouseDoubleClickPlus;
+end;
+
+function TSimbaTabControl.GetCanMoveTabs: Boolean;
+begin
+  Result := FTabs.OptMouseDragEnabled;
+end;
+
+function TSimbaTabControl.GetTabByIndex(Index: Integer): TSimbaTab;
+var
+  Data: TATTabData;
+begin
+  Data := FTabs.GetTabData(Index);
+  if (Data <> nil) then
+    Result := TSimbaTab(Data.TabObject)
+  else
+    Result := nil;
+end;
+
+function TSimbaTabControl.GetTabCount: Integer;
+begin
+  Result := FTabs.TabCount;
+end;
+
+function TSimbaTabControl.GetShowCloseButtons: Boolean;
+begin
+  Result := FTabs.OptShowXButtons = atbxShowAll;
+end;
+
+function TSimbaTabControl.GetOnMouseDown: TMouseEvent;
+begin
+  Result := FTabs.OnMouseDown;
+end;
+
+function TSimbaTabControl.GetOnMouseUp: TMouseEvent;
+begin
+  Result := FTabs.OnMouseUp;
+end;
+
+function TSimbaTabControl.GetOnMouseLeave: TNotifyEvent;
+begin
+  Result := FTabs.OnMouseLeave;
+end;
+
+function TSimbaTabControl.GetOnMouseMove: TMouseMoveEvent;
+begin
+  Result := FTabs.OnMouseMove;
+end;
+
+function TSimbaTabControl.GetImages: TImageList;
+begin
+  Result := FTabs.Images;
+end;
+
+procedure TSimbaTabControl.SetImages(AValue: TImageList);
+begin
+  FTabs.Images := AValue;
+end;
+
+procedure TSimbaTabControl.SetActiveTab(Value: TSimbaTab);
+begin
+  if (Value <> nil) then
+    FTabs.TabIndex := FTabs.FindTabByObject(Value);
+end;
+
+procedure TSimbaTabControl.SetCanAddTabOnDoubleClick(Value: Boolean);
+begin
+  FTabs.OptMouseDoubleClickPlus := Value;
+end;
+
+procedure TSimbaTabControl.SetCanMoveTabs(Value: Boolean);
+begin
+  FTabs.OptMouseDragEnabled := Value;
+end;
+
+procedure TSimbaTabControl.SetShowCloseButtons(Value: Boolean);
+begin
+  if Value then
+    FTabs.OptShowXButtons := atbxShowAll
+  else
+    FTabs.OptShowXButtons := atbxShowNone;
+end;
+
+procedure TSimbaTabControl.SetOnMouseDown(Value: TMouseEvent);
+begin
+  FTabs.OnMouseDown := Value;
+end;
+
+procedure TSimbaTabControl.SetOnMouseUp(Value: TMouseEvent);
+begin
+  FTabs.OnMouseUp := Value;
+end;
+
+procedure TSimbaTabControl.SetOnMouseLeave(Value: TNotifyEvent);
+begin
+  FTabs.OnMouseLeave := Value;
+end;
+
+procedure TSimbaTabControl.SetOnMouseMove(Value: TMouseMoveEvent);
+begin
+  FTabs.OnMouseMove := Value;
 end;
 
 constructor TSimbaTabControl.Create(AOwner: TComponent; TabClass: TSimbaTabClass; ADefaultTitle: String);
@@ -452,14 +479,13 @@ begin
   FTabs := TATTabs.Create(Self);
   FTabs.Parent := Self;
   FTabs.Align := alTop;
-  FTabs.Height := GetTabHeight();
   FTabs.OnTabChanged := @DoTabChanged;
   FTabs.OnTabPlusClick := @DoTabPlusClick;
   FTabs.OnTabMove := @DoTabMoved;
   FTabs.OnTabClose := @DoTabClose;
   FTabs.OnTabChangeQuery := @DoTabChangeQuery;
   FTabs.OnContextPopup := @DoTabRightClick;
-  FTabs.ColorFont := SimbaComponentTheme.ColorFont;
+  FTabs.ColorFont := SimbaComponentTheme.FontColor(Font);
   FTabs.BorderSpacing.Bottom := 5;
 
   FTabs.OptSpaceBeforeText := 12;
@@ -471,11 +497,11 @@ begin
   FTabs.OptSpacer := 0;
   FTabs.OptMouseDoubleClickPlus := True;
   FTabs.OptActiveVisibleOnResize := False;
-  FTabs.OptTabHeight := FTabs.Height;
   FTabs.OptShowFlat := True;
+  UpdateTabHeight();
 
-  FTabs.ColorArrow := SimbaComponentTheme.ColorLine;
-  FTabs.ColorCloseX := SimbaComponentTheme.ColorLine;
+  FTabs.ColorArrow := SimbaComponentTheme.ColorFontHint;
+  FTabs.ColorCloseX := SimbaComponentTheme.ColorFontHint;
   FTabs.ColorBg := SimbaComponentTheme.ColorFrame;
   FTabs.ColorTabPassive := SimbaComponentTheme.ColorActive;
   FTabs.ColorTabOver := SimbaComponentTheme.ColorActive;
@@ -508,13 +534,11 @@ begin
 end;
 
 function TSimbaTabControl.AddTab(Title: String; ATabClass: TSimbaTabClass): TSimbaTab;
-var
-  NeedChangeEvent: Boolean;
 begin
   Result := ATabClass.Create(Self);
   Result.Parent := Self;
 
-  Result.Anchors := [akTop,akBottom, akLeft, akRight];
+  Result.Anchors := [akTop, akBottom, akLeft, akRight];
   Result.AnchorSide[akTop].Control := FTabs;
   Result.AnchorSide[akTop].Side := asrBottom;
   Result.AnchorSide[akBottom].Control := Self;
@@ -522,13 +546,16 @@ begin
   Result.AnchorSide[akRight].Control := Self;
   Result.AnchorSide[akRight].Side := asrRight;
 
-  NeedChangeEvent := FTabs.TabCount = 0;
-
   FTabs.AddTab(FTabs.TabCount, IfThen(Title <> '', Title, FDefaultTitle), Result);
   FTabs.TabIndex := FTabs.TabCount - 1;
 
-  if NeedChangeEvent and Assigned(FTabChangeEvent) then
-    FTabChangeEvent(Self, Result);
+  // ATTabs activates the first tab as it adds it, without OnTabChanged
+  DoTabChanged(FTabs);
+end;
+
+function TSimbaTabControl.DeleteTab(Tab: TSimbaTab): Boolean;
+begin
+  Result := FTabs.DeleteTab(FTabs.FindTabByObject(Tab), True, True);
 end;
 
 procedure TSimbaTabControl.MoveTab(AFrom, ATo: Integer);
@@ -541,11 +568,6 @@ var
   PressedX: Boolean;
 begin
   Result := FTabs.GetTabAt(X, Y, PressedX) = cTabIndexEmptyArea;
-end;
-
-function TSimbaTabControl.DeleteTab(Tab: TSimbaTab): Boolean;
-begin
-  Result := FTabs.DeleteTab(FTabs.FindTabByObject(Tab), True, True);
 end;
 
 function TSimbaTabControl.GetTabAt(X, Y: Integer): TSimbaTab;

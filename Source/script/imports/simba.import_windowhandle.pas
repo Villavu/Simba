@@ -88,12 +88,12 @@ end;
 TWindowHandle.GetPID
 --------------------
 ```
-function TWindowHandle.GetPID: UInt32;
+function TWindowHandle.GetPID: TProcessID;
 ```
 *)
 procedure _LapeWindowHandle_GetPID(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PUInt32(Result)^ := PWindowHandle(Params^[0])^.GetPID();
+  PProcessID(Result)^ := PWindowHandle(Params^[0])^.GetPID();
 end;
 
 (*
@@ -332,12 +332,13 @@ begin
 
     addGlobalType('type UInt64', 'TWindowHandle');
     addGlobalType('array of TWindowHandle', 'TWindowHandleArray');
+    addGlobalType('type Integer', 'TProcessID');
 
     addGlobalFunc('function TWindowHandle.Activate: Boolean;', @_LapeWindowHandle_Activate);
     addGlobalFunc('function TWindowHandle.IsValid: Boolean;', @_LapeWindowHandle_IsValid);
     addGlobalFunc('function TWindowHandle.IsActive: Boolean;', @_LapeWindowHandle_IsActive);
     addGlobalFunc('function TWindowHandle.IsVisible: Boolean;', @_LapeWindowHandle_IsVisible);
-    addGlobalFunc('function TWindowHandle.GetPID: UInt32;', @_LapeWindowHandle_GetPID);
+    addGlobalFunc('function TWindowHandle.GetPID: TProcessID;', @_LapeWindowHandle_GetPID);
     addGlobalFunc('function TWindowHandle.GetRootWindow: TWindowHandle; ', @_LapeWindowHandle_GetRootWindow);
     addGlobalFunc('function TWindowHandle.GetClassName: String;', @_LapeWindowHandle_GetClassName);
     addGlobalFunc('function TWindowHandle.GetTitle: String;', @_LapeWindowHandle_GetTitle);

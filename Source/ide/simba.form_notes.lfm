@@ -10,5 +10,4 @@ object SimbaNotesForm: TSimbaNotesForm
   ShowInTaskBar = stAlways
   LCLVersion = '4.0.0.4'
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
 end

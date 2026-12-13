@@ -3,9 +3,8 @@
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
   --------------------------------------------------------------------------
-  Handles all SynEdit styling for our needs.
-  Each "part" is a different attribute.
-  Will also assign a highlighter to the editor.
+  Gathers an editor's colours (its highlighter's too) as attributes,
+  so they can be edited, saved and loaded as one set.
 }
 unit simba.component_syneditstyler;
 
@@ -14,7 +13,7 @@ unit simba.component_syneditstyler;
 interface
 
 uses
-  Classes, SysUtils,
+  Classes, SysUtils, simba.base,
   SynEdit,
   SynEditHighlighter;
 
@@ -31,7 +30,10 @@ type
   TSimbaSynEditStyler = class(TComponent)
   private
     FAttributes: TSimbaSynEditAttributeArray;
+    // the ones made here; the rest are the editor's, and freed before this, which it owns
+    FOwnedAttributes: TSimbaSynEditAttributeArray;
   public
+    // collects the highlighter's attributes: give the editor its highlighter first
     constructor Create(Editor: TSynEdit); reintroduce;
     destructor Destroy; override;
 
@@ -61,30 +63,6 @@ type
   TSynAttributeProtectedAccess = class(TSynHighlighterAttributes);
   TSynEditProtectedAccess = class(TSynEdit);
 
-  TBackgroundColorAttribute = class(TSimbaSynEditCustomAttribute)
-  protected
-    procedure DoChange; override;
-    procedure Init; override;
-  end;
-
-  TIndentColorAttribute = class(TSimbaSynEditCustomAttribute)
-  protected
-    procedure DoChange; override;
-    procedure Init; override;
-  end;
-
-  TCaretColorAttribute = class(TSimbaSynEditCustomAttribute)
-  protected
-    procedure DoChange; override;
-    procedure Init; override;
-  end;
-
-  TGutterColorAttribute = class(TSimbaSynEditCustomAttribute)
-  protected
-    procedure DoChange; override;
-    procedure Init; override;
-  end;
-
   TGutterColorModifiedAttribute = class(TSimbaSynEditCustomAttribute)
   protected
     procedure DoChange; override;
@@ -98,6 +76,32 @@ type
   end;
 
   TRightEdgeColorAttribute = class(TSimbaSynEditCustomAttribute)
+  protected
+    procedure DoChange; override;
+    procedure Init; override;
+  end;
+
+  TGutterColorAttribute = class(TSimbaSynEditCustomAttribute)
+  protected
+    procedure DoChange; override;
+    procedure Init; override;
+  end;
+
+  TIndentColorAttribute = class(TSimbaSynEditCustomAttribute)
+  protected
+    procedure DoChange; override;
+    procedure Init; override;
+  end;
+
+  TBackgroundColorAttribute = class(TSimbaSynEditCustomAttribute)
+  protected
+    FCaret: TSynHighlighterAttributes; // its colour is worked out against the background
+
+    procedure DoChange; override;
+    procedure Init; override;
+  end;
+
+  TCaretColorAttribute = class(TSimbaSynEditCustomAttribute)
   protected
     procedure DoChange; override;
     procedure Init; override;
@@ -230,6 +234,8 @@ begin
     Exit;
 
   FEditor.Color := Foreground;
+  if (FCaret <> nil) then
+    TSynAttributeProtectedAccess(FCaret).Changed();
   FEditor.Invalidate();
 end;
 
@@ -317,10 +323,14 @@ constructor TSimbaSynEditStyler.Create(Editor: TSynEdit);
     end;
 
     FAttributes += [Attribute];
+    if (Attribute is TSimbaSynEditCustomAttribute) then
+      FOwnedAttributes += [Attribute];
   end;
 
 var
   I: Integer;
+  BackgroundAttr: TBackgroundColorAttribute;
+  CaretAttr: TCaretColorAttribute;
 begin
   inherited Create(Editor);
 
@@ -365,9 +375,14 @@ begin
   Add('Editor.Bracket Match', Editor.BracketMatchColor);
   Add('Editor.Selected', Editor.SelectedColor);
   Add('Editor.Mouse Link', Editor.MouseLinkColor);
-  Add('Editor.Background', TBackgroundColorAttribute.Create(Editor));
+
+  CaretAttr := TCaretColorAttribute.Create(Editor);
+  BackgroundAttr := TBackgroundColorAttribute.Create(Editor);
+  BackgroundAttr.FCaret := CaretAttr;
+
+  Add('Editor.Background', BackgroundAttr);
   Add('Editor.Indent Line', TIndentColorAttribute.Create(Editor));
-  Add('Editor.Caret', TCaretColorAttribute.Create(Editor));
+  Add('Editor.Caret', CaretAttr);
   Add('Editor.Right Edge', TRightEdgeColorAttribute.Create(Editor));
   Add('Editor.Divider', TDividerAttribute.Create(Editor));
   Add('Gutter.Background', TGutterColorAttribute.Create(Editor));
@@ -382,9 +397,9 @@ destructor TSimbaSynEditStyler.Destroy;
 var
   I: Integer;
 begin
-  for I := 0 to High(FAttributes) do
-    if (FAttributes[I] is TSimbaSynEditCustomAttribute) then
-      TSimbaSynEditCustomAttribute(FAttributes[I]).Free();
+  for I := 0 to High(FOwnedAttributes) do
+    FOwnedAttributes[I].Free();
+  FOwnedAttributes := [];
   FAttributes := [];
 
   inherited Destroy();

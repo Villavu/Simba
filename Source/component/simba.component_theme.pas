@@ -10,7 +10,8 @@ unit simba.component_theme;
 interface
 
 uses
-  Classes, SysUtils, Forms, Graphics;
+  Classes, SysUtils, Forms, Graphics,
+  simba.base;
 
 type
   TSimbaComponentTheme = class(TObject)
@@ -26,16 +27,20 @@ type
     ColorBackground: TColor;
     ColorFrame: TColor;
     ColorActive: TColor;
-    ColorScrollBarActive: TColor;
-    ColorScrollBarInActive: TColor;
+    ColorControl: TColor;
+    ColorRaised: TColor;
 
     ColorFont: TColor;
-    ColorLine: TColor;
+    ColorFontHint: TColor;
 
     property ScrollBarSize: Integer read GetScrollBarSize;
     property ScrollBarArrowSize: Integer read GetScrollBarArrowSize;
 
+    // Font's colour, or ColorFont when that is clDefault
+    function FontColor(Font: TFont): TColor;
+
     constructor Create;
+    destructor Destroy; override;
   end;
 
 var
@@ -62,7 +67,7 @@ procedure TSimbaComponentTheme.DoWindowsFrameColoring(Sender: TObject);
 const
   DWMWA_CAPTION_COLOR = 35;
 begin
-  if not TCustomForm(Sender).Visible then
+  if (not TCustomForm(Sender).Visible) then
     Exit;
 
   // DWMWA_CAPTION_COLOR (Sadly need windows 11)
@@ -81,40 +86,67 @@ begin
   Result := ATScrollbarTheme.InitialSize;
 end;
 
+function TSimbaComponentTheme.FontColor(Font: TFont): TColor;
+begin
+  if (Font.Color = clDefault) then
+    Result := ColorFont
+  else
+    Result := Font.Color;
+end;
+
 constructor TSimbaComponentTheme.Create;
 begin
-  ColorFrame := $262628;
-  ColorBackground := $1C1E1E;
-  ColorActive := $854F31;
-  ColorScrollBarActive := $414346;
-  ColorScrollBarInActive := $2D2E2F;
-  ColorLine := $657076;
-  ColorFont := $F2F2F2;
+  ColorFrame := $1F1F1F;
+  ColorBackground := $191919;
+  ColorActive := $76482E; // $854F31 blended 15% toward ColorFrame
+  ColorControl := $404040;
+  ColorRaised := $2E2E2E;
+  ColorFontHint := $9E9E9E;
+  ColorFont := $EFEFEF;
 
   with ATScrollbarTheme do
   begin
-    InitialSize := 15;
+    InitialSize := 12;
     ThumbMinSize := 60;
     ThumbRoundedRect := False;
     DirectJumpOnClickPageUpDown := True;
 
     ColorCorner := ColorFrame;
-    ColorBG := ColorScrollBarInActive;
-    ColorThumbBorder := ColorScrollBarActive;
-    ColorThumbFill := ColorScrollBarActive;
-    ColorThumbFillOver := ColorScrollBarActive;
-    ColorThumbFillPressed := ColorScrollBarActive;
-    ColorThumbDecor := ColorScrollBarActive;
-    ColorArrowFill := ColorScrollBarActive;
-    ColorArrowBorder := ColorScrollBarActive;
-    ColorArrowSign := ColorLine;
-    ColorArrowFillOver := ColorScrollBarActive;
-    ColorArrowFillPressed := ColorScrollBarActive;
+    ColorBG := ColorFrame;
+    ColorThumbBorder := ColorRaised;
+    ColorThumbFill := ColorRaised;
+    ColorThumbFillOver := ColorRaised;
+    ColorThumbFillPressed := ColorRaised;
+    ColorThumbDecor := ColorRaised;
+    ColorArrowFill := ColorFrame;
+    ColorArrowBorder := ColorFrame;
+    ColorArrowSign := ColorControl;
+    ColorArrowSignOver := ColorFontHint;
+    ColorArrowFillOver := ColorFrame;
+    ColorArrowFillPressed := ColorFrame;
   end;
 
   {$IFDEF WINDOWS}
   Screen.AddHandlerFormAdded(@Self.DoFormAdded);
   {$ENDIF}
+end;
+
+destructor TSimbaComponentTheme.Destroy;
+{$IFDEF WINDOWS}
+var
+  I: Integer;
+{$ENDIF}
+begin
+  {$IFDEF WINDOWS}
+  if Assigned(Screen) then
+  begin
+    Screen.RemoveHandlerFormAdded(@Self.DoFormAdded);
+    for I := 0 to Screen.CustomFormCount - 1 do
+      Screen.CustomForms[I].RemoveHandlerOnVisibleChanged(@Self.DoWindowsFrameColoring);
+  end;
+  {$ENDIF}
+
+  inherited Destroy();
 end;
 
 procedure DoCreate;

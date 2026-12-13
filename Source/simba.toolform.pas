@@ -46,6 +46,8 @@ type
     FImageSupplier: TImageSupplier;
     FImageSupplierLape: TImageSupplierLape;
     FUpdateImageOnFirstShow: Boolean;
+    FDrawAlpha: Byte;
+    FDrawAlphaMenu: TMenuItem;
 
     procedure WMSize(var Message: TLMSize); message LM_SIZE;
 
@@ -62,6 +64,7 @@ type
     procedure DoLoadImageClick(Sender: TObject); virtual;
     procedure DoRecentImageClick(Sender: TObject); virtual;
     procedure DoUpdateImageClick(Sender: TObject); virtual;
+    procedure DoDrawAlphaClick(Sender: TObject); virtual;
     procedure DoFormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState); virtual;
     procedure DoImgPaintArea(Sender: TSimbaImageBox; ACanvas: TSimbaCanvas; R: TRect); virtual;
     procedure DoImgMouseMove(Sender: TSimbaImageBox; Shift: TShiftState; X, Y: Integer); virtual;
@@ -81,6 +84,8 @@ type
     function GetTopLayer: TSimbaImageBoxLayer; virtual;
     // every image change comes through here; nil leaves the image as it is
     procedure SetImage(Value: TSimbaImage); virtual;
+    // the top layer's opacity: a form that draws elsewhere applies it there too
+    procedure SetDrawAlpha(Value: Byte); virtual;
   public
     FreeOnClose: Boolean;
 
@@ -93,7 +98,7 @@ type
     function addMenu(ACaption: String; AOnPopup: TNotifyEvent = nil): TMenuItem; virtual;
     // made and added to AParent; a caption of '-' is a line
     function addMenuItem(AParent: TMenuItem; ACaption: String; AOnClick: TNotifyEvent = nil; AShortCut: TShortCut = scNone): TMenuItem; virtual;
-    // the Image menu with Load Image, Recent Images and Update Image (F5), for a form's own image items after
+    // the Image menu with Load Image, Recent Images, Update Image (F5) and Draw Alpha, for a form's own image items after
     function addImageMenu: TMenuItem; virtual;
 
     // the line over the buttons at the bottom of the side panel
@@ -102,6 +107,8 @@ type
     property ShowZoom: Boolean read GetShowZoom write SetShowZoom;
     // a layer over the image and every other layer, made the first time it is asked for
     property TopLayer: TSimbaImageBoxLayer read GetTopLayer;
+    // what is drawn over the image, from 255 (opaque) down: the Image menu's Draw Alpha
+    property DrawAlpha: Byte read FDrawAlpha write SetDrawAlpha;
     property Image: TSimbaImage write SetImage;
     property ImageBox: TSimbaImageBox read FImageBox;
   end;
@@ -140,6 +147,7 @@ begin
   begin
     FTopLayer := TSimbaImageBoxLayer.Create(FImageBox);
     FTopLayer.Priority := High(Integer);
+    FTopLayer.Opacity := FDrawAlpha;
   end;
 
   Result := FTopLayer;
@@ -290,6 +298,12 @@ begin
   UpdateImage();
 end;
 
+// the item's Tag is the alpha
+procedure TSimbaToolForm.DoDrawAlphaClick(Sender: TObject);
+begin
+  SetDrawAlpha(TMenuItem(Sender).Tag);
+end;
+
 procedure TSimbaToolForm.DoFormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
   if (Key = VK_F5) then
@@ -309,6 +323,19 @@ begin
   // the magnifier still has the old image, just freed, for a repaint it has queued
   if FImageBoxZoom.Visible then
     FImageBoxZoom.Move(Value, FImageBox.MouseXY.X, FImageBox.MouseXY.Y);
+end;
+
+procedure TSimbaToolForm.SetDrawAlpha(Value: Byte);
+var
+  I: Integer;
+begin
+  FDrawAlpha := Value;
+  if (FDrawAlphaMenu <> nil) then
+    for I := 0 to FDrawAlphaMenu.Count - 1 do
+      FDrawAlphaMenu.Items[I].Checked := (FDrawAlphaMenu.Items[I].Tag = Value);
+
+  if (FTopLayer <> nil) then
+    FTopLayer.Opacity := Value;
 end;
 
 procedure TSimbaToolForm.DoImgPaintArea(Sender: TSimbaImageBox; ACanvas: TSimbaCanvas; R: TRect);
@@ -373,6 +400,7 @@ begin
 
   FImageSupplier := ImageSupplier;
   FUpdateImageOnFirstShow := True;
+  FDrawAlpha := ALPHA_OPAQUE;
 
   Width := Scale96ToScreen(DEF_WIDTH);
   Height := Scale96ToScreen(DEF_HEIGHT);
@@ -428,7 +456,7 @@ begin
   FImageBoxZoom.BorderSpacing.Top := 5;
   FImageBoxZoom.BorderSpacing.Bottom := 5;
   FImageBoxZoom.Font.Color := SimbaComponentTheme.ColorFont;
-  FImageBoxZoom.FrameColor := SimbaComponentTheme.ColorScrollBarActive;
+  FImageBoxZoom.FrameColor := SimbaComponentTheme.ColorControl;
 
   FDivider := TSimbaDivider.Create(FSidePanel);
   FDivider.Parent := FSidePanel;
@@ -486,11 +514,28 @@ begin
 end;
 
 function TSimbaToolForm.addImageMenu: TMenuItem;
+
+  procedure AddAlphaItem(ACaption: String; Value: Byte);
+  begin
+    with addMenuItem(FDrawAlphaMenu, ACaption, @DoDrawAlphaClick) do
+    begin
+      Tag := Value;
+      Checked := (Value = FDrawAlpha);
+    end;
+  end;
+
 begin
   Result := addMenu('Image', @DoImageMenuPopup);
   addMenuItem(Result, 'Load Image', @DoLoadImageClick);
   FRecentImagesMenu := addMenuItem(Result, 'Recent Images');
   addMenuItem(Result, 'Update Image', @DoUpdateImageClick, ShortCut(VK_F5, [])); // the key itself is DoFormKeyDown's
+  addMenuItem(Result, '-');
+
+  FDrawAlphaMenu := addMenuItem(Result, 'Draw Alpha');
+  AddAlphaItem('100%', 255);
+  AddAlphaItem('75%', 191);
+  AddAlphaItem('50%', 128);
+  AddAlphaItem('25%', 64);
 end;
 
 end.

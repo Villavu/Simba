@@ -14,7 +14,6 @@ uses
   simba.base, simba.baseclass;
 
 type
-  TProcessID = type Integer;
   TProcessExitCode = type Integer;
 
   TRunningProcess = class(TSimbaBaseClass)

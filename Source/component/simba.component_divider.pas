@@ -5,9 +5,11 @@ unit simba.component_divider;
 interface
 
 uses
-  Classes, SysUtils, Controls;
+  Classes, SysUtils, Controls,
+  simba.base;
 
 type
+  // a thin rounded bar
   TSimbaDivider = class(TCustomControl)
   protected
     procedure Paint; override;
@@ -23,10 +25,11 @@ uses
 
 procedure TSimbaDivider.Paint;
 begin
-  //Canvas.Brush.Color := SimbaComponentTheme.ColorScrollBarActive;
-  //Canvas.FillRect(ClientRect);
+  // csOpaque: all of it is painted here
+  Canvas.Brush.Color := Color;
+  Canvas.FillRect(ClientRect);
 
-  CanvasPaintRoundedCorners(Canvas, ClientRect, [acckLeftTop, acckRightTop, acckLeftBottom, acckRightBottom], SimbaComponentTheme.ColorFrame, Canvas.Brush.Color, Canvas.Brush.Color);
+  CanvasPaintRoundedCorners(Canvas, ClientRect, [acckLeftTop, acckRightTop, acckLeftBottom, acckRightBottom], Parent.GetRGBColorResolvingParent(), Color, Color);
 end;
 
 constructor TSimbaDivider.Create(AOwner: TComponent);
@@ -35,9 +38,8 @@ begin
 
   ControlStyle := ControlStyle + [csOpaque, csNoFocus];
 
-  Height := 4;
-  //BorderSpacing.Around := 5;
-  Color := SimbaComponentTheme.ColorScrollBarActive;
+  Height := Scale96ToScreen(4);
+  Color := SimbaComponentTheme.ColorControl;
 end;
 
 end.

@@ -582,7 +582,7 @@ begin
   CheckAutoFocus();
   if (Length(Text) = 0) then
     Exit;
-  SetLength(SleepTimes, Length(Text) * 4);
+  SetLength(SleepTimes, Length(Text) * 5 + 3);
   for I := 0 to High(SleepTimes) do
     SleepTimes[I] := RandomLeft(FOptions.KeyPressMin, FOptions.KeyPressMax);
 

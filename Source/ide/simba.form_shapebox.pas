@@ -15,6 +15,7 @@ uses
   simba.toolform,
   simba.component_imagebox,
   simba.component_shapebox,
+  simba.component_shapebox_shape,
   simba.component_treeview,
   simba.component_button;
 
@@ -24,13 +25,14 @@ type
     FShapeBox: TSimbaShapeBox;
     FList: TSimbaTreeView;
     FSyncing: Boolean;
+    FLoaded: Boolean; // shapes.json loaded, or isn't there: closing may save over it
 
     function CreateImageBox: TSimbaImageBox; override;
+    procedure SetDrawAlpha(Value: Byte); override;
 
-    // the list, in step with the shape box
+    // the list, in step with the shape box's shapes and selection
     procedure DoShapesChange(Sender: TObject);
     procedure DoListSelectionChange(Sender: TObject);
-    procedure DoPaintNode(ACanvas: TCanvas; Node: TTreeNode);
     procedure DoKindClick(Sender: TObject);
 
     procedure DoDeleteClick(Sender: TObject);
@@ -42,8 +44,6 @@ type
 
     procedure DoLoadShapesClick(Sender: TObject);
     procedure DoSaveShapesClick(Sender: TObject);
-    procedure DoUndoClick(Sender: TObject);
-    procedure DoRedoClick(Sender: TObject);
 
     procedure DoFormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState); override;
     procedure DoFirstShow; override;
@@ -65,9 +65,48 @@ begin
   Result := FShapeBox;
 end;
 
+procedure TSimbaShapeBoxForm.SetDrawAlpha(Value: Byte);
+begin
+  inherited SetDrawAlpha(Value);
+
+  FShapeBox.DrawAlpha := Value;
+end;
+
 procedure TSimbaShapeBoxForm.DoShapesChange(Sender: TObject);
+
+  procedure SetText(Node: TTreeNode; const Text: String);
+  begin
+    if (Node.Text <> Text) then
+      Node.Text := Text;
+  end;
+
+  // its kind, then its name if it has one, over a node per point
+  procedure SyncShape(Node: TTreeNode; Shape: TSimbaShape);
+  var
+    I: Integer;
+    HadPoints: Boolean;
+  begin
+    if (Shape.Name = Shape.Kind()) then
+      SetText(Node, Shape.Name)
+    else
+      SetText(Node, Shape.Kind() + ' "' + Shape.Name + '"');
+
+    HadPoints := Node.Count > 0;
+    while (Node.Count > Length(Shape.Points)) do
+      FList.Items.Delete(Node.Items[Node.Count - 1]);
+    while (Node.Count < Length(Shape.Points)) do
+      FList.AddNode(Node, '');
+    for I := 0 to Node.Count - 1 do
+      SetText(Node.Items[I], Shape.PointText(I));
+
+    // opened once, when it is added
+    if not HadPoints and (Node.Count > 0) then
+      Node.Expanded := True;
+  end;
+
 var
   I: Integer;
+  Node: TTreeNode;
 begin
   FSyncing := True;
   FList.BeginUpdate();
@@ -77,74 +116,61 @@ begin
     while (FList.TopLevelCount < FShapeBox.Count) do
       FList.AddNode('');
     for I := 0 to FShapeBox.Count - 1 do
-      if (FList.TopLevelItem[I].Text <> FShapeBox.ListText(I)) then
-        FList.TopLevelItem[I].Text := FShapeBox.ListText(I);
+      SyncShape(FList.TopLevelItem[I], FShapeBox.Shapes[I]);
 
+    Node := nil;
     if FShapeBox.HasSelection() then
-      FList.Selected := FList.TopLevelItem[FShapeBox.SelectedIndex]
-    else
-      FList.Selected := nil;
+    begin
+      Node := FList.TopLevelItem[FShapeBox.SelectedIndex];
+      if (FShapeBox.SelectedPoint > -1) then
+      begin
+        Node.Expanded := True; // a point picked on the image shows in the list
+        Node := Node.Items[FShapeBox.SelectedPoint];
+      end;
+    end;
+    FList.Selected := Node;
   finally
     FList.EndUpdate();
     FSyncing := False;
   end;
-  FList.Invalidate();
 end;
 
-// the user picked a shape: it is brought into view
+// the user picked a shape or a point: it is brought into view, and a point flashes
 procedure TSimbaShapeBoxForm.DoListSelectionChange(Sender: TObject);
+var
+  Node: TTreeNode;
 begin
   if FSyncing then
     Exit;
 
-  if (FList.Selected <> nil) then
-    FShapeBox.SelectedIndex := FList.Selected.Index
+  Node := FList.Selected;
+  if (Node = nil) then
+    FShapeBox.Select(-1, -1)
   else
-    FShapeBox.SelectedIndex := -1;
+  if (Node.Parent <> nil) then
+    FShapeBox.Select(Node.Parent.Index, Node.Index)
+  else
+    FShapeBox.Select(Node.Index, -1);
   FShapeBox.MakeSelectionVisible();
-end;
-
-// the description, dimmer, after the kind and name the tree drew
-procedure TSimbaShapeBoxForm.DoPaintNode(ACanvas: TCanvas; Node: TTreeNode);
-var
-  Str: String;
-  R: TRect;
-  OldColor: TColor;
-  OldStyle: TBrushStyle;
-begin
-  if (Node.Index >= FShapeBox.Count) then
-    Exit;
-
-  Str := FShapeBox.Describe(Node.Index);
-
-  OldColor := ACanvas.Font.Color;
-  OldStyle := ACanvas.Brush.Style;
-  ACanvas.Font.Color := SimbaComponentTheme.ColorLine;
-  ACanvas.Brush.Style := bsClear;
-
-  R := Node.DisplayRect(True);
-  ACanvas.TextOut(R.Right + ACanvas.TextWidth(' '), R.Top + (R.Height - ACanvas.TextHeight(Str)) div 2, Str);
-
-  ACanvas.Font.Color := OldColor;
-  ACanvas.Brush.Style := OldStyle;
+  FShapeBox.FlashSelectedPoint();
 end;
 
 // the keys that place it (Esc, Enter, Delete) go to the shape box straight away
 procedure TSimbaShapeBoxForm.DoKindClick(Sender: TObject);
 begin
-  FShapeBox.Place(EShapeBoxKind(TSimbaButton(Sender).Tag));
+  FShapeBox.Place(TSimbaShapeClass(TSimbaButton(Sender).Tag)); // its Tag is the class
   if FShapeBox.CanSetFocus() then
     FShapeBox.SetFocus();
 end;
 
 procedure TSimbaShapeBoxForm.DoDeleteClick(Sender: TObject);
 begin
-  FShapeBox.Delete(FShapeBox.SelectedIndex);
+  FShapeBox.DeleteSelection();
 end;
 
 procedure TSimbaShapeBoxForm.DoDuplicateClick(Sender: TObject);
 begin
-  FShapeBox.Copy(FShapeBox.SelectedIndex);
+  FShapeBox.Duplicate(FShapeBox.SelectedIndex);
 end;
 
 procedure TSimbaShapeBoxForm.DoNameClick(Sender: TObject);
@@ -154,9 +180,9 @@ begin
   if not FShapeBox.HasSelection() then
     Exit;
 
-  NewName := FShapeBox.ShapeName[FShapeBox.SelectedIndex];
+  NewName := FShapeBox.Shapes[FShapeBox.SelectedIndex].Name;
   if InputQuery('Shape name', 'Enter shape name', NewName) then
-    FShapeBox.ShapeName[FShapeBox.SelectedIndex] := NewName;
+    FShapeBox.Rename(FShapeBox.SelectedIndex, NewName);
 end;
 
 procedure TSimbaShapeBoxForm.DoPrintClick(Sender: TObject);
@@ -179,8 +205,8 @@ procedure TSimbaShapeBoxForm.DoLoadShapesClick(Sender: TObject);
 begin
   with TOpenDialog.Create(Self) do
   try
-    if Execute() and FileExists(FileName) then
-      FShapeBox.Load(FileName);
+    if Execute() and FileExists(FileName) and (not FShapeBox.Load(FileName)) then
+      ShowErrorDialog('Load Shapes', '"%s" is not a shapes file', [FileName]);
   finally
     Free();
   end;
@@ -199,35 +225,26 @@ begin
   end;
 end;
 
-procedure TSimbaShapeBoxForm.DoUndoClick(Sender: TObject);
-begin
-  FShapeBox.Undo();
-end;
-
-procedure TSimbaShapeBoxForm.DoRedoClick(Sender: TObject);
-begin
-  FShapeBox.Redo();
-end;
-
-// undo and redo whether the image or the list has the focus
+// Delete whether the image or the list has the focus
 procedure TSimbaShapeBoxForm.DoFormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
   inherited DoFormKeyDown(Sender, Key, Shift);
 
-  FShapeBox.UndoKeyDown(Key, Shift);
+  FShapeBox.EditKeyDown(Key, Shift);
 end;
 
 procedure TSimbaShapeBoxForm.DoFirstShow;
 begin
   inherited DoFirstShow();
 
-  FShapeBox.Load(SimbaEnv.DataPath + 'shapes.json', SimbaEnv.DataPath + 'shapes_history.json');
+  FLoaded := FShapeBox.Load(SimbaEnv.DataPath + 'shapes.json');
 end;
 
 procedure TSimbaShapeBoxForm.DoClose(var CloseAction: TCloseAction);
 begin
   FShapeBox.Print();
-  FShapeBox.Save(SimbaEnv.DataPath + 'shapes.json', SimbaEnv.DataPath + 'shapes_history.json');
+  if FLoaded then
+    FShapeBox.Save(SimbaEnv.DataPath + 'shapes.json');
 
   inherited DoClose(CloseAction);
 end;
@@ -237,7 +254,19 @@ var
   Items: TMenuItem;
   ListMenu: TPopupMenu;
   Buttons: TSimbaButtonGrid;
-  K: EShapeBoxKind;
+
+  procedure AddKindButton(ShapeClass: TSimbaShapeClass);
+  begin
+    with TSimbaButton.Create(Self) do
+    begin
+      Parent := Buttons;
+      Caption := ShapeClass.Kind();
+      XPadding := 4;
+      Tag := PtrInt(ShapeClass);
+      OnClick := @DoKindClick;
+    end;
+  end;
+
 begin
   inherited Create(ImageSupplier);
 
@@ -248,13 +277,9 @@ begin
 
   addImageMenu();
 
-  // the keys themselves are DoFormKeyDown's
   Items := addMenu('Shapes');
   addMenuItem(Items, 'Load Shapes', @DoLoadShapesClick);
   addMenuItem(Items, 'Save Shapes', @DoSaveShapesClick);
-  addMenuItem(Items, '-');
-  addMenuItem(Items, 'Undo', @DoUndoClick, ShortCut(VK_Z, [ssCtrl]));
-  addMenuItem(Items, 'Redo', @DoRedoClick, ShortCut(VK_Y, [ssCtrl]));
 
   FShapeBox.OnShapesChange := @DoShapesChange;
   FShapeBox.OnSelectionChange := @DoShapesChange;
@@ -263,17 +288,13 @@ begin
   Buttons.Parent := FSidePanel;
   Buttons.Align := alTop;
   Buttons.BorderSpacing.Around := 5;
-  Buttons.ChildSizing.ControlsPerLine := Ord(High(EShapeBoxKind)) + 1;
+  Buttons.ChildSizing.ControlsPerLine := 5;
 
-  for K in EShapeBoxKind do
-    with TSimbaButton.Create(Self) do
-    begin
-      Parent := Buttons;
-      Caption := TSimbaShapeBox.KindName(K);
-      XPadding := 4;
-      Tag := Ord(K);
-      OnClick := @DoKindClick;
-    end;
+  AddKindButton(TSimbaShape_Point);
+  AddKindButton(TSimbaShape_Box);
+  AddKindButton(TSimbaShape_Circle);
+  AddKindButton(TSimbaShape_Poly);
+  AddKindButton(TSimbaShape_Path);
 
   ListMenu := TPopupMenu.Create(Self);
   addMenuItem(ListMenu.Items, 'Delete', @DoDeleteClick);
@@ -285,9 +306,8 @@ begin
   FList.Parent := FSidePanel;
   FList.Align := alClient;
   FList.FilterVisible := False;
-  FList.HideRoot();
+  FList.ExpandOnClick := False; // a click selects a shape, without closing it
   FList.OnSelectionChange := @DoListSelectionChange;
-  FList.OnPaintNode := @DoPaintNode;
   FList.PopupMenu := ListMenu;
 
   addButton('Clear Shapes', @DoClearShapesClick);

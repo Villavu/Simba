@@ -47,7 +47,6 @@ var
 implementation
 
 uses
-  ATCanvasPrimitives,
   LCLType,
   simba.initializations,
   simba.dialog,
@@ -85,7 +84,7 @@ procedure TSimbaColorPickerHint.Paint;
 begin
   inherited Paint;
 
-  Canvas.Pen.Color := ColorBlendHalf(SimbaComponentTheme.ColorFrame, SimbaComponentTheme.ColorLine);
+  Canvas.Pen.Color := SimbaComponentTheme.ColorControl;
   Canvas.Frame(ClientRect);
 end;
 
@@ -105,7 +104,7 @@ begin
   Zoom.OnGetTextMeasure := @DoHintTextMeasure;
   Zoom.OnGetText := @DoHintText;
   Zoom.BorderSpacing.Around := 10;
-  Zoom.FrameColor := ColorBlendHalf(SimbaComponentTheme.ColorFrame, SimbaComponentTheme.ColorLine);
+  Zoom.FrameColor := SimbaComponentTheme.ColorControl;
 end;
 
 procedure TSimbaColorPicker.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);

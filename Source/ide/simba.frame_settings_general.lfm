@@ -64,7 +64,7 @@ object SimbaGeneralFrame: TSimbaGeneralFrame
     Max = 38
     Min = 8
     Position = 10
-    OnChange = ToolbarSizeTrackBarChange
+    OnChange = DoScrollBarTrackBarChange
     Anchors = [akTop, akLeft, akRight]
     BorderSpacing.Top = 16
     BorderSpacing.Right = 40

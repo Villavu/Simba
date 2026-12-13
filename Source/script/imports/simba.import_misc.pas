@@ -25,7 +25,6 @@ uses
   simba.fftpack4;
 
 type
-  PProcessID = ^TProcessID;
   PSimbaImageBox = ^TSimbaImageBox;
 
 (*

@@ -453,8 +453,8 @@ begin
   begin
     Form.TextColor := Editor.Highlighter.IdentifierAttribute.Foreground;
     Form.TextSelectedColor := Editor.Highlighter.IdentifierAttribute.Foreground;
-    Form.DrawBorderColor := SimbaComponentTheme.ColorScrollBarInActive;
-    Form.BackgroundColor := SimbaComponentTheme.ColorScrollBarInActive;
+    Form.DrawBorderColor := SimbaComponentTheme.ColorRaised;
+    Form.BackgroundColor := SimbaComponentTheme.ColorRaised;
     Form.SelectedColor := Editor.SelectedColor.Background;
     Form.Font := Editor.Font;
     Form.ScrollBar.Position := 0;
@@ -746,8 +746,8 @@ var
 begin
   with TSynBaseCompletionFormSizeDrag(Sender) do
   begin
-    Canvas.Brush.Color := SimbaComponentTheme.ColorScrollBarInActive;
-    Canvas.Pen.Color := SimbaComponentTheme.ColorLine;
+    Canvas.Brush.Color := SimbaComponentTheme.ColorRaised;
+    Canvas.Pen.Color := SimbaComponentTheme.ColorFontHint;
 
     Canvas.FillRect(ClientRect);
 

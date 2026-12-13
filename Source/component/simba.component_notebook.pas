@@ -12,7 +12,8 @@ unit simba.component_notebook;
 interface
 
 uses
-  Classes, SysUtils, Controls, ExtCtrls;
+  Classes, SysUtils, Controls, ExtCtrls,
+  simba.base;
 
 type
   TSimbaPageClass = class of TSimbaPage;

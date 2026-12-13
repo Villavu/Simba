@@ -56,65 +56,8 @@ type
 implementation
 
 uses
-  LCLIntf, ATCanvasPrimitives,
-  simba.component_theme;
-
-procedure TSimbaStatusBar.CheckIndex(Index: Integer);
-begin
-  if (Index < 0) or (Index >= FPanelCount) then
-    SimbaException('TSimbaStatusBar.CheckIndex: Index %d out of range', [Index]);
-end;
-
-function TSimbaStatusBar.GetPanelText(Index: Integer): String;
-begin
-  Result := FPanelText[Index];
-end;
-
-function TSimbaStatusBar.GetPanelTextMeasure(Index: Integer): String;
-begin
-  Result := FPanelTextMeasure[Index];
-end;
-
-procedure TSimbaStatusBar.SetPanelText(Index: Integer; Value: String);
-begin
-  if (FPanelText[Index] = Value) then
-    Exit;
-  FPanelText[Index] := Value;
-
-  Application.QueueAsyncCall(@InvalidatePanelASync, Index);
-end;
-
-procedure TSimbaStatusBar.SetPanelTextMeasure(Index: Integer; Value: String);
-begin
-  FPanelTextMeasure[Index] := Value;
-
-  CalculateSizes();
-end;
-
-procedure TSimbaStatusBar.SetPanelCount(Value: Integer);
-begin
-  FPanelCount := Value;
-
-  SetLength(FPanelText, FPanelCount);
-  SetLength(FPanelTextMeasure, FPanelCount);
-  SetLength(FPanelWidths, FPanelCount);
-end;
-
-constructor TSimbaStatusBar.Create(AOwner: TComponent);
-begin
-  inherited Create(AOwner);
-
-  ControlStyle := ControlStyle + [csOpaque];
-
-  CalculateSizes();
-end;
-
-destructor TSimbaStatusBar.Destroy;
-begin
-  Application.RemoveAsyncCalls(Self);
-
-  inherited Destroy();
-end;
+  LCLIntf,
+  simba.component_theme, simba.misc;
 
 procedure TSimbaStatusBar.WMPaint(var Message: TLMPaint);
 begin
@@ -133,7 +76,7 @@ begin
   with TBitmap.Create() do
   try
     Canvas.Font := Self.Font;
-    Canvas.Font.Size := Round(Abs(GetFontData(Canvas.Font.Handle).Height) * 72 / Canvas.Font.PixelsPerInch) + 4; // Measure on larger font size - Font size can be 0
+    Canvas.Font.Size := GetFontSize(Self, 4); // measured larger, for padding
 
     for I := 0 to FPanelCount - 1 do
       FPanelWidths[I] := Canvas.TextWidth(FPanelTextMeasure[I]);
@@ -151,33 +94,32 @@ begin
   CalculateSizes();
 end;
 
-procedure TSimbaStatusBar.EraseBackground(DC: HDC);
-begin
-  { nothing }
-end;
-
 procedure TSimbaStatusBar.Paint;
 var
-  I: Integer;
+  I, RestLeft: Integer;
 begin
-  if (FPanelCount = 0) then
-  begin
-    Canvas.Pen.Color := ColorBlendHalf(SimbaComponentTheme.ColorFrame, SimbaComponentTheme.ColorLine);
-    Canvas.Brush.Color := SimbaComponentTheme.ColorFrame;
-    Canvas.Line(0, 0, Width, 0);
-    Canvas.FillRect(0, 1, Width, Height);
-  end else
-  begin
-    for I := 0 to FPanelCount - 1 do
-      if (FPaintRect = PanelRect(I)) then
-      begin
-        PaintPanel(I);
-        Exit;
-      end;
-
-    // Paint everything
-    for I := 0 to FPanelCount - 1 do
+  for I := 0 to FPanelCount - 1 do
+    if (FPaintRect = PanelRect(I)) then
+    begin
       PaintPanel(I);
+      Exit;
+    end;
+
+  for I := 0 to FPanelCount - 1 do
+    PaintPanel(I);
+
+  // past the last panel, when every panel has a fixed width
+  if (FPanelCount > 0) then
+    RestLeft := PanelRect(FPanelCount - 1).Right + 1
+  else
+    RestLeft := 0;
+
+  if (RestLeft < Width) then
+  begin
+    Canvas.Pen.Color := SimbaComponentTheme.ColorControl;
+    Canvas.Brush.Color := Color;
+    Canvas.FillRect(RestLeft, 0, Width, Height);
+    Canvas.Line(RestLeft, 0, Width, 0);
   end;
 end;
 
@@ -189,23 +131,23 @@ begin
   Style := Canvas.TextStyle;
   Style.Layout := tlCenter;
 
-  Canvas.Font.Color := SimbaComponentTheme.ColorFont;
-  Canvas.Pen.Color := ColorBlendHalf(SimbaComponentTheme.ColorFrame, SimbaComponentTheme.ColorLine);
-  Canvas.Brush.Color := SimbaComponentTheme.ColorFrame;
+  Canvas.Font.Color := SimbaComponentTheme.FontColor(Font);
+  Canvas.Pen.Color := SimbaComponentTheme.ColorControl;
+  Canvas.Brush.Color := Color;
 
   R := PanelRect(Index);
 
   Canvas.FillRect(R);
   Canvas.Line(R.Left, R.Top, R.Right, R.Top);
   Canvas.Line(R.Right, 0, R.Right, Height);
-  Canvas.TextRect(R, R.Left + 5, R.Top, FPanelText[Index], Style);
+  Canvas.TextRect(R, R.Left + Scale96ToScreen(5), R.Top, FPanelText[Index], Style);
 end;
 
 procedure TSimbaStatusBar.InvalidatePanelASync(Data: PtrInt);
 var
   R: TRect;
 begin
-  if not HandleAllocated then
+  if (not HandleAllocated) or (Data >= FPanelCount) then // PanelCount can shrink while this is queued
     Exit;
 
   R := PanelRect(Data);
@@ -232,6 +174,79 @@ begin
     if (I < Index) then
       Result.Left := Result.Right + 1;
   end;
+end;
+
+procedure TSimbaStatusBar.CheckIndex(Index: Integer);
+begin
+  if (Index < 0) or (Index >= FPanelCount) then
+    SimbaException('TSimbaStatusBar.CheckIndex: Index %d out of range', [Index]);
+end;
+
+function TSimbaStatusBar.GetPanelText(Index: Integer): String;
+begin
+  CheckIndex(Index);
+
+  Result := FPanelText[Index];
+end;
+
+function TSimbaStatusBar.GetPanelTextMeasure(Index: Integer): String;
+begin
+  CheckIndex(Index);
+
+  Result := FPanelTextMeasure[Index];
+end;
+
+procedure TSimbaStatusBar.SetPanelText(Index: Integer; Value: String);
+begin
+  CheckIndex(Index);
+  if (FPanelText[Index] = Value) then
+    Exit;
+  FPanelText[Index] := Value;
+
+  Application.QueueAsyncCall(@InvalidatePanelASync, Index);
+end;
+
+procedure TSimbaStatusBar.SetPanelTextMeasure(Index: Integer; Value: String);
+begin
+  CheckIndex(Index);
+  FPanelTextMeasure[Index] := Value;
+
+  CalculateSizes();
+  Invalidate();
+end;
+
+procedure TSimbaStatusBar.SetPanelCount(Value: Integer);
+begin
+  FPanelCount := Value;
+
+  SetLength(FPanelText, FPanelCount);
+  SetLength(FPanelTextMeasure, FPanelCount);
+  SetLength(FPanelWidths, FPanelCount);
+
+  CalculateSizes();
+  Invalidate();
+end;
+
+constructor TSimbaStatusBar.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+
+  ControlStyle := ControlStyle + [csOpaque];
+  Color := SimbaComponentTheme.ColorFrame;
+
+  CalculateSizes();
+end;
+
+destructor TSimbaStatusBar.Destroy;
+begin
+  Application.RemoveAsyncCalls(Self);
+
+  inherited Destroy();
+end;
+
+procedure TSimbaStatusBar.EraseBackground(DC: HDC);
+begin
+  { nothing }
 end;
 
 end.

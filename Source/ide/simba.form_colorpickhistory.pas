@@ -32,7 +32,8 @@ type
     procedure ContextMenuDeleteClick(Sender: TObject);
     procedure ContextMenuPopup(Sender: TObject);
     procedure FormCreate(Sender: TObject);
-    procedure FormDestroy(Sender: TObject);
+    // not on destroy: settings are freed before the forms
+    procedure DoMainFormClose(Sender: TObject; var CloseAction: TCloseAction);
   protected
     FColorList: TSimbaTreeView;
     FButtonPanel: TSimbaButtonPanel;
@@ -57,7 +58,7 @@ uses
   Clipbrd, LCLType, AnchorDocking,
   simba.dialog,
   simba.colormath, simba.component_theme, simba.settings, simba.vartype_string,
-  simba.ide_docking;
+  simba.ide_docking, simba.form_main;
 
 type
   TColorHistoryValue = packed record
@@ -105,9 +106,10 @@ begin
   LoadColors();
 
   SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.COLOR_PICKED,ESimbaEvent.ACTION_VIEW_COLORHISTORY]);
+  SimbaMainForm.AddHandlerClose(@DoMainFormClose);
 end;
 
-procedure TSimbaColorPickHistoryForm.FormDestroy(Sender: TObject);
+procedure TSimbaColorPickHistoryForm.DoMainFormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
   SaveColors();
 end;

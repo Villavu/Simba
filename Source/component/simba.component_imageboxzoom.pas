@@ -21,7 +21,7 @@ type
     FCellSize: Integer;  // screen pixels per cell
     FColor: TColor;      // clNone = zoom. anything else = solid color.
     FFrameColor: TColor;
-    FCells: TColorArray; // what the gridc currently shows, so an update paints only what changed
+    FCells: TColorArray; // what the grid shows, so an update paints only changes
     FCentreColor: TColor;
 
     procedure FillCell(Col, Row: Integer; AColor: TColor);
@@ -54,11 +54,11 @@ type
     FOnGetText: TTextEvent;
     FOnGetTextMeasure: TTextMeasureEvent;
 
+    function GetFrameColor: TColor;
+    procedure SetFrameColor(AValue: TColor);
     procedure CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean); override;
     procedure DoUpdate(Data: PtrInt);
     procedure DoFill(Data: PtrInt);
-    function GetFrameColor: TColor;
-    procedure SetFrameColor(AValue: TColor);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -86,13 +86,57 @@ begin
     );
 end;
 
+procedure TSimbaImageBoxZoom.FillCell(Col, Row: Integer; AColor: TColor);
+begin
+  FBitmap.Canvas.Brush.Color := AColor;
+  FBitmap.Canvas.FillRect(Col * FCellSize, Row * FCellSize, (Col + 1) * FCellSize, (Row + 1) * FCellSize);
+end;
+
+function TSimbaImageBoxZoom.CentreOutlineColor: TColor;
+begin
+  // a channel under $80 has its top bit clear: that bit, moved to the bottom and
+  // times $FF, is $FF for it and 0 for the others, all three bytes at once
+  Result := (((not FCells[(FCellCount div 2) * FCellCount + (FCellCount div 2)]) and $808080) shr 7) * $FF;
+end;
+
+procedure TSimbaImageBoxZoom.CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean);
+begin
+  // the grid, plus one pixel of frame on each side
+  PreferredWidth  := (FCellCount * FCellSize) + 2;
+  PreferredHeight := (FCellCount * FCellSize) + 2;
+end;
+
+procedure TSimbaImageBoxZoom.Paint;
+var
+  Centre: Integer;
+begin
+  if (FColor <> clNone) then
+  begin
+    Canvas.Pen.Color := FFrameColor;
+    Canvas.Brush.Color := FColor;
+    Canvas.Rectangle(ClientRect);
+
+    Exit;
+  end;
+
+  Canvas.Draw(1, 1, FBitmap);
+  Canvas.Brush.Style := bsClear;
+  Canvas.Pen.Color := FFrameColor;
+  Canvas.Frame(TRect.Create(0, 0, FCellCount * FCellSize + 2, FCellCount * FCellSize + 2));
+
+  // outline the centre cell
+  Centre := 1 + (FCellCount div 2) * FCellSize;
+  Canvas.Pen.Color := FCentreColor;
+  Canvas.Frame(TRect.Create(Centre, Centre, Centre + FCellSize, Centre + FCellSize));
+  Canvas.Brush.Style := bsSolid;
+end;
+
 constructor TSimbaImageBoxZoom.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
 
   FColor := clNone;
   FFrameColor := clBlack;
-  FCentreColor := clLime;
   FBitmap := TBitmap.Create();
 
   SetZoom(5, 20);
@@ -111,23 +155,22 @@ end;
 procedure TSimbaImageBoxZoom.SetZoom(ACellCount, ACellSize: Integer);
 begin
   FCellCount := ACellCount;
-  if not Odd(FCellCount) then
+  if (not Odd(FCellCount)) then
     Inc(FCellCount); // an odd count leaves one cell exactly in the centre
 
   FCellSize := ACellSize;
 
+  // black, to match the zeroed FCells: ShowPixels paints only what differs
   FCells := nil;
   SetLength(FCells, FCellCount * FCellCount);
 
   FBitmap.SetSize(FCellCount * FCellSize, FCellCount * FCellSize);
-  AdjustSize();
-end;
+  FBitmap.Canvas.Brush.Color := clBlack;
+  FBitmap.Canvas.FillRect(0, 0, FBitmap.Width, FBitmap.Height);
+  FCentreColor := CentreOutlineColor();
 
-procedure TSimbaImageBoxZoom.CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean);
-begin
-  // the grid, plus one pixel of frame on each side
-  PreferredWidth  := (FCellCount * FCellSize) + 2;
-  PreferredHeight := (FCellCount * FCellSize) + 2;
+  AdjustSize();
+  Invalidate();
 end;
 
 procedure TSimbaImageBoxZoom.ShowColor(AColor: TColor);
@@ -138,19 +181,6 @@ begin
 
     Invalidate();
   end;
-end;
-
-procedure TSimbaImageBoxZoom.FillCell(Col, Row: Integer; AColor: TColor);
-begin
-  FBitmap.Canvas.Brush.Color := AColor;
-  FBitmap.Canvas.FillRect(Col * FCellSize, Row * FCellSize, (Col + 1) * FCellSize, (Row + 1) * FCellSize);
-end;
-
-function TSimbaImageBoxZoom.CentreOutlineColor: TColor;
-begin
-  // a channel under $80 has its top bit clear: that bit, moved to the bottom and
-  // times $FF, is $FF for it and 0 for the others, all three bytes at once
-  Result := (((not FCells[(FCellCount div 2) * FCellCount + (FCellCount div 2)]) and $808080) shr 7) * $FF;
 end;
 
 procedure TSimbaImageBoxZoom.ShowPixels(Img: TSimbaImage; X, Y: Integer);
@@ -193,31 +223,6 @@ begin
   Invalidate();
 end;
 
-procedure TSimbaImageBoxZoom.Paint;
-var
-  Centre: Integer;
-begin
-  if (FColor <> clNone) then
-  begin
-    Canvas.Pen.Color := clBlack;
-    Canvas.Brush.Color := FColor;
-    Canvas.Rectangle(ClientRect);
-
-    Exit;
-  end;
-
-  Canvas.Draw(1, 1, FBitmap);
-  Canvas.Brush.Style := bsClear;
-  Canvas.Pen.Color := FFrameColor;
-  Canvas.Frame(TRect.Create(0, 0, FCellCount * FCellSize + 2, FCellCount * FCellSize + 2));
-
-  // outline the centre cell
-  Centre := 1 + (FCellCount div 2) * FCellSize;
-  Canvas.Pen.Color := FCentreColor;
-  Canvas.Frame(TRect.Create(Centre, Centre, Centre + FCellSize, Centre + FCellSize));
-  Canvas.Brush.Style := bsSolid;
-end;
-
 function TSimbaImageBoxZoomPanel.GetFrameColor: TColor;
 begin
   Result := FZoom.FrameColor;
@@ -226,33 +231,6 @@ end;
 procedure TSimbaImageBoxZoomPanel.SetFrameColor(AValue: TColor);
 begin
   FZoom.FrameColor := AValue;
-end;
-
-constructor TSimbaImageBoxZoomPanel.Create(AOwner: TComponent);
-begin
-  inherited Create(AOwner);
-
-  AutoSize := True;
-  BorderSpacing.Around := 5;
-
-  FZoom := TSimbaImageBoxZoom.Create(Self);
-  FZoom.Parent := Self;
-  FZoom.SetZoom(5, 18);
-  FZoom.BorderSpacing.Right := 5;
-  FZoom.AnchorParallel(akLeft, 0, Self);
-  FZoom.AnchorVerticalCenterTo(Self);
-
-  FLabel := TLabel.Create(Self);
-  FLabel.Parent := Self;
-  FLabel.AnchorToNeighbour(akLeft, 10, FZoom);
-  FLabel.AnchorVerticalCenterTo(Self);
-end;
-
-destructor TSimbaImageBoxZoomPanel.Destroy;
-begin
-  Application.RemoveAsyncCalls(Self);
-
-  inherited Destroy();
 end;
 
 procedure TSimbaImageBoxZoomPanel.CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean);
@@ -319,6 +297,33 @@ begin
     FLabel.Caption := FOnGetText(Self, Col, -1, -1)
   else
     FLabel.Caption := DefaultHintText(Col);
+end;
+
+constructor TSimbaImageBoxZoomPanel.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+
+  AutoSize := True;
+  BorderSpacing.Around := 5;
+
+  FZoom := TSimbaImageBoxZoom.Create(Self);
+  FZoom.Parent := Self;
+  FZoom.SetZoom(5, 18);
+  FZoom.BorderSpacing.Right := 5;
+  FZoom.AnchorParallel(akLeft, 0, Self);
+  FZoom.AnchorVerticalCenterTo(Self);
+
+  FLabel := TLabel.Create(Self);
+  FLabel.Parent := Self;
+  FLabel.AnchorToNeighbour(akLeft, 10, FZoom);
+  FLabel.AnchorVerticalCenterTo(Self);
+end;
+
+destructor TSimbaImageBoxZoomPanel.Destroy;
+begin
+  Application.RemoveAsyncCalls(Self);
+
+  inherited Destroy();
 end;
 
 procedure TSimbaImageBoxZoomPanel.Move(Img: TSimbaImage; ImgX, ImgY: Integer);

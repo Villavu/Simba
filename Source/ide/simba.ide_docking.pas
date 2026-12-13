@@ -63,9 +63,12 @@ type
     procedure PositionDockRect(Client, DropCtl: TControl; DropAlign: TAlign; var DockRect: TRect); override;
   end;
 
+  // always SplitterThickness: a saved layout's width is ignored
   TSimbaAnchorDockSplitter = class(TAnchorDockSplitter)
   protected
     procedure Paint; override;
+    procedure ChangeBounds(ALeft, ATop, AWidth, AHeight: Integer; KeepBase: Boolean); override;
+    procedure SetResizeAnchor(const AValue: TAnchorKind); override;
     procedure DblClick; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -126,6 +129,7 @@ uses
   simba.ide_debugimage,
   simba.dialog,
   simba.component_theme,
+  simba.component_splitter,
   simba.component_images,
   simba.misc,
   simba.settings,
@@ -363,9 +367,26 @@ begin
 
   if MouseInClient then
   begin
-    Canvas.Brush.Color := SimbaComponentTheme.ColorActive;
-    Canvas.FillRect(3, 3, Width-3, Height-3);
+    PaintSplitterHover(Canvas, Rect(SplitterInset(Font.PixelsPerInch), SplitterInset(Font.PixelsPerInch), Width - SplitterInset(Font.PixelsPerInch), Height - SplitterInset(Font.PixelsPerInch)));
   end;
+end;
+
+procedure TSimbaAnchorDockSplitter.ChangeBounds(ALeft, ATop, AWidth, AHeight: Integer; KeepBase: Boolean);
+begin
+  if (ResizeAnchor in [akLeft, akRight]) then
+    AWidth := SplitterThickness(Font.PixelsPerInch)
+  else
+    AHeight := SplitterThickness(Font.PixelsPerInch);
+
+  inherited ChangeBounds(ALeft, ATop, AWidth, AHeight, KeepBase);
+end;
+
+procedure TSimbaAnchorDockSplitter.SetResizeAnchor(const AValue: TAnchorKind);
+begin
+  inherited SetResizeAnchor(AValue);
+
+  // a restored layout sets the bounds before the direction
+  SetBounds(Left, Top, Width, Height);
 end;
 
 procedure TSimbaAnchorDockSplitter.DblClick;
@@ -414,7 +435,7 @@ procedure TSimbaDocking.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
 
     try
       DockMaster.BeginUpdate();
-      DockMaster.SplitterWidth := SimbaMainForm.Scale96ToScreen(6);
+      DockMaster.SplitterWidth := SplitterThickness(SimbaMainForm.Font.PixelsPerInch);
       DockMaster.HeaderClass := TSimbaAnchorDockHeader;
       DockMaster.SplitterClass := TSimbaAnchorDockSplitter;
       DockMaster.SiteClass := TSimbaAnchorDockHostSite;

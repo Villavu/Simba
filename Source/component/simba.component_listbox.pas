@@ -19,11 +19,10 @@ type
     TPaintItemEvent = procedure(Sender: TObject; C: TCanvas; AIndex: Integer; const ARect: TRect) of object;
   protected
     FListComponent: TATListbox;
-    FColumns: TStringArray;
     FPaintItemEvent: TPaintItemEvent;
 
     procedure DoDblClick(Sender: TObject);
-    procedure DoPaintItem(Sender: TObject; C: TCanvas; AIndex: integer; const ARect: TRect);
+    procedure DoPaintItem(Sender: TObject; C: TCanvas; AIndex: Integer; const ARect: TRect);
 
     function GetItemHeight: Integer;
     function GetItemIndex: Integer;
@@ -31,7 +30,9 @@ type
     constructor Create(AOwner: TComponent); override;
 
     procedure SetColumns(Titles: TStringArray);
+    // Widths: > 0 is pixels, < 0 a percentage of what the fixed columns leave, 0 shares the rest.
     procedure SetColumnWidths(Widths: TIntegerArray);
+    // Adds a row of cells; an empty Row adds nothing.
     procedure AddRow(Row: TStringArray);
 
     property OnPaintItem: TPaintItemEvent read FPaintItemEvent write FPaintItemEvent;
@@ -45,22 +46,22 @@ implementation
 uses
   simba.component_theme;
 
-function TSimbaListBox.GetItemHeight: Integer;
-begin
-  Result := FListComponent.ItemHeight;
-end;
-
 procedure TSimbaListBox.DoDblClick(Sender: TObject);
 begin
   if Assigned(OnDblClick) then
     OnDblClick(Self);
 end;
 
-procedure TSimbaListBox.DoPaintItem(Sender: TObject; C: TCanvas; AIndex: integer; const ARect: TRect);
+procedure TSimbaListBox.DoPaintItem(Sender: TObject; C: TCanvas; AIndex: Integer; const ARect: TRect);
 begin
   FListComponent.DoDefaultDrawItem(C, AIndex, ARect);
   if Assigned(FPaintItemEvent) then
     FPaintItemEvent(Self, C, AIndex, ARect);
+end;
+
+function TSimbaListBox.GetItemHeight: Integer;
+begin
+  Result := FListComponent.ItemHeight;
 end;
 
 function TSimbaListBox.GetItemIndex: Integer;
@@ -84,7 +85,7 @@ begin
   FListComponent.ColorFontListbox := SimbaComponentTheme.ColorFont;
   FListComponent.ColorFontListboxHeader := SimbaComponentTheme.ColorFont;
   FListComponent.ColorFontListboxSel := SimbaComponentTheme.ColorFont;
-  FListComponent.ColorSeparators := SimbaComponentTheme.ColorLine;
+  FListComponent.ColorSeparators := SimbaComponentTheme.ColorFontHint;
   FListComponent.OnDblClick := @DoDblClick;
   FListComponent.OnDrawItem := @DoPaintItem;
 end;
@@ -112,33 +113,15 @@ end;
 
 procedure TSimbaListBox.AddRow(Row: TStringArray);
 var
-  I, Len, CurrPos, ItemLen: Integer;
+  I: Integer;
   NewRow: String;
 begin
-  Len := 0;
-  for I := 0 to High(Row) do
-    Inc(Len, Length(Row[I]) + 1);
-  Dec(Len); // remove trailing sep
-  if (Len <= 0) then
+  if (Length(Row) = 0) then
     Exit;
 
-  SetLength(NewRow, Len);
-  CurrPos := 1;
-  for I := 0 to High(Row) do
-  begin
-    ItemLen := Length(Row[I]);
-    if (ItemLen > 0) then
-    begin
-      Move(Row[I][1], NewRow[CurrPos], ItemLen);
-      Inc(CurrPos, ItemLen);
-    end;
-
-    if (I < High(Row)) then
-    begin
-      NewRow[CurrPos] := FListComponent.ColumnSeparator;
-      Inc(CurrPos);
-    end;
-  end;
+  NewRow := Row[0];
+  for I := 1 to High(Row) do
+    NewRow := NewRow + FListComponent.ColumnSeparator + Row[I];
 
   FListComponent.Items.Add(NewRow);
 end;

@@ -21,9 +21,9 @@ type
     FEdit: TSimbaEdit;
     FButtonDown: TSimbaButton;
     FButtonUp: TSimbaButton;
-    FButtonCaseSens: TSimbaToggleButton;
-    FButtonWholeWord: TSimbaToggleButton;
-    FFindButtonClose: TSimbaTransparentButton;
+    FButtonCaseSens: TSimbaButton;
+    FButtonWholeWord: TSimbaButton;
+    FFindButtonClose: TSimbaButton;
 
     procedure DoResize(Sender: TObject);
     procedure DoButtonResize(Sender: TObject);
@@ -34,8 +34,8 @@ type
     property Edit: TSimbaEdit read FEdit;
     property ButtonDown: TSimbaButton read FButtonDown;
     property ButtonUp: TSimbaButton read FButtonUp;
-    property ButtonCaseSens: TSimbaToggleButton read FButtonCaseSens;
-    property ButtonWholeWord: TSimbaToggleButton read FButtonWholeWord;
+    property ButtonCaseSens: TSimbaButton read FButtonCaseSens;
+    property ButtonWholeWord: TSimbaButton read FButtonWholeWord;
   end;
 
 implementation
@@ -82,10 +82,11 @@ begin
   FEdit.Align := alLeft;
   FEdit.BorderSpacing.Around := 5;
 
-  FButtonWholeWord := TSimbaToggleButton.Create(Self);
+  FButtonWholeWord := TSimbaButton.Create(Self);
   with FButtonWholeWord do
   begin
     Parent := Self;
+    Toggle := True;
     Caption := 'W';
 
     Hint := 'Match whole words';
@@ -102,13 +103,15 @@ begin
     AnchorSide[akBottom].Side := asrBottom;
 
     BorderSpacing.Left := 5;
+    XPadding := 5;
     Font.Bold := True;
   end;
 
-  FButtonCaseSens := TSimbaToggleButton.Create(Self);
+  FButtonCaseSens := TSimbaButton.Create(Self);
   with FButtonCaseSens do
   begin
     Parent := Self;
+    Toggle := True;
     Caption := 'Aa';
     Hint := 'Case sensitive';
     ShowHint := True;
@@ -123,6 +126,7 @@ begin
     AnchorSide[akBottom].Side := asrBottom;
 
     BorderSpacing.Left := 5;
+    XPadding := 5;
     Font.Bold := True;
   end;
 
@@ -146,6 +150,7 @@ begin
     AnchorSide[akBottom].Side := asrBottom;
 
     BorderSpacing.Left := 5;
+    XPadding := 5;
   end;
 
   FButtonUp := TSimbaButton.Create(Self);
@@ -167,12 +172,14 @@ begin
     AnchorSide[akBottom].Side := asrBottom;
 
     BorderSpacing.Left := 5;
+    XPadding := 5;
   end;
 
-  FFindButtonClose := TSimbaTransparentButton.Create(Self);
+  FFindButtonClose := TSimbaButton.Create(Self);
   with FFindButtonClose do
   begin
     Parent := Self;
+    ParentColor := True;
     Align := alRight;
     Image := ESimbaButtonImage.CLOSE;
     OnClick := @DoCloseButtonClick;

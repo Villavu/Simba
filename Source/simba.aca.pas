@@ -43,9 +43,7 @@ type
 
     FSearch: EACASearch;
     FDrawColor: TColor;
-    FDrawAlpha: Byte;
     FDrawColorMenu: TMenuItem;
-    FDrawAlphaMenu: TMenuItem;
 
     procedure FillLoadDeleteColorMenus(LoadItem, DeleteItem: TMenuItem);
 
@@ -58,8 +56,7 @@ type
     // Search(FSearch) does the last one again: for a new image, best colour or draw colour.
     procedure Search(Value: EACASearch);
     procedure SetDrawColor(Value: TColor);
-    procedure SetDrawAlpha(Value: Byte);
-    procedure DoDrawMenuClick(Sender: TObject);
+    procedure DoDrawColorClick(Sender: TObject);
     procedure DoClearImageClick(Sender: TObject);
 
     procedure SetImage(Value: TSimbaImage); override;
@@ -94,7 +91,6 @@ type
     property Colors: TColorArray read GetColors write SetColors;
     property BestColor: TColorTolerance read GetBest;
     property DrawColor: TColor read FDrawColor write SetDrawColor;
-    property DrawAlpha: Byte read FDrawAlpha write SetDrawAlpha;
 
     property ButtonFindColor: TSimbaButton read FButtonFindColor;
     property ButtonMatchColor: TSimbaButton read FButtonMatchColor;
@@ -296,7 +292,6 @@ begin
   FSearch := Value;
 
   TopLayer.Clear();
-  TopLayer.Opacity := FDrawAlpha;
   FImageBox.Status := '';
 
   if HasBestColor() then
@@ -328,15 +323,6 @@ begin
   FImageBox.Invalidate();
 end;
 
-// the item's Tag is the colour or the alpha, by which menu it is in
-procedure TSimbaACA.DoDrawMenuClick(Sender: TObject);
-begin
-  if (TMenuItem(Sender).Parent = FDrawColorMenu) then
-    SetDrawColor(TMenuItem(Sender).Tag)
-  else
-    SetDrawAlpha(TMenuItem(Sender).Tag);
-end;
-
 procedure TSimbaACA.SetDrawColor(Value: TColor);
 var
   I: Integer;
@@ -350,16 +336,10 @@ begin
     Search(FSearch);
 end;
 
-procedure TSimbaACA.SetDrawAlpha(Value: Byte);
-var
-  I: Integer;
+// the item's Tag is the colour
+procedure TSimbaACA.DoDrawColorClick(Sender: TObject);
 begin
-  FDrawAlpha := Value;
-  for I := 0 to FDrawAlphaMenu.Count - 1 do
-    FDrawAlphaMenu.Items[I].Checked := (FDrawAlphaMenu.Items[I].Tag = Value);
-
-  if (FTopLayer <> nil) then
-    FTopLayer.Opacity := Value;
+  SetDrawColor(TMenuItem(Sender).Tag);
 end;
 
 procedure TSimbaACA.DoClearImageClick(Sender: TObject);
@@ -570,12 +550,12 @@ var
   SubSidePanel: TPanel;
   Items: TMenuItem;
 
-  procedure AddDrawItem(AParent: TMenuItem; ACaption: String; Value, Current: PtrInt);
+  procedure AddColorItem(ACaption: String; Value: TColor);
   var
     Item: TMenuItem;
   begin
-    Item := addMenuItem(AParent, ACaption, @DoDrawMenuClick);
-    Item.Checked := (Value = Current);
+    Item := addMenuItem(FDrawColorMenu, ACaption, @DoDrawColorClick);
+    Item.Checked := (Value = FDrawColor);
     Item.Tag := Value;
   end;
 
@@ -611,26 +591,20 @@ begin
   Caption := 'Auto Color Aid';
 
   FDrawColor := clNone;
-  FDrawAlpha := ALPHA_OPAQUE;
 
+  // Load HSL Circle with the image items, Draw Color before the base's Draw Alpha
   Items := addImageMenu();
-  addMenuItem(Items, 'Load HSL Circle', @DoLoadHSLCircleClick);
-  addMenuItem(Items, '-');
+  addMenuItem(Items, 'Load HSL Circle', @DoLoadHSLCircleClick).MenuIndex := FDrawAlphaMenu.MenuIndex - 1;
 
   FDrawColorMenu := addMenuItem(Items, 'Draw Color');
-  AddDrawItem(FDrawColorMenu, 'Auto', clNone, FDrawColor);
+  FDrawColorMenu.MenuIndex := FDrawAlphaMenu.MenuIndex;
+  AddColorItem('Auto', clNone);
   addMenuItem(FDrawColorMenu, '-');
-  AddDrawItem(FDrawColorMenu, 'Red', clRed, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Green', clGreen, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Blue', clBlue, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Yellow', clYellow, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Aqua', clAqua, FDrawColor);
-
-  FDrawAlphaMenu := addMenuItem(Items, 'Draw Alpha');
-  AddDrawItem(FDrawAlphaMenu, '100%', 255, FDrawAlpha);
-  AddDrawItem(FDrawAlphaMenu, '75%', 191, FDrawAlpha);
-  AddDrawItem(FDrawAlphaMenu, '50%', 128, FDrawAlpha);
-  AddDrawItem(FDrawAlphaMenu, '25%', 64, FDrawAlpha);
+  AddColorItem('Red', clRed);
+  AddColorItem('Green', clGreen);
+  AddColorItem('Blue', clBlue);
+  AddColorItem('Yellow', clYellow);
+  AddColorItem('Aqua', clAqua);
 
   // the items that hold saved colour lists are filled when the menu opens
   Items := addMenu('Colors', @DoColorMenuPopup);

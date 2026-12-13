@@ -44,13 +44,13 @@ type
     FBlitBitmap: TBitmap;       // the portable Blit's LCL bitmap
     FBlitName: String;          // which Blit put the last frame on screen
 
+    // Puts Src(SrcX, SrcY, W, H) onto Dest at 0, 0. Same size, always.
+    function Blit(Dest: TCanvas; Src: TSimbaImage; SrcX, SrcY, W, H: Integer): Boolean; virtual;
+
     procedure GrowImage(Img: TSimbaImage; W, H: Integer);
 
     procedure BeginCanvas(const R: TRect; W, H, Ratio: Integer);
     procedure EndCanvas;
-
-    // Puts Src(SrcX, SrcY, W, H) onto Dest at 0, 0. Same size, always.
-    function Blit(Dest: TCanvas; Src: TSimbaImage; SrcX, SrcY, W, H: Integer): Boolean; virtual;
 
     // composites every layer, bottom to top, over what is in the canvas
     procedure BlendLayers(const Layers: TSimbaImageBoxRenderLayers; SrcX, SrcY, Ratio, W, H: Integer);
@@ -220,33 +220,6 @@ begin
   end;
 end;
 
-procedure TSimbaImageBoxRenderer.BlendLayers(const Layers: TSimbaImageBoxRenderLayers; SrcX, SrcY, Ratio, W, H: Integer);
-var
-  I: Integer;
-begin
-  for I := 0 to High(Layers) do
-    BlendLayer(Layers[I], SrcX, SrcY, Ratio, FCanvasImage, W, H);
-end;
-
-constructor TSimbaImageBoxRenderer.Create;
-begin
-  inherited Create();
-
-  FCanvas := TSimbaCanvas.Create();
-  FCanvasImage := TSimbaImage.Create();
-  FScaleImage := TSimbaImage.Create();
-end;
-
-destructor TSimbaImageBoxRenderer.Destroy;
-begin
-  FreeAndNil(FCanvas);
-  FreeAndNil(FCanvasImage);
-  FreeAndNil(FScaleImage);
-  FreeAndNil(FBlitBitmap);
-
-  inherited Destroy();
-end;
-
 function TSimbaImageBoxRenderer.Blit(Dest: TCanvas; Src: TSimbaImage; SrcX, SrcY, W, H: Integer): Boolean;
 begin
   if (FBlitBitmap = nil) then
@@ -287,6 +260,14 @@ end;
 procedure TSimbaImageBoxRenderer.EndCanvas;
 begin
   FCanvas.SetData(nil, 0, 0, 0);
+end;
+
+procedure TSimbaImageBoxRenderer.BlendLayers(const Layers: TSimbaImageBoxRenderLayers; SrcX, SrcY, Ratio, W, H: Integer);
+var
+  I: Integer;
+begin
+  for I := 0 to High(Layers) do
+    BlendLayer(Layers[I], SrcX, SrcY, Ratio, FCanvasImage, W, H);
 end;
 
 function TSimbaImageBoxRenderer.RenderNormal(Dest: TCanvas; Background: TSimbaImage; const Layers: TSimbaImageBoxRenderLayers; R: TRect; Overlay: TSimbaImageBoxOverlayEvent): TPoint;
@@ -340,7 +321,7 @@ begin
       if Assigned(Overlay) then
         Overlay(FCanvas, R);
     finally
-      EndCanvas(); // see RenderNormal
+      EndCanvas();
     end;
 
     ScaleUp(Ratio, FCanvasImage, 0, 0, W, H, FScaleImage);
@@ -385,6 +366,25 @@ begin
 
     Blit(Dest, FScaleImage, 0, 0, W, H);
   end;
+end;
+
+constructor TSimbaImageBoxRenderer.Create;
+begin
+  inherited Create();
+
+  FCanvas := TSimbaCanvas.Create();
+  FCanvasImage := TSimbaImage.Create();
+  FScaleImage := TSimbaImage.Create();
+end;
+
+destructor TSimbaImageBoxRenderer.Destroy;
+begin
+  FreeAndNil(FCanvas);
+  FreeAndNil(FCanvasImage);
+  FreeAndNil(FScaleImage);
+  FreeAndNil(FBlitBitmap);
+
+  inherited Destroy();
 end;
 
 function TSimbaImageBoxRenderer.Render(Dest: TCanvas; Background: TSimbaImage; const Layers: TSimbaImageBoxRenderLayers; const ImageRect: TRect;

@@ -166,7 +166,7 @@ begin
   BottomLine := FSourceSynEdit.ScreenXYToTextXY(Point(1, FSourceSynEdit.LinesInWindow - 1)).Y;
   if (Line >= TopLine) and (Line <= BottomLine) then
   begin
-    Markup.Background := SimbaComponentTheme.ColorLine;
+    Markup.Background := SimbaComponentTheme.ColorFontHint;
     Markup.BackAlpha := 80;
     Markup.Foreground := clNone;
 

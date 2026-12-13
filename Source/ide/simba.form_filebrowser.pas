@@ -66,7 +66,7 @@ type
     function DoGetNodeHint(Node: TTreeNode): String;
     procedure DoDoubleClick(Sender: TObject);
     procedure DoAfterFilter(Sender: TObject);
-    procedure DoCustomFilter(Filter: String; Node: TTreeNode);
+    function DoFilterMatch(const Filter: String; Node: TTreeNode): Boolean;
     procedure DoSimbaSettingChanged(Setting: TSimbaSetting);
   public
     constructor Create(AOwner: TComponent); override;
@@ -293,18 +293,22 @@ begin
   end;
 end;
 
-procedure TSimbaFileBrowserForm.DoCustomFilter(Filter: String; Node: TTreeNode);
+// the filter as file masks
+function TSimbaFileBrowserForm.DoFilterMatch(const Filter: String; Node: TTreeNode): Boolean;
 begin
   if (FMaskList.Mask <> Filter) then
     FMaskList.Mask := Filter;
 
-  Node.Visible := FMaskList.Matches(TSimbaFileBrowserNode(Node).Path);
+  Result := FMaskList.Matches(TSimbaFileBrowserNode(Node).Path);
 end;
 
 procedure TSimbaFileBrowserForm.DoSimbaSettingChanged(Setting: TSimbaSetting);
 begin
   PopupMenu_UseFileMaskFiltering.Checked := SimbaSettings.General.FileBrowserMasks.Value;
-  FTreeView.FilterUseCustom              := SimbaSettings.General.FileBrowserMasks.Value;
+  if SimbaSettings.General.FileBrowserMasks.Value then
+    FTreeView.OnFilterMatch := @DoFilterMatch
+  else
+    FTreeView.OnFilterMatch := nil;
   if (FTreeView.Filter <> '') then
     FTreeView.UpdateFilter();
 end;
@@ -322,7 +326,6 @@ begin
   FTreeView.OnDoubleClick := @DoDoubleClick;
   FTreeView.OnAfterFilter := @DoAfterFilter;
   FTreeView.PopupMenu := Popup;
-  FTreeView.OnCustomFilter := @DoCustomFilter;
 
   SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_VIEW_FILEBROWSER, ESimbaEvent.SPLITTER_DOUBLE_CLICK]);
   SimbaSettings.RegisterChangeHandler(Self, SimbaSettings.General.FileBrowserMasks, @DoSimbaSettingChanged, True);

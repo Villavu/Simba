@@ -12,7 +12,8 @@ unit simba.component_edit;
 interface
 
 uses
-  Classes, SysUtils, Controls, Graphics, ExtCtrls, LMessages, LCLType;
+  Classes, SysUtils, Controls, Graphics, ExtCtrls, LMessages, LCLType,
+  simba.base;
 
 type
   (*
@@ -23,7 +24,7 @@ type
   protected
   type
     {$SCOPEDENUMS ON}
-    EPaintCache = (TEXT, SEL_START, SEL_END);
+    EPaintCache = (TEXT, SEL_START, SEL_END, FULL);
     {$SCOPEDENUMS OFF}
   public
     FTextWidthCache: array[EPaintCache] of record
@@ -56,7 +57,7 @@ type
 
     procedure ClearCache;
 
-    procedure CalculatePreferredSize(var PreferredWidth, PreferredHeight: integer; WithThemeSpace: Boolean); override;
+    procedure CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean); override;
     function GetTextWidthCache(const Cache: EPaintCache; const Str: String): Integer;
 
     procedure SelectAll;
@@ -67,7 +68,6 @@ type
     function CharIndexAtXY(X, Y: Integer): Integer;
     function CalculateHeight: Integer;
 
-    function GetAvailableWidth: Integer;
     function GetSelectedText: String;
 
     // FCaretX and the selection are byte offsets into Text, always on the start of a UTF-8 character
@@ -82,8 +82,6 @@ type
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure DblClick; override;
-
-    procedure ParentFontChanged; override;
 
     procedure FontChanged(Sender: TObject); override;
     procedure TextChanged; override;
@@ -219,30 +217,23 @@ begin
     FTimer.Enabled := False;
 end;
 
-procedure TSimbaEdit.SetHintText(Value: String);
+procedure TSimbaEdit.WMSetFocus(var Message: TLMSetFocus);
 begin
-  if (FHintText = Value) then
-    Exit;
-  FHintText := Value;
+  inherited;
 
+  if Assigned(CaretFlasher) then
+    CaretFlasher.Add(Self);
+  FCaretFlash := 1;
   Invalidate();
 end;
 
-procedure TSimbaEdit.SetHintTextColor(Value: TColor);
+procedure TSimbaEdit.WMKillFocus(var Message: TLMKillFocus);
 begin
-  if (FHintTextColor = Value) then
-    Exit;
-  FHintTextColor := Value;
+  inherited;
 
-  Invalidate();
-end;
-
-procedure TSimbaEdit.SetHintTextStyle(Value: TFontStyles);
-begin
-  if (FHintTextStyle = Value) then
-    Exit;
-  FHintTextStyle := Value;
-
+  if Assigned(CaretFlasher) then
+    CaretFlasher.Remove(Self);
+  ClearSelection();
   Invalidate();
 end;
 
@@ -257,29 +248,11 @@ begin
   end;
 end;
 
-procedure TSimbaEdit.CalculatePreferredSize(var PreferredWidth, PreferredHeight: integer; WithThemeSpace: Boolean);
+procedure TSimbaEdit.CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer; WithThemeSpace: Boolean);
 begin
   inherited CalculatePreferredSize(PreferredWidth, PreferredHeight, WithThemeSpace);
 
   PreferredHeight := CalculateHeight();
-end;
-
-procedure TSimbaEdit.WMSetFocus(var Message: TLMSetFocus);
-begin
-  inherited;
-
-  CaretFlasher.Add(Self);
-  FCaretFlash := 1;
-  Invalidate();
-end;
-
-procedure TSimbaEdit.WMKillFocus(var Message: TLMKillFocus);
-begin
-  inherited;
-
-  CaretFlasher.Remove(Self);
-  ClearSelection();
-  Invalidate();
 end;
 
 function TSimbaEdit.GetTextWidthCache(const Cache: EPaintCache; const Str: String): Integer;
@@ -390,11 +363,6 @@ begin
   finally
     Free();
   end;
-end;
-
-function TSimbaEdit.GetAvailableWidth: Integer;
-begin
-  Result := Width - (BorderWidth * 4);
 end;
 
 function TSimbaEdit.GetSelectedText: String;
@@ -535,33 +503,6 @@ begin
   SelectWord();
 end;
 
-procedure TSimbaEdit.ParentFontChanged;
-begin
-  inherited ParentFontChanged;
-
-  if Assigned(Parent) then
-  begin
-    Font.BeginUpdate();
-    Font := Parent.Font;
-    Font.Color := SimbaComponentTheme.ColorFont;
-    Font.EndUpdate();
-  end;
-end;
-
-procedure TSimbaEdit.SetCaretPos(Pos: Integer);
-begin
-  if (Pos < 0) then
-    FCaretX := 0
-  else
-  if (Pos > Length(Text)) then
-    FCaretX := Length(Text)
-  else
-    FCaretX := Pos;
-  FCaretFlash := 1; // shown while it moves
-
-  Invalidate();
-end;
-
 procedure TSimbaEdit.FontChanged(Sender: TObject);
 var
   NewHeight: Integer;
@@ -598,32 +539,36 @@ var
   Style: TTextStyle;
   OldFontStyles: TFontStyles;
   OldFontColor: TColor;
-  TextWidth: Integer;
+  Margin: Integer;
+  TextWidth, FullWidth: Integer;
   X1, X2: Integer;
   DrawCaretX: Integer;
 begin
   Canvas.Font := Font;
+  Canvas.Font.Color := SimbaComponentTheme.FontColor(Font);
   Canvas.Brush.Color := Color;
   Canvas.FillRect(ClientRect);
 
   Style := Canvas.TextStyle;
   Style.Layout := tlCenter;
 
+  Margin := BorderWidth * 2;
+  TextWidth := 0;
+
   // Text
   if (Text <> '') then
   begin
     TextWidth := GetTextWidthCache(EPaintCache.TEXT, Copy(Text, 1, FCaretX));
+    FullWidth := GetTextWidthCache(EPaintCache.FULL, Text);
 
-    if (not InRange(FDrawOffsetX + TextWidth, 0, Width)) then // caret not visible
-    begin
-      if (TextWidth > Width) then
-        FDrawOffsetX := -(TextWidth - GetAvailableWidth()) + (BorderWidth*2)
-      else
-        FDrawOffsetX := 0;
-    end;
-
-    if (FDrawOffsetX = 0) then
-      FDrawOffsetX := (BorderWidth * 2);
+    // scroll the least that keeps the caret in the margins, then fill space on the right
+    if (FDrawOffsetX + TextWidth > Width - Margin) then
+      FDrawOffsetX := Width - Margin - TextWidth
+    else
+    if (FDrawOffsetX + TextWidth < Margin) then
+      FDrawOffsetX := Margin - TextWidth;
+    if (FDrawOffsetX + FullWidth < Width - Margin) then
+      FDrawOffsetX := Min(Margin, Width - Margin - FullWidth);
 
     // Selection
     if HasSelection() then
@@ -636,9 +581,10 @@ begin
     end;
 
     Canvas.TextRect(ClientRect, FDrawOffsetX, 0, Text, Style);
+    // text scrolled under the borders
     Canvas.Brush.Color := Color;
-    Canvas.FillRect(0, 0, 2, Height);
-    Canvas.FillRect(Width - 2, 0, Width, Height);
+    Canvas.FillRect(0, 0, BorderWidth, Height);
+    Canvas.FillRect(Width - BorderWidth, 0, Width, Height);
   end else
   if (FHintText <> '') then
   begin
@@ -648,7 +594,7 @@ begin
     Canvas.Font.Color := FHintTextColor;
     Canvas.Font.Style := FHintTextStyle;
 
-    Canvas.TextRect(ClientRect, BorderWidth*2, 0, FHintText, Style);
+    Canvas.TextRect(ClientRect, Margin, 0, FHintText, Style);
 
     Canvas.Font.Color := OldFontColor;
     Canvas.Font.Style := OldFontStyles;
@@ -663,11 +609,11 @@ begin
     Canvas.Pen.Mode := pmXor;
 
     if (Text = '') then
-      DrawCaretX := (BorderWidth * 2)
+      DrawCaretX := Margin
     else
       DrawCaretX := (FDrawOffsetX + TextWidth) - 1;
 
-    Canvas.Line(DrawCaretX, (BorderWidth*2), DrawCaretX, Height - (BorderWidth*2));
+    Canvas.Line(DrawCaretX, Margin, DrawCaretX, Height - Margin);
 
     Canvas.Brush.Color := ColorBorderActive;
   end else
@@ -703,6 +649,17 @@ begin
 
           Key := 0;
         end;
+
+      VK_X:
+        begin
+          if HasSelection() then
+          begin
+            Clipboard.AsText := GetSelectedText();
+            DeleteSelection();
+          end;
+
+          Key := 0;
+        end;
     end;
 
   case Key of
@@ -728,6 +685,22 @@ begin
       begin
         ClearSelection();
         SetCaretPos(NextCaretPos());
+
+        Key := 0;
+      end;
+
+    VK_HOME:
+      begin
+        ClearSelection();
+        SetCaretPos(0);
+
+        Key := 0;
+      end;
+
+    VK_END:
+      begin
+        ClearSelection();
+        SetCaretPos(Length(Text));
 
         Key := 0;
       end;
@@ -760,6 +733,20 @@ begin
   end;
 end;
 
+procedure TSimbaEdit.SetCaretPos(Pos: Integer);
+begin
+  if (Pos < 0) then
+    FCaretX := 0
+  else
+  if (Pos > Length(Text)) then
+    FCaretX := Length(Text)
+  else
+    FCaretX := Pos;
+  FCaretFlash := 1; // shown while it moves
+
+  Invalidate();
+end;
+
 procedure TSimbaEdit.SetColorBorder(Value: TColor);
 begin
   if (FColorBorder = Value) then
@@ -783,6 +770,35 @@ begin
   if (FColorBorderActive = Value) then
     Exit;
   FColorBorderActive := Value;
+
+  Invalidate();
+end;
+
+procedure TSimbaEdit.SetHintText(Value: String);
+begin
+  if (FHintText = Value) then
+    Exit;
+  FHintText := Value;
+
+  Invalidate();
+end;
+
+procedure TSimbaEdit.SetHintTextColor(Value: TColor);
+begin
+  if (FHintTextColor = Value) then
+    Exit;
+  FHintTextColor := Value;
+
+  Invalidate();
+end;
+
+procedure TSimbaEdit.SetHintTextStyle(Value: TFontStyles);
+begin
+  if (FHintTextStyle = Value) then
+    Exit;
+  FHintTextStyle := Value;
+
+  Invalidate();
 end;
 
 constructor TSimbaEdit.Create(AOwner: TComponent);
@@ -793,8 +809,6 @@ begin
   Cursor := crIBeam;
   TabStop := True;
   BorderWidth := 2;
-
-  Font.Color := SimbaComponentTheme.ColorFont;
 
   Color := SimbaComponentTheme.ColorBackground;
   ColorBorder := SimbaComponentTheme.ColorBackground;
@@ -809,7 +823,8 @@ end;
 
 destructor TSimbaEdit.Destroy;
 begin
-  CaretFlasher.Remove(Self);
+  if Assigned(CaretFlasher) then // freed in finalization, before the forms
+    CaretFlasher.Remove(Self);
 
   inherited Destroy();
 end;
@@ -817,6 +832,54 @@ end;
 procedure TSimbaEdit.Clear;
 begin
   Text := '';
+end;
+
+procedure TSimbaLabeledEdit.DoPaintLabel(Sender: TObject);
+var
+  Style: TTextStyle;
+begin
+  with TPanel(Sender) do
+  begin
+    Style := Canvas.TextStyle;
+    Style.Layout := tlCenter;
+
+    Canvas.Font.Color := SimbaComponentTheme.FontColor(Font);
+    Canvas.TextRect(ClientRect, 0, 0, Self.Caption, Style);
+  end;
+end;
+
+procedure TSimbaLabeledEdit.DoMeasure;
+begin
+  if (FLabel = nil) then
+    Exit;
+
+  with TBitmap.Create() do
+  try
+    Canvas.Font := Self.Font;
+
+    if (FLabelMeasure <> '') then
+      FLabel.Width := Canvas.TextWidth(FLabelMeasure)
+    else
+      FLabel.Width := Canvas.TextWidth(Caption);
+  finally
+    Free();
+  end;
+
+  FLabel.Invalidate(); // the width may not have changed
+end;
+
+procedure TSimbaLabeledEdit.TextChanged;
+begin
+  inherited TextChanged();
+
+  DoMeasure();
+end;
+
+procedure TSimbaLabeledEdit.FontChanged(Sender: TObject);
+begin
+  inherited FontChanged(Sender);
+
+  DoMeasure();
 end;
 
 procedure TSimbaLabeledEdit.SetButton(AValue: TControl);
@@ -842,51 +905,6 @@ begin
     FEdit.AnchorSide[akRight].Control := Self;
     FEdit.AnchorSide[akRight].Side := asrRight;
   end;
-end;
-
-procedure TSimbaLabeledEdit.DoPaintLabel(Sender: TObject);
-var
-  Style: TTextStyle;
-begin
-  with TPanel(Sender) do
-  begin
-    Style := Canvas.TextStyle;
-    Style.Layout := tlCenter;
-
-    Canvas.TextRect(ClientRect, 0, 0, Self.Caption, Style);
-  end;
-end;
-
-procedure TSimbaLabeledEdit.DoMeasure;
-begin
-  if (FEdit = nil) then
-    Exit;
-
-  with TBitmap.Create() do
-  try
-    Canvas.Font := Self.Font;
-
-    if (FLabelMeasure <> '') then
-      FLabel.Width := Canvas.TextWidth(FLabelMeasure)
-    else
-      FLabel.Width := Canvas.TextWidth(Caption);
-  finally
-    Free();
-  end;
-end;
-
-procedure TSimbaLabeledEdit.TextChanged;
-begin
-  inherited TextChanged();
-
-  DoMeasure();
-end;
-
-procedure TSimbaLabeledEdit.FontChanged(Sender: TObject);
-begin
-  inherited FontChanged(Sender);
-
-  DoMeasure();
 end;
 
 procedure TSimbaLabeledEdit.SetLabelMeasure(Value: String);

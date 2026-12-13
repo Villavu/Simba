@@ -21,7 +21,7 @@ uses
   simba.image;
 
 const
-  WHEEL_LINE_HEIGHT = 24;
+  WHEEL_LINE_HEIGHT = 24; // one wheel line, in 96 DPI pixels
 
   // the widest MinZoom..MaxZoom can be, in percent: halving 100 below 25 stops being a whole percent
   ZOOM_LOWEST  = 25;
@@ -88,6 +88,7 @@ type
     FMinZoom: Integer;
     FMaxZoom: Integer;
     FAllowUserZoom: Boolean;
+    FZoomWheel: Integer; // Ctrl+wheel delta not yet a whole notch
 
     FPanning: record
       X, Y: Integer;
@@ -141,8 +142,11 @@ type
     procedure PaintDebugInfo;
 
     procedure SetScrollPos(Bar: TSimbaScrollBar; Value: Integer);
-    procedure PanAxis(Bar: TSimbaScrollBar; Delta: Integer);
     procedure EndPan;
+    // FMousePos and its status panel from a point in client space
+    procedure MouseAt(ClientXY: TPoint);
+    // MouseAt the cursor, if over the view: a scroll or zoom moves the image under it
+    procedure MouseAtCursor;
     procedure UpdateZoomStatus;
     procedure UpdateScrollBars;
     procedure BackgroundResized;
@@ -150,6 +154,8 @@ type
     function ImageToScroll(ImageXY: TPoint): TPoint; overload;
     function ScrollToImage(V: Integer): Integer;
     function SnapScroll(V: Integer): Integer;
+    // a bar's Max for Size scroll pixels in a view Page long
+    function ScrollMax(Size, Page: Integer): Integer;
 
     function VisibleTopX: Integer;
     function VisibleTopY: Integer;
@@ -241,6 +247,17 @@ implementation
 uses
   Forms, Graphics, LCLIntf,
   simba.datetime, simba.component_theme;
+
+const
+  WHEEL_NOTCH = 120;
+
+// div rounding toward minus infinity. B > 0
+function DivFloor(A, B: Integer): Integer;
+begin
+  Result := A div B;
+  if (A mod B < 0) then
+    Dec(Result);
+end;
 
 function SnapZoom(Level, Lo, Hi: Integer): Integer;
 begin
@@ -354,41 +371,31 @@ begin
 end;
 
 function TSimbaImageBox.DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean;
-var
-  Bar: TSimbaScrollBar;
-  Lines, Step: Integer;
 begin
   if (ssCtrl in Shift) then
   begin
-    if FAllowUserZoom then
+    if not FAllowUserZoom then
+      Exit(inherited DoMouseWheel(Shift, WheelDelta, MousePos));
+
+    // one step a notch: a touchpad pinch comes as many small deltas
+    if (FZoomWheel * WheelDelta < 0) then
+      FZoomWheel := 0;
+    Inc(FZoomWheel, WheelDelta);
+    if (Abs(FZoomWheel) >= WHEEL_NOTCH) then
     begin
-      if (WheelDelta > 0) then
+      if (FZoomWheel > 0) then
         SetZoom(FZoom * 2)
       else
         SetZoom(FZoom div 2);
-
-      Exit(True);
+      FZoomWheel := 0;
     end;
-
-    Exit(inherited DoMouseWheel(Shift, WheelDelta, MousePos));
-  end;
-
-  if (ssShift in Shift) then
-    Bar := FHorzScroll
+  end
+  else if (ssShift in Shift) then
+    FHorzScroll.WheelScroll(WheelDelta)
   else
-    Bar := FVertScroll;
+    FVertScroll.WheelScroll(WheelDelta);
 
-  Lines := Mouse.WheelScrollLines;
-  if (Lines < 1) then
-    Lines := 3;
-
-  Step := (WheelDelta * Lines * WHEEL_LINE_HEIGHT) div 120;
-  if (Step = 0) then
-    Exit(inherited DoMouseWheel(Shift, WheelDelta, MousePos));
-
-  Bar.ScrollBy(-Step);
   Update();
-
   Result := True;
 end;
 
@@ -435,19 +442,19 @@ procedure TSimbaImageBox.MouseMove(Shift: TShiftState; X, Y: Integer);
 begin
   inherited;
 
-  FMousePos := ScreenToImage(TPoint.Create(X, Y));
   if FPanning.Active and (not (ssRight in Shift)) then
     EndPan();
 
   if FPanning.Active then
   begin
-    PanAxis(FVertScroll, FPanning.Y - (Y + VisibleTopY));
-    PanAxis(FHorzScroll, FPanning.X - (X + VisibleTopX));
-
-    Update();
+    SetScrollPos(FHorzScroll, FPanning.X - X);
+    SetScrollPos(FVertScroll, FPanning.Y - Y);
   end;
 
-  FStatusBar.PanelText[PANEL_MOUSE] := Format('(%d, %d)', [FMousePos.X, FMousePos.Y]);
+  // after the pan, which moves the image under the cursor
+  MouseAt(TPoint.Create(X, Y));
+  if FPanning.Active then
+    Update();
 
   ImgMouseMove(Shift, FMousePos.X, FMousePos.Y);
 end;
@@ -459,7 +466,7 @@ begin
   if CanSetFocus() then
     SetFocus();
 
-  FMousePos := ScreenToImage(TPoint.Create(X, Y));
+  MouseAt(TPoint.Create(X, Y));
 
   if FPanning.Enabled and (Button = mbRight) and (not FPanning.Active) then
   begin
@@ -478,7 +485,7 @@ procedure TSimbaImageBox.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y:
 begin
   inherited;
 
-  FMousePos := ScreenToImage(TPoint.Create(X, Y));
+  MouseAt(TPoint.Create(X, Y));
 
   if (Button = mbRight) then
     EndPan();
@@ -547,17 +554,10 @@ begin
   Repaint();
 end;
 
+// Zoomed in, the position keeps sub-pixel steps so they add up; VisibleTopX/Y snap it down.
 procedure TSimbaImageBox.DoScrollChange(Sender: TObject);
-var
-  Snapped: Integer;
 begin
-  Snapped := SnapScroll(TSimbaScrollBar(Sender).Position);
-  if (Snapped <> TSimbaScrollBar(Sender).Position) then
-  begin
-    TSimbaScrollBar(Sender).Position := Snapped;
-    Exit;
-  end;
-
+  MouseAtCursor();
   Invalidate();
   if (GetCaptureControl() = Sender) then
     Update();
@@ -589,28 +589,32 @@ begin
   Bar.Position := Max(0, Min(Value, Bar.Max - Bar.PageSize));
 end;
 
-// Delta is how far the grabbed point has drifted from the cursor
-procedure TSimbaImageBox.PanAxis(Bar: TSimbaScrollBar; Delta: Integer);
-var
-  Steps: Integer;
-begin
-  Steps := SnapScroll(Abs(Delta));
-  if (Steps < 1) then
-    Exit;
-
-  if (Delta > 0) then
-    Bar.ScrollBy(Steps)
-  else
-    Bar.ScrollBy(-Steps);
-end;
-
 procedure TSimbaImageBox.EndPan;
 begin
-  if (not FPanning.Active) then
+  if not FPanning.Active then
     Exit;
 
   FPanning.Active := False;
   Cursor := FPanning.RestoreCursor;
+end;
+
+procedure TSimbaImageBox.MouseAt(ClientXY: TPoint);
+begin
+  FMousePos := ScreenToImage(ClientXY);
+  FStatusBar.PanelText[PANEL_MOUSE] := Format('(%d, %d)', [FMousePos.X, FMousePos.Y]);
+end;
+
+// MouseInClient stays set over the scroll bars and status bar, so check the view too
+procedure TSimbaImageBox.MouseAtCursor;
+var
+  P: TPoint;
+begin
+  if (not MouseInClient) or (csDestroying in ComponentState) then
+    Exit;
+
+  P := ScreenToClient(Mouse.CursorPos);
+  if (P.X >= 0) and (P.Y >= 0) and (P.X < ViewWidth) and (P.Y < ViewHeight) then
+    MouseAt(P);
 end;
 
 procedure TSimbaImageBox.UpdateZoomStatus;
@@ -635,15 +639,15 @@ begin
     H := FImageHeight * ZoomRatio();
   end;
 
-  Line := Max(SnapScroll(WHEEL_LINE_HEIGHT), ZoomRatio());
+  Line := Max(SnapScroll(Scale96ToScreen(WHEEL_LINE_HEIGHT)), ZoomRatio());
 
   FVertScroll.SmallChange := Line;
   FVertScroll.PageSize := ViewHeight;
-  FVertScroll.Max := H;
+  FVertScroll.Max := ScrollMax(H, ViewHeight);
 
   FHorzScroll.SmallChange := Line;
   FHorzScroll.PageSize := ViewWidth;
-  FHorzScroll.Max := W;
+  FHorzScroll.Max := ScrollMax(W, ViewWidth);
 
   SetScrollPos(FVertScroll, FVertScroll.Position);
   SetScrollPos(FHorzScroll, FHorzScroll.Position);
@@ -663,12 +667,13 @@ begin
 
   UpdateScrollBars();
   UpdateZoomStatus();
+  MouseAtCursor();
 end;
 
 function TSimbaImageBox.ImageToScroll(V: Integer): Integer;
 begin
   if ZoomsOut() then
-    Result := V div ZoomRatio()
+    Result := DivFloor(V, ZoomRatio())
   else
     Result := V * ZoomRatio();
 end;
@@ -684,7 +689,7 @@ begin
   if ZoomsOut() then
     Result := V * ZoomRatio()
   else
-    Result := V div ZoomRatio();
+    Result := DivFloor(V, ZoomRatio());
 end;
 
 function TSimbaImageBox.SnapScroll(V: Integer): Integer;
@@ -692,6 +697,14 @@ begin
   Result := V;
   if (FZoom > 100) then // zoomed in
     Dec(Result, Result mod ZoomRatio());
+end;
+
+// Zoomed in, Max - Page rounds up to a whole image pixel so the last one shows in full.
+function TSimbaImageBox.ScrollMax(Size, Page: Integer): Integer;
+begin
+  Result := Size;
+  if (FZoom > 100) and (Size > Page) then
+    Result := Page + SnapScroll(Size - Page + ZoomRatio() - 1);
 end;
 
 function TSimbaImageBox.VisibleTopX: Integer;
@@ -901,6 +914,7 @@ begin
   Invalidate();
 
   UpdateZoomStatus();
+  MouseAtCursor();
 end;
 
 procedure TSimbaImageBox.SetMinZoom(AValue: Integer);
@@ -997,7 +1011,7 @@ procedure TSimbaImageBox.Invalidate;
 var
   R: TRect;
 begin
-  if not HandleAllocated or (csDestroying in ComponentState) then
+  if (not HandleAllocated) or (csDestroying in ComponentState) then
     Exit;
 
   R := TRect.Create(0, 0, ViewWidth, ViewHeight);

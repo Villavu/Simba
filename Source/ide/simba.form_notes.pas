@@ -20,9 +20,10 @@ type
   TSimbaNotesForm = class(TForm)
   published
     procedure FormCreate(Sender: TObject);
-    procedure FormDestroy(Sender: TObject);
 
     procedure DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
+    // not on destroy: settings are freed before the forms
+    procedure DoMainFormClose(Sender: TObject; var CloseAction: TCloseAction);
   public
     SynEdit: TSimbaSynEdit;
 
@@ -36,11 +37,13 @@ implementation
 
 uses
   AnchorDocking, Menus,
-  simba.ide_docking;
+  simba.ide_docking, simba.form_main;
 
-procedure TSimbaNotesForm.FormDestroy(Sender: TObject);
+procedure TSimbaNotesForm.FormCreate(Sender: TObject);
 begin
-  SimbaSettings.General.Notes.Value := SynEdit.Text;
+  SynEdit.Text := SimbaSettings.General.Notes.Value;
+
+  SimbaMainForm.AddHandlerClose(@DoMainFormClose);
 end;
 
 procedure TSimbaNotesForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
@@ -56,9 +59,9 @@ begin
   end;
 end;
 
-procedure TSimbaNotesForm.FormCreate(Sender: TObject);
+procedure TSimbaNotesForm.DoMainFormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
-  SynEdit.Text := SimbaSettings.General.Notes.Value;
+  SimbaSettings.General.Notes.Value := SynEdit.Text;
 end;
 
 constructor TSimbaNotesForm.Create(AOwner: TComponent);

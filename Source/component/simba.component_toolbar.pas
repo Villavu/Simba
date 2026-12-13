@@ -35,9 +35,9 @@ type
 
     function AddGroup: TSimbaToolbarButtonGroup;
 
-    function AddButton(ImageIndex: Integer; HintText: String = ''; AOnClick: TNotifyEvent = nil): TSimbaTransparentButton;
-    function AddDropdownButton(HintText: String = ''; APopupMenu: TPopupMenu = nil): TSimbaTransparentButton;
-    function AddDivider: TSimbaTransparentButton;
+    function AddButton(ImageIndex: Integer; HintText: String = ''; AOnClick: TNotifyEvent = nil): TSimbaButton;
+    function AddDropdownButton(HintText: String = ''; APopupMenu: TPopupMenu = nil): TSimbaButton;
+    function AddDivider: TSimbaButton;
 
     property Spacing: Integer read GetSpacing write SetSpacing;
     property ImageWidth: Integer read FButtonSize write SetButtonSize;
@@ -52,7 +52,7 @@ uses
   ATCanvasPrimitives;
 
 type
-  TSimbaToolButton = class(TSimbaTransparentButton)
+  TSimbaToolButton = class(TSimbaButton)
   protected
     FToolbar: TSimbaToolBar;
 
@@ -127,6 +127,7 @@ begin
   FToolBar := AOwner as TSimbaToolBar;
 
   FImageList := FToolbar.FImages;
+  ParentColor := True;
 
   BorderSpacing.Left := 2;
   BorderSpacing.Right := 2;
@@ -146,7 +147,7 @@ end;
 
 procedure TSimbaToolButtonDivider.Paint;
 begin
-  Canvas.Brush.Color := ColorBlendHalf(SimbaComponentTheme.ColorFrame, SimbaComponentTheme.ColorLine);
+  Canvas.Brush.Color := SimbaComponentTheme.ColorControl;
   Canvas.FillRect(ClientRect);
 end;
 
@@ -205,7 +206,7 @@ begin
   FFlowPanel.BorderSpacing.Around := Scale96ToScreen(Value);
 end;
 
-function TSimbaToolbar.AddButton(ImageIndex: Integer; HintText: String; AOnClick: TNotifyEvent): TSimbaTransparentButton;
+function TSimbaToolbar.AddButton(ImageIndex: Integer; HintText: String; AOnClick: TNotifyEvent): TSimbaButton;
 begin
   Result := TSimbaToolButton.Create(Self);
   Result.Parent := FFlowPanel;
@@ -215,7 +216,7 @@ begin
   Result.OnClick := AOnClick;
 end;
 
-function TSimbaToolbar.AddDropdownButton(HintText: String; APopupMenu: TPopupMenu): TSimbaTransparentButton;
+function TSimbaToolbar.AddDropdownButton(HintText: String; APopupMenu: TPopupMenu): TSimbaButton;
 begin
   Result := TSimbaDropToolButton.Create(Self);
   Result.Parent := FFlowPanel;
@@ -225,7 +226,7 @@ begin
   TSimbaDropToolButton(Result).DropdownMenu := APopupMenu;
 end;
 
-function TSimbaToolbar.AddDivider: TSimbaTransparentButton;
+function TSimbaToolbar.AddDivider: TSimbaButton;
 begin
   Result := TSimbaToolButtonDivider.Create(Self);
   Result.Parent := FFlowPanel;

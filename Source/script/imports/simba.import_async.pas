@@ -17,8 +17,7 @@ uses
   simba.script_objectutil,
   simba.target,
   simba.target_asyncmovemouse,
-  simba.http_async,
-  simba.fs_async;
+  simba.http_async;
 
 (*
 ASync
@@ -185,18 +184,6 @@ begin
 end;
 
 (*
-ASync.FileUnzip
----------------
-```
-procedure ASync.FileUnzip(ZipFile, DestPath: String; OnFinish: TASyncUnzipFinishEvent; OnProgress: TASyncUnzipProgressEvent = nil); static;
-```
-*)
-procedure _LapeASyncUnZip_Unzip(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncUnzip.Unzip(PString(Params^[0])^, PString(Params^[1])^, TASyncUnzipFinishEvent(Params^[2]^), TASyncUnzipProgressEvent(Params^[3]^));
-end;
-
-(*
 ASync.Schedules
 ---------------
 ```
@@ -271,21 +258,6 @@ begin
     addGlobalFunc('procedure ASync.HTTPGetFile(URL: String; RequestHeaders: TStringArray; DestFile: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static; overload;', @_LapeASyncHTTP_GetFile2);
     addGlobalFunc('procedure ASync.HTTPPost(URL, Data: String; OnFinish: TASyncHTTPFinishEvent = nil); static; overload;', @_LapeASyncHTTP_Post1);
     addGlobalFunc('procedure ASync.HTTPPost(URL: String; RequestHeaders: TStringArray; Data: String; OnFinish: TASyncHTTPFinishEvent = nil); static; overload;', @_LapeASyncHTTP_Post2);
-
-    addGlobalType([
-      'record',
-      '  ZipFile: String;',
-      '  DestPath: String;',
-      '  Success: Boolean;',
-      '  Exception: String;',
-      '  TimeUsed: Double;',
-      'end;'],
-      'TASyncUnzipResult');
-
-    addGlobalType('procedure(constref Result: TASyncUnzipResult) of object', 'TASyncUnzipFinishEvent', FFI_DEFAULT_ABI);
-    addGlobalType('procedure(Position, Total: Int64) of object', 'TASyncUnzipProgressEvent', FFI_DEFAULT_ABI);
-
-    addGlobalFunc('procedure ASync.FileUnZip(ZipFile, DestPath: String; OnFinish: TASyncUnzipFinishEvent; OnProgress: TASyncUnzipProgressEvent = nil); static;', @_LapeASyncUnZip_Unzip);
 
     addGlobalFunc(
       'function ASync.Schedules: TStringArray; static;', [

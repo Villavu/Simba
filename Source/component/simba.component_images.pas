@@ -4,7 +4,7 @@
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
   --------------------------------------------------------------------------
   Images for components.
-  Images are stored as resouces added with "Project options > Resources"
+  Images are stored as resources added with "Project options > Resources"
 }
 unit simba.component_images;
 
@@ -13,10 +13,14 @@ unit simba.component_images;
 interface
 
 uses
-  Classes, SysUtils, Controls, Graphics;
+  Classes, SysUtils, Controls, Graphics, ImgList,
+  simba.base;
 
 type
   TSimbaImages = class(TImageList)
+  protected
+    // OnGetWidthForPPI: the screen DPI's icon size, whatever APPI asks for.
+    procedure DoWidthForPPI(Sender: TCustomImageList; AImageWidth, APPI: Integer; var AResultWidth: Integer);
   public
     SIMBA: Integer;
     DOCUMENT: Integer;
@@ -63,6 +67,7 @@ type
     FIND_PREV: Integer;
     FIND_REPLACE: Integer;
     FIND_FILES: Integer;
+    GOTO_LINE: Integer;
     PROP: Integer;
     METHOD: Integer;
     TYPE_DECL: Integer;
@@ -83,23 +88,18 @@ var
 implementation
 
 uses
-  LCLType, ImgList, Forms,
+  LCLType, Forms,
   simba.initializations,
   simba.ide_utils;
 
-type
-  TImageListHelper = class helper for TImageList
-    procedure DoWidthForPPI(Sender: TCustomImageList; AImageWidth, APPI: Integer; var AResultWidth: Integer);
-  end;
-
-procedure TImageListHelper.DoWidthForPPI(Sender: TCustomImageList; AImageWidth, APPI: Integer; var AResultWidth: Integer);
+procedure TSimbaImages.DoWidthForPPI(Sender: TCustomImageList; AImageWidth, APPI: Integer; var AResultWidth: Integer);
 begin
   AResultWidth := ImageWidthForDPI(Screen.PixelsPerInch);
 end;
 
 procedure CreateSimbaImages;
 
-  function ImageFromResource(Name: String): TCustomBitmap;
+  function ImageFromResource(const Name: String): TCustomBitmap;
   var
     Stream: TStream;
   begin
@@ -112,21 +112,21 @@ procedure CreateSimbaImages;
     end;
   end;
 
-  function Add(const name: String): Integer;
+  function Add(const Name: String): Integer;
   var
-    bmp16, bmp24, bmp32: TCustomBitmap;
+    Bmp16, Bmp24, Bmp32: TCustomBitmap;
   begin
-    bmp16 := ImageFromResource(name);
-    bmp24 := ImageFromResource(name + '_150');
-    bmp32 := ImageFromResource(name + '_200');
+    Bmp16 := ImageFromResource(Name);
+    Bmp24 := ImageFromResource(Name + '_150');
+    Bmp32 := ImageFromResource(Name + '_200');
 
     Result := SimbaImages.AddMultipleResolutions([
-      bmp16, bmp24, bmp32
+      Bmp16, Bmp24, Bmp32
     ]);
 
-    bmp16.Free();
-    bmp24.Free();
-    bmp32.Free();
+    Bmp16.Free();
+    Bmp24.Free();
+    Bmp32.Free();
   end;
 
 begin
@@ -182,6 +182,7 @@ begin
   SimbaImages.FIND_PREV       := Add('FIND_PREVIOUS');
   SimbaImages.FIND_FILES      := Add('FIND_IN_FILES');
   SimbaImages.FIND_REPLACE    := Add('SEARCH_REPLACE');
+  SimbaImages.GOTO_LINE       := Add('GOTO_LINE');
 
   SimbaImages.PROP      := Add('PROP');
   SimbaImages.METHOD    := Add('METHOD');

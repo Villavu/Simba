@@ -19,7 +19,7 @@ type
     function IsValid: Boolean;
     function IsActive: Boolean;
     function IsVisible: Boolean;
-    function GetPID: Integer;
+    function GetPID: TProcessID;
     function GetRootWindow: TWindowHandle;
     function GetClassName: String;
     function GetTitle: String;
@@ -68,7 +68,7 @@ begin
   Result := SimbaNativeInterface.IsWindowVisible(Self);
 end;
 
-function TWindowHandleHelper.GetPID: Integer;
+function TWindowHandleHelper.GetPID: TProcessID;
 begin
   Result := SimbaNativeInterface.GetWindowPID(Self);
 end;
@@ -80,22 +80,22 @@ end;
 
 function TWindowHandleHelper.GetClassName: String;
 begin
-  Result := AnsiString(SimbaNativeInterface.GetWindowClass(Self));
+  Result := SimbaNativeInterface.GetWindowClass(Self);
 end;
 
 function TWindowHandleHelper.GetTitle: String;
 begin
-  Result := AnsiString(SimbaNativeInterface.GetWindowTitle(Self));
+  Result := SimbaNativeInterface.GetWindowTitle(Self);
 end;
 
 function TWindowHandleHelper.GetClassNameW: WideString;
 begin
-  Result := SimbaNativeInterface.GetWindowClass(Self);
+  Result := UTF8Decode(SimbaNativeInterface.GetWindowClass(Self));
 end;
 
 function TWindowHandleHelper.GetTitleW: WideString;
 begin
-  Result := SimbaNativeInterface.GetWindowTitle(Self);
+  Result := UTF8Decode(SimbaNativeInterface.GetWindowTitle(Self));
 end;
 
 function TWindowHandleHelper.GetBounds: TBox;

@@ -452,9 +452,6 @@ begin
 
     Expanded.Apply(FScriptNode);
     FScriptNode.Expanded := ExpandScriptNode; // after Apply: that collapses it when it was empty before, as an empty node is never expanded
-
-    if (FTreeView.Filter <> '') then
-      FTreeView.UpdateFilter(); // the new nodes are not filtered yet. Done when the update ends
   finally
     FTreeView.EndUpdate();
 

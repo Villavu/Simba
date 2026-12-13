@@ -228,7 +228,7 @@ begin
   Panel := TPanel.Create(Self);
   Panel.Parent := Self;
   Panel.Align := alClient;
-  Panel.BevelColor := SimbaComponentTheme.ColorScrollBarActive;
+  Panel.BevelColor := SimbaComponentTheme.ColorControl;
   Panel.BorderSpacing.Around := 5;
   Panel.Color := SimbaComponentTheme.ColorBackground;
 
@@ -238,7 +238,7 @@ begin
   FPreviewHint.Alignment := taCenter;
   FPreviewHint.Layout := tlCenter;
   FPreviewHint.Caption := '(preview)';
-  FPreviewHint.Font.Color := SimbaComponentTheme.ColorLine;
+  FPreviewHint.Font.Color := SimbaComponentTheme.ColorFontHint;
 
   FPreview := TImage.Create(Self);
   FPreview.Parent := Panel;

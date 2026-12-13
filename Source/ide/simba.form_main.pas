@@ -36,8 +36,6 @@ type
     function DoGetTargetImage: TSimbaImage;
   public
     procedure Setup;
-
-    destructor Destroy; override;
   end;
 
 var
@@ -190,13 +188,6 @@ begin
   QueueOnMainThread(@DoAssociateIfFirstLaunch);
   QueueOnMainThread(@DoApplicationParameters); // open/compile/run parameters
   QueueOnMainThread(@DoSetupCompleted);
-end;
-
-destructor TSimbaMainForm.Destroy;
-begin
-  inherited Destroy();
-
-  SimbaInitialization_Call(ESimbaInit.IDE_DESTROY);
 end;
 
 procedure TSimbaMainForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);

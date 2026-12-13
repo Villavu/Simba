@@ -101,28 +101,12 @@ begin
 end;
 
 (*
-THTTPClient.OnExtractProgress
------------------------------
-```
-property THTTPClient.OnExtractProgress: TSimbaHTTPExtractingEvent;
-```
-*)
-procedure _LapeHTTPClient_OnExtractProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  TSimbaHTTPExtractingEvent(Result^) := PLapeObjectHTTPClient(Params^[0])^^.OnExtractProgress;
-end;
-
-procedure _LapeHTTPClient_OnExtractProgress_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PLapeObjectHTTPClient(Params^[0])^^.OnExtractProgress := TSimbaHTTPExtractingEvent(Params^[1]^);
-end;
-
-(*
 THTTPClient.ConnectTimeout
 --------------------------
 ```
 property THTTPClient.ConnectTimeout: Integer;
 ```
+How long to wait to connect, in milliseconds. 10000 by default.
 *)
 procedure _LapeHTTPClient_ConnectTimeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -140,6 +124,8 @@ THTTPClient.ReadWriteTimeout
 ```
 property THTTPClient.ReadWriteTimeout: Integer;
 ```
+How long to wait for the server each time, in milliseconds, before raising. Not for the whole
+request: a long download is fine while data keeps coming. 10000 by default; 0 waits forever.
 *)
 procedure _LapeHTTPClient_ReadWriteTimeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -280,18 +266,6 @@ Save a webpages content to a local file.
 procedure _LapeHTTPClient_GetFile(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
   PLapeObjectHTTPClient(Params^[0])^^.GetFile(PString(Params^[1])^, PString(Params^[2])^);
-end;
-
-(*
-THTTPClient.GetZip
-------------------
-```
-procedure THTTPClient.GetZip(URL: String; OutputPath: String);
-```
-*)
-procedure _LapeHTTPClient_GetZIP(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PLapeObjectHTTPClient(Params^[0])^^.GetZip(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 (*
@@ -901,14 +875,12 @@ begin
     addGlobalFunc('property EHTTPStatus.AsString: String', @_LapeHTTPStatus_AsString_Read);
 
     addGlobalType('procedure(Sender: THTTPClient; URL, ContentType: String; Position, Size: Int64) of object', 'THTTPDownloadingEvent', FFI_DEFAULT_ABI);
-    addGlobalType('procedure(Sender: THTTPClient; URL: String; Percent: Double) of object', 'THTTPExtractingEvent', FFI_DEFAULT_ABI);
 
     addGlobalFunc('function THTTPClient.Construct: THTTPClient; static; overload;', @_LapeHTTPClient_Construct1);
     addGlobalFunc('function THTTPClient.Construct(Proxy: String; Auth: String = ""): THTTPClient; static; overload', @_LapeHTTPClient_Construct2);
     addGlobalFunc('procedure THTTPClient.Destroy;', @_LapeHTTPClient_Destroy);
 
     addProperty('THTTPClient', 'OnDownloadProgress', 'THTTPDownloadingEvent', @_LapeHTTPClient_OnDownloadProgress_Read, @_LapeHTTPClient_OnDownloadProgress_Write);
-    addProperty('THTTPClient', 'OnExtractProgress', 'THTTPExtractingEvent', @_LapeHTTPClient_OnExtractProgress_Read, @_LapeHTTPClient_OnExtractProgress_Write);
 
     addProperty('THTTPClient', 'ReadWriteTimeout', 'Integer', @_LapeHTTPClient_ReadWriteTimeout_Read, @_LapeHTTPClient_ReadWriteTimeout_Write);
     addProperty('THTTPClient', 'ConnectTimeout', 'Integer', @_LapeHTTPClient_ConnectTimeout_Read, @_LapeHTTPClient_ConnectTimeout_Write);
@@ -923,7 +895,6 @@ begin
     addGlobalFunc('function THTTPClient.Get(URL: String): String', @_LapeHTTPClient_Get);
     addGlobalFunc('function THTTPClient.GetJson(URL: String): TJsonItem', @_LapeHTTPClient_GetJson);
     addGlobalFunc('procedure THTTPClient.GetFile(URL, LocalFileName: String)', @_LapeHTTPClient_GetFile);
-    addGlobalFunc('procedure THTTPClient.GetZip(URL: String; OutputPath: String)', @_LapeHTTPClient_GetZIP);
     addGlobalFunc('function THTTPClient.Head(URL: String): EHTTPStatus', @_LapeHTTPClient_Head);
 
     addGlobalFunc('function THTTPClient.Post(URL: String; Data: String): String', @_LapeHTTPClient_Post);

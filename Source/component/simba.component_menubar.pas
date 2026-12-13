@@ -10,7 +10,8 @@ unit simba.component_menubar;
 interface
 
 uses
-  Classes, SysUtils, Controls, Forms, Menus, Graphics, ExtCtrls;
+  Classes, SysUtils, Controls, Forms, Menus, Graphics, ExtCtrls,
+  simba.base;
 
 type
   TPopupMenuArray = array of TPopupMenu;
@@ -21,6 +22,7 @@ type
       Text: String;
       Rect: TRect;
       Menu: TPopupMenu;
+      MenuOnClose: TNotifyEvent; // the menu's own: chained from ours, restored on Destroy
     end;
     FHotIndex: Integer;
     FTrackTimer: TTimer;
@@ -36,6 +38,7 @@ type
     procedure CalculateSizes;
     procedure Paint; override;
     procedure FontChanged(Sender: TObject); override;
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
 
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
@@ -64,22 +67,8 @@ type
 implementation
 
 uses
-  LCLType, LCLIntf, LMessages, ATCanvasPrimitives,
+  LCLType, LCLIntf, LMessages,
   simba.component_theme, simba.misc;
-
-function TSimbaMenuBar.GetMenus: TPopupMenuArray;
-var
-  I: Integer;
-begin
-  SetLength(Result, Length(FItems));
-  for I := 0 to High(Result) do
-    Result[I] := FItems[I].Menu;
-end;
-
-procedure TSimbaMenuBar.PopupDelayed(Data: PtrInt);
-begin
-  Popup(Data);
-end;
 
 procedure TSimbaMenuBar.SetHotIndex(Index: Integer);
 begin
@@ -97,26 +86,12 @@ var
   I: Integer;
 begin
   Result := -1;
+  if (Y < 0) or (Y >= Height) then
+    Exit;
+
   for I := 0 to High(FItems) do
-    if (X >= FItems[I].Rect.Left) and (X <= FItems[I].Rect.Right) and (Y >= 0) and (Y < FItems[I].Rect.Height) then
+    if (X >= FItems[I].Rect.Left) and (X < FItems[I].Rect.Right) then
       Exit(I);
-end;
-
-procedure TSimbaMenuBar.Popup(Index: Integer);
-begin
-  if (FPopupIndex = Index) then
-    Exit;
-  FPopupIndex := Index;
-  if (FPopupIndex = -1) then
-    Exit;
-
-  FTrackTimer.Enabled := True;
-
-  with ClientToScreen(TPoint.Create(FItems[Index].Rect.Left, Height)) do
-  begin
-    FItems[Index].Menu.PopupComponent := Self;
-    FItems[Index].Menu.PopUp(X, Y);
-  end;
 end;
 
 procedure TSimbaMenuBar.DoTrackTimer(Sender: TObject);
@@ -148,31 +123,28 @@ end;
 
 procedure TSimbaMenuBar.CalculateSizes;
 var
-  I: Integer;
+  I, ItemLeft, Gap, TextPadding: Integer;
 begin
+  Gap := 5;
+  TextPadding := 10;
+
   with TBitmap.Create() do
   try
     Canvas.Font := Self.Font;
-    Canvas.Font.Size := GetFontSize(Self);
-
-    if (Length(FItems) > 0) then
-    begin
-      FItems[0].Rect.Top := 0;
-      FItems[0].Rect.Bottom := Self.Height;
-      FItems[0].Rect.Left  := 5;
-      FItems[0].Rect.Right := FItems[0].Rect.Left + Canvas.TextWidth(FItems[0].Text) + 10;
-
-      for I := 1 to High(FItems) do
-      begin
-        FItems[I].Rect.Top := 0;
-        FItems[I].Rect.Bottom := Self.Height;
-        FItems[I].Rect.Left := FItems[I-1].Rect.Right + 5;
-        FItems[I].Rect.Right := FItems[I].Rect.Left + Canvas.TextWidth(FItems[I].Text) + 10;
-      end;
-    end;
-
     Canvas.Font.Size := GetFontSize(Self, 3);
     Self.Height := Canvas.TextHeight('Tay');
+
+    Canvas.Font.Size := GetFontSize(Self);
+    ItemLeft := Gap;
+    for I := 0 to High(FItems) do
+    begin
+      FItems[I].Rect.Left := ItemLeft;
+      FItems[I].Rect.Right := ItemLeft + Canvas.TextWidth(FItems[I].Text) + TextPadding;
+      FItems[I].Rect.Top := 0;
+      FItems[I].Rect.Bottom := Self.Height;
+
+      ItemLeft := FItems[I].Rect.Right + Gap;
+    end;
   finally
     Free();
   end;
@@ -188,8 +160,8 @@ begin
   Style.Alignment := taCenter;
   Style.Layout := tlCenter;
 
-  Canvas.Font.Color := SimbaComponentTheme.ColorFont;
-  Canvas.Brush.Color := SimbaComponentTheme.ColorFrame;
+  Canvas.Font.Color := SimbaComponentTheme.FontColor(Font);
+  Canvas.Brush.Color := Color;
   Canvas.FillRect(ClientRect);
 
   for I := 0 to High(FItems) do
@@ -201,13 +173,13 @@ begin
     if (I = FHotIndex) then
     begin
       Canvas.Brush.Color := SimbaComponentTheme.ColorActive;
-      Canvas.FillRect(R.Left, R.Top + 2, R.Right, R.Height - 2);
+      Canvas.FillRect(R.Left, R.Top + 2, R.Right, R.Bottom - 2);
     end;
 
     Canvas.TextRect(R, R.Left, R.Top, FItems[I].Text, Style);
   end;
 
-  Canvas.Pen.Color := ColorBlendHalf(SimbaComponentTheme.ColorFrame, SimbaComponentTheme.ColorLine);
+  Canvas.Pen.Color := SimbaComponentTheme.ColorControl;
   Canvas.Line(0, Height - 1, Width, Height - 1);
 end;
 
@@ -216,6 +188,28 @@ begin
   inherited FontChanged(Sender);
 
   CalculateSizes();
+end;
+
+procedure TSimbaMenuBar.Notification(AComponent: TComponent; Operation: TOperation);
+var
+  I, J: Integer;
+begin
+  inherited Notification(AComponent, Operation);
+
+  if (Operation = opRemove) then
+    for I := High(FItems) downto 0 do
+      if (FItems[I].Menu = AComponent) then
+      begin
+        for J := I to High(FItems) - 1 do
+          FItems[J] := FItems[J + 1];
+        SetLength(FItems, Length(FItems) - 1);
+
+        FHotIndex := -1;
+        FPopupIndex := -1;
+
+        CalculateSizes();
+        Invalidate();
+      end;
 end;
 
 procedure TSimbaMenuBar.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -241,12 +235,20 @@ begin
 end;
 
 procedure TSimbaMenuBar.DoMenuClose(Sender: TObject);
+var
+  I: Integer;
 begin
-  if (FTrackTimer = nil) then
-    Exit;
   FTrackTimer.Enabled := False;
 
   Application.QueueAsyncCall(@ClearPopupIndex, 0);
+
+  for I := 0 to High(FItems) do
+    if (FItems[I].Menu = Sender) then
+    begin
+      if Assigned(FItems[I].MenuOnClose) then
+        FItems[I].MenuOnClose(Sender);
+      Break;
+    end;
 end;
 
 procedure TSimbaMenuBar.MaybeReplaceModifiers(Menu: TPopupMenu);
@@ -271,7 +273,7 @@ procedure TSimbaMenuBar.MaybeReplaceModifiers(Menu: TPopupMenu);
 var
   I: Integer;
 begin
-  if Application.HasOption('no-macos-commandkey') then
+  if (Application.HasOption('no-macos-commandkey')) then
     Exit;
 
   for I := 0 to Menu.Items.Count - 1 do
@@ -281,6 +283,15 @@ end;
 function TSimbaMenuBar.GetMenuCount: Integer;
 begin
   Result := Length(FItems);
+end;
+
+function TSimbaMenuBar.GetMenus: TPopupMenuArray;
+var
+  I: Integer;
+begin
+  SetLength(Result, Length(FItems));
+  for I := 0 to High(Result) do
+    Result[I] := FItems[I].Menu;
 end;
 
 constructor TSimbaMenuBar.Create(AOwner: TComponent);
@@ -296,16 +307,50 @@ begin
   FTrackTimer.OnTimer := @DoTrackTimer;
 
   ControlStyle := ControlStyle + [csOpaque, csNoFocus];
+  Color := SimbaComponentTheme.ColorFrame;
 
   CalculateSizes();
 end;
 
 destructor TSimbaMenuBar.Destroy;
+var
+  I: Integer;
 begin
   Application.RemoveAsyncCalls(Self);
-  FTrackTimer := nil;
+
+  // the menus can outlive us: give back their OnClose
+  for I := 0 to High(FItems) do
+  begin
+    FItems[I].Menu.OnClose := FItems[I].MenuOnClose;
+    FItems[I].Menu.RemoveFreeNotification(Self);
+  end;
+  FItems := nil;
 
   inherited Destroy();
+end;
+
+procedure TSimbaMenuBar.PopupDelayed(Data: PtrInt);
+begin
+  Popup(Data);
+end;
+
+procedure TSimbaMenuBar.Popup(Index: Integer);
+begin
+  if (Index > High(FItems)) then // queued before a menu was removed
+    Index := -1;
+  if (FPopupIndex = Index) then
+    Exit;
+  FPopupIndex := Index;
+  if (FPopupIndex = -1) then
+    Exit;
+
+  FTrackTimer.Enabled := True;
+
+  with ClientToScreen(TPoint.Create(FItems[Index].Rect.Left, Height)) do
+  begin
+    FItems[Index].Menu.PopupComponent := Self;
+    FItems[Index].Menu.PopUp(X, Y);
+  end;
 end;
 
 procedure TSimbaMenuBar.AddMenu(Title: String; APopupMenu: TPopupMenu);
@@ -319,7 +364,9 @@ begin
   SetLength(FItems, Length(FItems) + 1);
   FItems[High(FItems)].Text := Title;
   FItems[High(FItems)].Menu := APopupMenu;
+  FItems[High(FItems)].MenuOnClose := APopupMenu.OnClose;
   APopupMenu.OnClose := @DoMenuClose;
+  APopupMenu.FreeNotification(Self);
 
   {$IFDEF DARWIN}
   MaybeReplaceModifiers(APopupMenu);

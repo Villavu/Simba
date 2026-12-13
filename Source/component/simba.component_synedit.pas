@@ -10,7 +10,7 @@ unit simba.component_synedit;
 interface
 
 uses
-  Classes, SysUtils, Controls, Forms, StdCtrls, Graphics,
+  Classes, SysUtils, simba.base, Controls, Forms, StdCtrls, Graphics,
   LazSynEditText,
   LazSynTextArea,
   SynEdit,
@@ -36,6 +36,7 @@ type
 
     procedure DoVertScrollBarChange(Sender: TObject);
     procedure DoHorzScrollBarChange(Sender: TObject);
+    procedure DoScrollBarSizeChange(Sender: TObject);
     procedure SetShowVertScroll(Value: Boolean);
     procedure SetShowHorzScroll(Value: Boolean);
     procedure SetAllowVertScroll(Value: Boolean);
@@ -46,17 +47,19 @@ type
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
 
     procedure UpdateBars;
+    // the bars sit beside the editor in its parent: BorderSpacing keeps their room
     procedure UpdateScrollbarReserve;
     procedure LayoutScrollbars;
     procedure StatusChanged(AChanges: TSynStatusChanges); override;
     procedure DoLineChanges(Sender: TSynEditStrings; aIndex, aCount: Integer);
     procedure SetParent(NewParent: TWinControl); override;
     procedure Resize; override;
+    procedure DoOnChangeBounds; override;
     procedure SetVisible(Value: Boolean); override;
 
     function GetFontAntialising: Boolean;
-    function GetFontName: String;
     procedure SetFontAntialising(Value: Boolean);
+    function GetFontName: String;
     procedure SetFontName(AValue: String);
   public
     constructor Create(AOwner: TComponent; HighlighterClass: TSynCustomHighlighterClass); virtual; reintroduce;
@@ -93,28 +96,19 @@ uses
   simba.component_theme,
   simba.misc;
 
-function TSimbaSynEdit.GetFontAntialising: Boolean;
+procedure TSimbaSynEdit.DoVertScrollBarChange(Sender: TObject);
 begin
-  Result := (Font.Quality = fqCleartypeNatural);
+  TopView := FScrollbarVert.Position;
 end;
 
-procedure TSimbaSynEdit.SetFontAntialising(Value: Boolean);
+procedure TSimbaSynEdit.DoHorzScrollBarChange(Sender: TObject);
 begin
-  case Value of
-    True:  Font.Quality := fqCleartypeNatural;
-    False: Font.Quality := fqNonAntialiased;
-  end;
+  LeftChar := FScrollbarHorz.Position;
 end;
 
-function TSimbaSynEdit.GetFontName: String;
+procedure TSimbaSynEdit.DoScrollBarSizeChange(Sender: TObject);
 begin
-  Result := Font.Name;
-end;
-
-procedure TSimbaSynEdit.SetFontName(AValue: String);
-begin
-  if IsFontFixed(AValue) then
-    Font.Name := AValue;
+  UpdateScrollbarReserve();
 end;
 
 procedure TSimbaSynEdit.SetShowVertScroll(Value: Boolean);
@@ -165,24 +159,15 @@ begin
   UpdateBars();
 end;
 
-procedure TSimbaSynEdit.DoVertScrollBarChange(Sender: TObject);
-begin
-  TopView := FScrollbarVert.Position;
-end;
-
-procedure TSimbaSynEdit.DoHorzScrollBarChange(Sender: TObject);
-begin
-  LeftChar := FScrollbarHorz.Position;
-end;
-
 function TSimbaSynEdit.DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean;
 begin
+  // LeftChar, not the bar: SynEdit clamps it, and StatusChanged moves the bar to match
   if FAllowHorzScroll and (ssShift in Shift) then
   begin
     if (WheelDelta > 0) then
-      FScrollbarHorz.Position := FScrollbarHorz.Position - 5
+      LeftChar := LeftChar - 5
     else
-      FScrollbarHorz.Position := FScrollbarHorz.Position + 5;
+      LeftChar := LeftChar + 5;
 
     Result := True;
   end
@@ -194,8 +179,8 @@ end;
 
 procedure TSimbaSynEdit.UpdateBars;
 begin
-  if FScrollbarVert=nil then Exit;
-  if FScrollbarHorz=nil then Exit;
+  if (FScrollbarVert = nil) or (FScrollbarHorz = nil) then
+    Exit;
 
   if FAllowVertScroll then
   begin
@@ -215,6 +200,49 @@ begin
       FScrollbarHorz.Max := MaxLeftChar + 1;
     FScrollbarHorz.PageSize := CharsInWindow;
     FScrollbarHorz.Position := LeftChar;
+  end;
+end;
+
+procedure TSimbaSynEdit.UpdateScrollbarReserve;
+begin
+  if (FScrollbarVert = nil) or (FScrollbarHorz = nil) then
+    Exit;
+
+  if FScrollbarVert.Visible then
+    BorderSpacing.Right := FScrollbarVert.Width
+  else
+    BorderSpacing.Right := 0;
+
+  if FScrollbarHorz.Visible then
+    BorderSpacing.Bottom := FScrollbarHorz.Height
+  else
+    BorderSpacing.Bottom := 0;
+
+  LayoutScrollbars();
+end;
+
+procedure TSimbaSynEdit.LayoutScrollbars;
+var
+  VertW: Integer;
+begin
+  if (FScrollbarVert = nil) or (FScrollbarHorz = nil) or (Parent = nil) then
+    Exit;
+
+  if FScrollbarVert.Visible then
+  begin
+    VertW := FScrollbarVert.Width;
+    FScrollbarVert.SetBounds(Left + Width, Top, VertW, Height);
+  end
+  else
+    VertW := 0;
+
+  if FScrollbarHorz.Visible then
+  begin
+    if FScrollbarVert.Visible then
+      FScrollbarHorz.IndentCorner := 100
+    else
+      FScrollbarHorz.IndentCorner := 0;
+    FScrollbarHorz.SetBounds(Left, Top + Height, Width + VertW, FScrollbarHorz.Height);
   end;
 end;
 
@@ -248,52 +276,17 @@ begin
   UpdateScrollbarReserve();
 end;
 
-procedure TSimbaSynEdit.UpdateScrollbarReserve;
+procedure TSimbaSynEdit.Resize;
 begin
-  if (FScrollbarVert = nil) or (FScrollbarHorz = nil) then
-    Exit;
-
-  if FScrollbarVert.Visible then
-    BorderSpacing.Right := FScrollbarVert.Width
-  else
-    BorderSpacing.Right := 0;
-
-  if FScrollbarHorz.Visible then
-    BorderSpacing.Bottom := FScrollbarHorz.Height
-  else
-    BorderSpacing.Bottom := 0;
+  inherited Resize();
 
   LayoutScrollbars();
 end;
 
-procedure TSimbaSynEdit.LayoutScrollbars;
-var
-  VertW, HorzH: Integer;
+// Resize misses a move
+procedure TSimbaSynEdit.DoOnChangeBounds;
 begin
-  if (FScrollbarVert = nil) or (FScrollbarHorz = nil) or (Parent = nil) then
-    Exit;
-
-  VertW := FScrollbarVert.Width;
-  HorzH := FScrollbarHorz.Height;
-  if not FScrollbarVert.Visible then VertW := 0;
-  if not FScrollbarHorz.Visible then HorzH := 0;
-
-  if FScrollbarVert.Visible then
-    FScrollbarVert.SetBounds(Left + Width, Top, VertW, Height);
-
-  if FScrollbarHorz.Visible then
-  begin
-    if FScrollbarVert.Visible then
-      FScrollbarHorz.IndentCorner := 100
-    else
-      FScrollbarHorz.IndentCorner := 0;
-    FScrollbarHorz.SetBounds(Left, Top + Height, Width + VertW, HorzH);
-  end;
-end;
-
-procedure TSimbaSynEdit.Resize;
-begin
-  inherited Resize();
+  inherited DoOnChangeBounds();
 
   LayoutScrollbars();
 end;
@@ -308,6 +301,30 @@ begin
   UpdateScrollbarReserve();
 end;
 
+function TSimbaSynEdit.GetFontAntialising: Boolean;
+begin
+  Result := (Font.Quality = fqCleartypeNatural);
+end;
+
+procedure TSimbaSynEdit.SetFontAntialising(Value: Boolean);
+begin
+  case Value of
+    True:  Font.Quality := fqCleartypeNatural;
+    False: Font.Quality := fqNonAntialiased;
+  end;
+end;
+
+function TSimbaSynEdit.GetFontName: String;
+begin
+  Result := Font.Name;
+end;
+
+procedure TSimbaSynEdit.SetFontName(AValue: String);
+begin
+  if IsFontFixed(AValue) then
+    Font.Name := AValue;
+end;
+
 constructor TSimbaSynEdit.Create(AOwner: TComponent; HighlighterClass: TSynCustomHighlighterClass);
 begin
   inherited Create(AOwner);
@@ -320,12 +337,12 @@ begin
   FScrollbarVert := TSimbaScrollBar.Create(Self);
   FScrollbarVert.Kind := sbVertical;
   FScrollbarVert.OnChange := @DoVertScrollBarChange;
+  FScrollbarVert.OnSizeChange := @DoScrollBarSizeChange;
 
   FScrollbarHorz := TSimbaScrollBar.Create(Self);
   FScrollbarHorz.Kind := sbHorizontal;
   FScrollbarHorz.OnChange := @DoHorzScrollBarChange;
-
-  FStyler := TSimbaSynEditStyler.Create(Self);
+  FScrollbarHorz.OnSizeChange := @DoScrollBarSizeChange;
 
   FFoldView := TSynEditFoldedView(FoldedTextBuffer);
   FFoldView.AddChangeHandler(senrLineMappingChanged, @DoLineChanges);
@@ -340,6 +357,9 @@ begin
   Font.Size := SynDefaultFontSize;
   Font.Name := SynDefaultFontName;
   Font.Quality := fqCleartypeNatural;
+
+  // after the highlighter, whose attributes it collects
+  FStyler := TSimbaSynEditStyler.Create(Self);
 end;
 
 constructor TSimbaMemo.Create(AOwner: TComponent; LineWrapping: Boolean);

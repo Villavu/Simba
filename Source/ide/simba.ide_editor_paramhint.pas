@@ -130,7 +130,7 @@ var
 begin
   if (not FMeasuring) then
   begin
-    Canvas.Brush.Color := SimbaComponentTheme.ColorScrollBarActive;
+    Canvas.Brush.Color := SimbaComponentTheme.ColorControl;
     Canvas.FillRect(ClientRect);
   end;
 
@@ -146,9 +146,9 @@ begin
 
   if (not FMeasuring) then
   begin
-    Canvas.Pen.Color := SimbaComponentTheme.ColorLine;
+    Canvas.Pen.Color := SimbaComponentTheme.ColorFontHint;
     Canvas.Frame(ClientRect);
-    Canvas.Pen.Color := ColorBlendHalf(SimbaComponentTheme.ColorScrollBarActive, SimbaComponentTheme.ColorLine);
+    Canvas.Pen.Color := ColorBlendHalf(SimbaComponentTheme.ColorControl, SimbaComponentTheme.ColorFontHint);
     Canvas.Frame(TRect.Create(1,1,ClientWidth-1,ClientHeight-1));
   end;
 

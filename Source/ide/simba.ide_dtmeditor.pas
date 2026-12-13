@@ -45,9 +45,7 @@ type
 
     FSearch: EDTMEditorSearch;
     FDrawColor: TColor;
-    FDrawAlpha: Byte;
     FDrawColorMenu: TMenuItem;
-    FDrawAlphaMenu: TMenuItem;
 
     function PointNode(Index: Integer): TDTMPointNode;
     function MakeDTM: TDTM;
@@ -57,8 +55,7 @@ type
     procedure PointsChanged;
     procedure Search(Value: EDTMEditorSearch);
     procedure SetDrawColor(Value: TColor);
-    procedure SetDrawAlpha(Value: Byte);
-    procedure DoDrawMenuClick(Sender: TObject);
+    procedure DoDrawColorClick(Sender: TObject);
     procedure DoClearImageClick(Sender: TObject);
 
     procedure SetImage(Value: TSimbaImage); override;
@@ -197,7 +194,6 @@ begin
       end;
   end;
 
-  TopLayer.Opacity := FDrawAlpha;
   if (FDrawColor = clNone) then
     TopLayer.DrawColor := GetContrastingColor(FImageBox.Background.GetPixels(TPA), [clRed, clLime, clBlue, clYellow, clAqua, clFuchsia])
   else
@@ -216,15 +212,6 @@ begin
   FImageBox.Status := Format('Found %.0n matches', [Double(Length(TPA))]);
 end;
 
-// the item's Tag is the colour or the alpha, by which menu it is in
-procedure TSimbaDTMEditor.DoDrawMenuClick(Sender: TObject);
-begin
-  if (TMenuItem(Sender).Parent = FDrawColorMenu) then
-    SetDrawColor(TMenuItem(Sender).Tag)
-  else
-    SetDrawAlpha(TMenuItem(Sender).Tag);
-end;
-
 procedure TSimbaDTMEditor.SetDrawColor(Value: TColor);
 var
   I: Integer;
@@ -238,16 +225,10 @@ begin
     Search(FSearch);
 end;
 
-procedure TSimbaDTMEditor.SetDrawAlpha(Value: Byte);
-var
-  I: Integer;
+// the item's Tag is the colour
+procedure TSimbaDTMEditor.DoDrawColorClick(Sender: TObject);
 begin
-  FDrawAlpha := Value;
-  for I := 0 to FDrawAlphaMenu.Count - 1 do
-    FDrawAlphaMenu.Items[I].Checked := (FDrawAlphaMenu.Items[I].Tag = Value);
-
-  if (FTopLayer <> nil) then
-    FTopLayer.Opacity := Value;
+  SetDrawColor(TMenuItem(Sender).Tag);
 end;
 
 procedure TSimbaDTMEditor.DoClearImageClick(Sender: TObject);
@@ -576,12 +557,12 @@ var
   Panel: TPanel;
   Items: TMenuItem;
 
-  procedure AddDrawItem(AParent: TMenuItem; ACaption: String; Value, Current: PtrInt);
+  procedure AddColorItem(ACaption: String; Value: TColor);
   var
     Item: TMenuItem;
   begin
-    Item := addMenuItem(AParent, ACaption, @DoDrawMenuClick);
-    Item.Checked := (Value = Current);
+    Item := addMenuItem(FDrawColorMenu, ACaption, @DoDrawColorClick);
+    Item.Checked := (Value = FDrawColor);
     Item.Tag := Value;
   end;
 
@@ -644,25 +625,18 @@ begin
   end;
 
   FDrawColor := clNone;
-  FDrawAlpha := ALPHA_OPAQUE;
 
+  // Draw Color before the base's Draw Alpha
   Items := addImageMenu();
-  addMenuItem(Items, '-');
-
   FDrawColorMenu := addMenuItem(Items, 'Draw Color');
-  AddDrawItem(FDrawColorMenu, 'Auto', clNone, FDrawColor);
+  FDrawColorMenu.MenuIndex := FDrawAlphaMenu.MenuIndex;
+  AddColorItem('Auto', clNone);
   addMenuItem(FDrawColorMenu, '-');
-  AddDrawItem(FDrawColorMenu, 'Red', clRed, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Green', clGreen, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Blue', clBlue, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Yellow', clYellow, FDrawColor);
-  AddDrawItem(FDrawColorMenu, 'Aqua', clAqua, FDrawColor);
-
-  FDrawAlphaMenu := addMenuItem(Items, 'Draw Alpha');
-  AddDrawItem(FDrawAlphaMenu, '100%', 255, FDrawAlpha);
-  AddDrawItem(FDrawAlphaMenu, '75%', 191, FDrawAlpha);
-  AddDrawItem(FDrawAlphaMenu, '50%', 128, FDrawAlpha);
-  AddDrawItem(FDrawAlphaMenu, '25%', 64, FDrawAlpha);
+  AddColorItem('Red', clRed);
+  AddColorItem('Green', clGreen);
+  AddColorItem('Blue', clBlue);
+  AddColorItem('Yellow', clYellow);
+  AddColorItem('Aqua', clAqua);
 
   Items := addMenu('DTM');
   addMenuItem(Items, 'Load', @DoLoadFromString);

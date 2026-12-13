@@ -12,12 +12,14 @@ unit simba.component_treeviewhint;
 interface
 
 uses
-  Classes, SysUtils, Controls, ComCtrls, Graphics, Forms, ExtCtrls;
+  Classes, SysUtils, Controls, ComCtrls, Graphics, Forms, ExtCtrls,
+  simba.base;
 
 type
   TSimbaTreeViewHint = class(TComponent)
   protected
     FTreeView: TTreeView;     // treeview owning the currently shown hint
+    FNode: TTreeNode;         // only compared: it may have been freed
     FHintWindow: THintWindow;
     FNodeRect: TRect;
     FTimer: TTimer;
@@ -30,7 +32,7 @@ type
     constructor Create; reintroduce;
     destructor Destroy; override;
 
-    procedure Show(ATreeView: TTreeView; Node: TTreeNode; Caption: String);
+    procedure Show(ATreeView: TTreeView; Node: TTreeNode; const Caption: String);
     procedure Hide;
   end;
 
@@ -44,6 +46,8 @@ uses
   simba.component_theme;
 
 type
+  TTreeViewProtectedAccess = class(TTreeView);
+
   TCustomHintWindow = class(THintWindow)
   protected
     procedure Paint; override;
@@ -79,16 +83,27 @@ begin
   TextStyle.Layout := tlCenter;
 
   Canvas.Font := TreeView.Font;
-  Canvas.Font.Color := clWhite;
+  Canvas.Font.Color := SimbaComponentTheme.FontColor(TreeView.Font);
   Canvas.Pen.Color := SimbaComponentTheme.ColorActive;
-  Canvas.Brush.Color := SimbaComponentTheme.ColorBackground;
+  Canvas.Brush.Color := TreeView.BackgroundColor;
   Canvas.Rectangle(ClientRect);
-  Canvas.TextRect(ClientRect, 4, 0, Caption, TextStyle);
+  Canvas.TextRect(ClientRect, TreeView.Scale96ToFont(4), 0, Caption, TextStyle);
 end;
 
 procedure TSimbaTreeViewHint.DoTimerExecute(Sender: TObject);
+var
+  P: TPoint;
 begin
-  if (FTreeView = nil) or (not FNodeRect.Contains(Mouse.CursorPos)) or (not FTreeView.Visible) or (not Application.Active) then
+  P := Mouse.CursorPos;
+  if (FTreeView = nil) or (not FNodeRect.Contains(P)) or (not FTreeView.IsVisible) or (not Application.Active) then
+  begin
+    FHintWindow.Visible := False;
+    Exit;
+  end;
+
+  // the tree moved under a still mouse. By row: the hint can be wider than the node
+  P := FTreeView.ScreenToClient(P);
+  if (TTreeViewProtectedAccess(FTreeView).GetNodeAtY(P.Y) <> FNode) then
     FHintWindow.Visible := False;
 end;
 
@@ -110,6 +125,7 @@ begin
   begin
     FHintWindow.Visible := False;
     FTreeView := nil;
+    FNode := nil;
   end;
 end;
 
@@ -131,13 +147,12 @@ end;
 destructor TSimbaTreeViewHint.Destroy;
 begin
   FTimer.Enabled := False;
-  if (FHintWindow <> nil) then
-    FreeAndNil(FHintWindow);
+  FreeAndNil(FHintWindow);
 
   inherited Destroy();
 end;
 
-procedure TSimbaTreeViewHint.Show(ATreeView: TTreeView; Node: TTreeNode; Caption: String);
+procedure TSimbaTreeViewHint.Show(ATreeView: TTreeView; Node: TTreeNode; const Caption: String);
 begin
   if (Caption = '') then
   begin
@@ -155,10 +170,12 @@ begin
     FTreeView.FreeNotification(Self);
   end;
 
+  FNode := Node;
   FNodeRect := Node.DisplayRect(True);
   FNodeRect.Offset(FTreeView.ClientOrigin);
   FNodeRect.Left := FNodeRect.Left - 1;
-  FNodeRect.Right := FNodeRect.Left + FHintWindow.Canvas.TextWidth(Caption) + 8;
+  FHintWindow.Canvas.Font := FTreeView.Font; // measure with the font Paint draws with
+  FNodeRect.Right := FNodeRect.Left + FHintWindow.Canvas.TextWidth(Caption) + FTreeView.Scale96ToFont(8);
 
   FHintWindow.ActivateHint(FNodeRect, Caption);
 end;

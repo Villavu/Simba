@@ -17,7 +17,6 @@ uses
   simba.process;
 
 type
-  PProcessID = ^TProcessID;
   PProcessExitCode = ^TProcessExitCode;
   PRunningProcess = ^TRunningProcess;
   PRunningProcessPiped = ^TRunningProcessPiped;
@@ -463,7 +462,6 @@ begin
   begin
     DumpSection := 'Process';
 
-    addGlobalType('type Integer', 'TProcessID');
     addGlobalType('type Integer', 'TProcessExitCode');
 
     addGlobalFunc('function GetProcessID: TProcessID', @_LapeGetProcessID);

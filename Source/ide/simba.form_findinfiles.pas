@@ -60,8 +60,8 @@ type
   protected
     SearchEdit: TSimbaLabeledEdit;
     ReplaceEdit: TSimbaLabeledEdit;
-    FToggleCase: TSimbaToggleButton;
-    FToggleWords: TSimbaToggleButton;
+    FToggleCase: TSimbaButton;
+    FToggleWords: TSimbaButton;
     FButtonHistory: TSimbaButton;
     FHistoryPopup: TPopupMenu;
 
@@ -758,7 +758,7 @@ begin
   if Node.Selected then
     ACanvas.Font.Color := SimbaComponentTheme.ColorFont
   else
-    ACanvas.Font.Color := SimbaComponentTheme.ColorLine;
+    ACanvas.Font.Color := SimbaComponentTheme.ColorFontHint;
   ACanvas.TextRect(TRect.Create(InfoLeft, TextRect.Top, RightEdge + Scale96ToScreen(2), TextRect.Bottom), RightEdge - InfoWidth, TextRect.Top, Info, Style);
 end;
 
@@ -818,10 +818,11 @@ var
     Result.Color := SimbaComponentTheme.ColorFrame;
   end;
 
-  function CreateToggle(AParent: TWinControl; ACaption, AHint: String): TSimbaToggleButton;
+  function CreateToggle(AParent: TWinControl; ACaption, AHint: String): TSimbaButton;
   begin
-    Result := TSimbaToggleButton.Create(Self);
+    Result := TSimbaButton.Create(Self);
     Result.Parent := AParent;
+    Result.Toggle := True;
     Result.Caption := ACaption;
     Result.Hint := AHint;
     Result.ShowHint := True;
@@ -835,7 +836,7 @@ var
     Result.Caption := ACaption;
     Result.LabelMeasure := ALabelMeasure;
     Result.Color := SimbaComponentTheme.ColorFrame;
-    Result.Edit.ColorBorder := SimbaComponentTheme.ColorScrollBarActive;
+    Result.Edit.ColorBorder := SimbaComponentTheme.ColorControl;
     Result.Edit.TabStop := True;
   end;
 
@@ -956,7 +957,7 @@ begin
   Divider.Align := alTop;
   Divider.Height := Scale96ToScreen(1);
   Divider.ControlStyle := Divider.ControlStyle + [csOpaque];
-  Divider.Color := SimbaComponentTheme.ColorScrollBarActive;
+  Divider.Color := SimbaComponentTheme.ColorControl;
   Divider.BorderSpacing.Bottom := 6;
 
   FButtonOpenAll := TSimbaButton.Create(Self);
@@ -998,7 +999,6 @@ begin
   FSplitter := TSimbaSplitter.Create(MainContainer);
   FSplitter.Parent := MainContainer;
   FSplitter.Align := alBottom;
-  FSplitter.Height := Scale96ToScreen(7);
   FSplitter.MinSize := Scale96ToScreen(80);
   FSplitter.AutoSnap := False;
   FSplitter.Visible := False;
@@ -1031,7 +1031,7 @@ begin
   FResultsHint.Alignment := taCenter;
   FResultsHint.Layout := tlCenter;
   FResultsHint.Caption := '(no search results)';
-  FResultsHint.Font.Color := SimbaComponentTheme.ColorLine;
+  FResultsHint.Font.Color := SimbaComponentTheme.ColorFontHint;
   ShowResultsHint(True);
 
   SearchEdit.TabOrder  := 0;
