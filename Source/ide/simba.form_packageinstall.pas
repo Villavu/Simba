@@ -2,6 +2,8 @@
   Author: Raymond van Venetië and Merlijn Wajer
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
+  --------------------------------------------------------------------------
+  Installs a package's version where the user picks, and shows the progress.
 }
 unit simba.form_packageinstall;
 
@@ -10,222 +12,249 @@ unit simba.form_packageinstall;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, EditBtn,
-  Buttons, SynEdit,
-  simba.base, simba.ide_package, simba.ide_package_installer;
+  Classes, SysUtils, Forms, Controls, ExtCtrls, StdCtrls, Graphics,
+  simba.base,
+  simba.ide_package_manager,
+  simba.ide_package_components,
+  simba.component_button,
+  simba.component_buttonpanel,
+  simba.component_edit;
 
 type
+  // It can't close while installing: the install calls back into it.
   TSimbaPackageInstallForm = class(TForm)
-    ImageList1: TImageList;
-    InstallButton: TButton;
-    FlatCheckbox: TCheckBox;
-    IgnoreListMemo: TMemo;
-    LoadingLabel: TLabel;
-    Notebook1: TNotebook;
-    MainPage: TPage;
-    LoadingPage: TPage;
-    RefreshVersionButton: TSpeedButton;
-    VersionsList: TComboBox;
-    PathEdit: TFileNameEdit;
-    Label2: TLabel;
-    Label3: TLabel;
-    Label4: TLabel;
-    OptionsPanel: TPanel;
-    Output: TSynEdit;
-
-    procedure DoVersionChange(Sender: TObject);
-    procedure DoInstallButtonClick(Sender: TObject);
-    procedure DoRefreshVersions(Sender: TObject);
-    procedure DoFormShow(Sender: TObject);
-  private
+  protected
     FPackage: TSimbaPackage;
-    FInstaller: TSimbaPackageInstaller;
-    FLoading: Boolean;
+    FVersion: String;
+    FInstalling: Boolean;
+    FInstalled: Boolean;
 
-    procedure BeginLoading;
-    procedure EndLoading;
+    FContent: TPanel;
+    FPathEdit: TSimbaEdit;
+    FBrowseButton: TSimbaButton;
+    FLog: TSimbaPackageInstallLog;
+    FButtons: TSimbaButtonPanel;
 
-    procedure AddVersions;
-    procedure Log(S: String; Args: array of const);
-    procedure SetInstallOptions(Path: String; Flat: Boolean; Ignore: TStringArray);
+    procedure SetInstalling(Value: Boolean);
+    // Path's text, against Simba's directory when relative
+    function GetPath: String;
 
-    procedure DoStartInstall(Sender: TObject);
-    procedure DoEndInstall(Sender: TObject);
+    procedure DoBrowseClick(Sender: TObject);
+    procedure DoInstallClick(Sender: TObject);
+    procedure DoInstallLog(Sender: TObject; Line: String);
+    procedure DoInstallDone(Sender: TObject; Error: String);
+
+    procedure DoShow; override;
   public
-    constructor Create(AOwner: TComponent; APackage: TSimbaPackage); reintroduce;
-    destructor Destroy; override;
+    // Version: a tag's name, else a branch's
+    constructor Create(Package: TSimbaPackage; Version: String); reintroduce;
+
+    function CloseQuery: Boolean; override;
+
+    // modal; True once the package is installed
+    class function Execute(Package: TSimbaPackage; Version: String): Boolean;
   end;
 
 implementation
 
-{$R *.lfm}
-
 uses
-  simba.env, simba.dialog,
-  simba.ide_package_endpointgithub, simba.ide_utils, simba.threading;
+  Dialogs, LazFileUtils,
+  simba.env,
+  simba.fs,
+  simba.git,
+  simba.dialog,
+  simba.component_theme;
 
-constructor TSimbaPackageInstallForm.Create(AOwner: TComponent; APackage: TSimbaPackage);
+const
+  LOG_ROWS = 4;
+
+procedure TSimbaPackageInstallForm.SetInstalling(Value: Boolean);
 begin
-  inherited Create(AOwner);
-
-  {$IFDEF WINDOWS}
-  Output.Font.Name := 'Consolas';
-  {$ENDIF}
-
-  Width := Scale96ToScreen(600);
-  Height := Scale96ToScreen(450);
-
-  FPackage := APackage;
-
-  FInstaller := TSimbaPackageInstaller.Create(FPackage, Output);
-  FInstaller.OnStartInstall := @DoStartInstall;
-  FInstaller.OnEndInstall := @DoEndInstall;
-
-  QueueOnMainThread(@AddVersions);
+  FInstalling := Value;
+  FPathEdit.Enabled := not Value;
+  FBrowseButton.Enabled := not Value;
+  FButtons.ButtonOk.Enabled := not Value;
+  FButtons.ButtonCancel.Enabled := not Value;
 end;
 
-destructor TSimbaPackageInstallForm.Destroy;
+function TSimbaPackageInstallForm.GetPath: String;
 begin
-  if (FInstaller <> nil) then
-    FreeAndNil(FInstaller);
-
-  inherited Destroy();
+  Result := Trim(FPathEdit.Text);
+  if (Result = '') then
+    Exit;
+  if not FilenameIsAbsolute(Result) then
+    Result := TSimbaPath.PathJoin([SimbaEnv.SimbaPath, Result]);
+  // resolves "..", so it can't leave Simba's directory unseen
+  Result := TSimbaPath.PathExcludeTrailingSep(ExpandFileName(Result));
 end;
 
-procedure TSimbaPackageInstallForm.DoVersionChange(Sender: TObject);
+procedure TSimbaPackageInstallForm.DoBrowseClick(Sender: TObject);
+var
+  Dir: String;
 begin
-  BeginLoading();
+  if SelectDirectory('Install to', TSimbaPath.PathExtractDir(GetPath()), Dir) then
+    FPathEdit.Text := TSimbaPath.PathJoin([Dir, Copy(FPackage.Name, Pos('/', FPackage.Name) + 1)]);
+end;
 
-  // defaults
-  SetInstallOptions(SimbaEnv.IncludesPath + FPackage.Name, False, []);
+procedure TSimbaPackageInstallForm.DoInstallClick(Sender: TObject);
+var
+  Path: String;
+begin
+  if FInstalling then
+    Exit;
 
-  if (VersionsList.ItemIndex >= 0) and (VersionsList.ItemIndex < Length(FPackage.Versions)) then
+  Path := GetPath();
+
+  // files the package has are overwritten, which is expected only of an old install
+  if TSimbaDir.DirExists(Path) and not TSimbaDir.DirIsEmpty(Path) and not SameFileName(Path, TSimbaPath.PathExcludeTrailingSep(FPackage.InstalledPath)) then
+    if ShowQuestionDialog('Install Package', '"%s" is not empty: files in it that the package also has will be overwritten. Continue?', [Path]) <> ESimbaDialogButton.YES then
+      Exit;
+
+  SetInstalling(True);
+  SimbaPackageManager.Install(FPackage, FVersion, Path, @DoInstallLog, @DoInstallDone);
+end;
+
+procedure TSimbaPackageInstallForm.DoInstallLog(Sender: TObject; Line: String);
+begin
+  FLog.Add(Line);
+end;
+
+procedure TSimbaPackageInstallForm.DoInstallDone(Sender: TObject; Error: String);
+begin
+  SetInstalling(False);
+
+  if (Error <> '') then
   begin
-    InstallButton.Enabled := True;
+    FLog.Add('Failed: ' + Error, True);
+    Exit;
+  end;
 
-    FInstaller.Version := FPackage.Versions[VersionsList.ItemIndex];
-    if FInstaller.HasRemoteInstallOpts then
-      SetInstallOptions(FInstaller.RemoteInstallOpts.Path, FInstaller.RemoteInstallOpts.Flat, FInstaller.RemoteInstallOpts.IgnoreList);
-  end else
-    InstallButton.Enabled := False;
-
-  EndLoading();
+  FInstalled := True;
+  FLog.Add('Installed %s %s'.Format([FPackage.Name, FVersion]));
+  FPathEdit.Enabled := False;
+  FBrowseButton.Enabled := False;
+  FButtons.ButtonOk.Visible := False;
+  FButtons.ButtonCancel.Visible := False;
+  FButtons.ButtonClose.Visible := True;
 end;
 
-procedure TSimbaPackageInstallForm.DoRefreshVersions(Sender: TObject);
+// as tall as the content, once it has its size
+procedure TSimbaPackageInstallForm.DoShow;
+begin
+  inherited DoShow();
 
-  procedure DoRun;
+  ClientHeight := FContent.Top + FContent.Height + FContent.BorderSpacing.Around + FButtons.Height;
+end;
+
+constructor TSimbaPackageInstallForm.Create(Package: TSimbaPackage; Version: String);
+  procedure AddHeading(const ACaption: String);
   begin
-    FPackage.EndPoint.DeleteCache();
-    if (FPackage.EndPoint is TSimbaPackageEndpoint_Github) then
-      TSimbaPackageEndpoint_Github(FPackage.EndPoint).DownloadBranches();
-    FPackage.Load();
+    with TLabel.Create(Self) do
+    begin
+      Parent := FContent;
+      Align := alTop;
+      Caption := ACaption;
+      Font.Color := SimbaComponentTheme.ColorFontHint;
+      BorderSpacing.Top := 6;
+      BorderSpacing.Bottom := 4;
+    end;
   end;
 
 var
-  ExceptionMsg: String;
+  Title, VersionLabel: TLabel;
+  Row: TPanel;
+  Ref: TGitRef;
 begin
-  BeginLoading();
+  inherited CreateNew(nil);
 
-  ExceptionMsg := Application.RunInThreadAndWait(@DoRun);
-  if (ExceptionMsg = '') then
-  begin
-    Log('Found %d versions', [Length(FPackage.Versions)]);
+  FPackage := Package;
+  FVersion := Version;
 
-    AddVersions();
-  end else
-    Log(ExceptionMsg, []);
+  Caption := 'Install Package';
+  Position := poMainFormCenter;
+  BorderStyle := bsDialog;
+  Width := Scale96ToScreen(500);
+  Color := SimbaComponentTheme.ColorFrame;
+  Font.Color := SimbaComponentTheme.ColorFont;
 
-  EndLoading();
+  FButtons := TSimbaButtonPanel.Create(Self);
+  FButtons.Parent := Self;
+  FButtons.ButtonOk.Caption := 'Install';
+  FButtons.ButtonOk.OnClick := @DoInstallClick;
+  FButtons.CloseOnOk := False;
+
+  FContent := TPanel.Create(Self);
+  FContent.Parent := Self;
+  FContent.Align := alTop;
+  FContent.AutoSize := True;
+  FContent.BevelOuter := bvNone;
+  FContent.ParentColor := True;
+  FContent.BorderSpacing.Around := 10;
+
+  // Built bottom to top, as a control newly set alTop goes above its siblings (its Top is 0, which
+  // sorts first).
+
+  FLog := TSimbaPackageInstallLog.Create(Self);
+  FLog.Parent := FContent;
+  FLog.Align := alTop;
+  FLog.Height := FLog.RowHeight() * LOG_ROWS;
+  AddHeading('Log');
+
+  Row := TPanel.Create(Self);
+  Row.Parent := FContent;
+  Row.Align := alTop;
+  Row.BevelOuter := bvNone;
+  Row.ParentColor := True;
+  Row.AutoSize := True;
+  FBrowseButton := TSimbaButton.Create(Self);
+  FBrowseButton.Parent := Row;
+  FBrowseButton.Align := alRight;
+  FBrowseButton.Image := ESimbaButtonImage.SELECT_DIR;
+  FBrowseButton.BorderSpacing.Left := 5;
+  FBrowseButton.OnClick := @DoBrowseClick;
+  FPathEdit := TSimbaEdit.Create(Self);
+  FPathEdit.Parent := Row;
+  FPathEdit.Align := alClient;
+  FPathEdit.ColorBorder := SimbaComponentTheme.ColorControl;
+  AddHeading('Destination');
+
+  VersionLabel := TLabel.Create(Self);
+  VersionLabel.Parent := FContent;
+  VersionLabel.Align := alTop;
+  // a branch, unless a tag has its name: what Install gets
+  VersionLabel.Caption := Version + ' (branch)';
+  for Ref in Package.Tags do
+    if (Ref.Name = Version) then
+      VersionLabel.Caption := Version;
+  AddHeading('Version');
+
+  Title := TLabel.Create(Self);
+  Title.Parent := FContent;
+  Title.Align := alTop;
+  Title.Caption := Package.Name;
+  Title.Font.Style := [fsBold];
+  Title.Font.Size := 13;
+
+  if (Package.InstalledVersion <> '') then
+    FPathEdit.Text := TSimbaPath.PathExtractRelative(SimbaEnv.SimbaPath, TSimbaPath.PathExcludeTrailingSep(Package.InstalledPath))
+  else
+    FPathEdit.Text := TSimbaPath.PathExtractRelative(SimbaEnv.SimbaPath, TSimbaPath.PathJoin([SimbaEnv.IncludesPath, Copy(Package.Name, Pos('/', Package.Name) + 1)]));
 end;
 
-procedure TSimbaPackageInstallForm.DoFormShow(Sender: TObject);
+function TSimbaPackageInstallForm.CloseQuery: Boolean;
 begin
-  RefreshVersionButton.Width := PathEdit.ButtonWidth;
+  Result := (not FInstalling) and inherited CloseQuery();
 end;
 
-procedure TSimbaPackageInstallForm.BeginLoading;
+class function TSimbaPackageInstallForm.Execute(Package: TSimbaPackage; Version: String): Boolean;
 begin
-  if FLoading then
-    Exit;
-  FLoading := True;
-
-  LoadingLabel.Height := MainPage.Height; // Ensure the notebook stays the same size
-  LoadingPage.Show();
-
-  Application.ProcessMessages();
-end;
-
-procedure TSimbaPackageInstallForm.EndLoading;
-begin
-  if not FLoading then
-    Exit;
-  FLoading := False;
-
-  MainPage.Show();
-
-  Application.ProcessMessages();
-end;
-
-procedure TSimbaPackageInstallForm.SetInstallOptions(Path: String; Flat: Boolean; Ignore: TStringArray);
-begin
-  PathEdit.Text := ExtractRelativePath(Application.Location, Path);
-  FlatCheckbox.Checked := Flat;
-  IgnoreListMemo.Lines.AddStrings(Ignore, True);
-end;
-
-procedure TSimbaPackageInstallForm.AddVersions;
-var
-  I: Integer;
-begin
-  BeginLoading();
-
-  VersionsList.Items.BeginUpdate();
-  VersionsList.Items.Clear();
-  for I := 0 to High(FPackage.Versions) do
-    if FPackage.Versions[I].IsBranch then
-      VersionsList.Items.Add(FPackage.Versions[I].Name + ' (branch)')
-    else
-      VersionsList.Items.Add(FPackage.Versions[I].Name + ' ' + FPackage.Versions[I].Age);
-  if (VersionsList.Items.Count > 0) then
-    VersionsList.ItemIndex := 0;
-  VersionsList.Items.EndUpdate();
-
-  DoVersionChange(VersionsList);
-
-  EndLoading();
-end;
-
-procedure TSimbaPackageInstallForm.Log(S: String; Args: array of const);
-begin
-  Output.Lines.Add(S, Args);
-  Output.CaretXY := TPoint.Create(0, Output.Lines.Count);
-end;
-
-procedure TSimbaPackageInstallForm.DoStartInstall(Sender: TObject);
-begin
-  InstallButton.Caption := 'Installing...';
-  InstallButton.Enabled := False;
-end;
-
-procedure TSimbaPackageInstallForm.DoEndInstall(Sender: TObject);
-begin
-  InstallButton.Caption := 'Install';
-  InstallButton.Enabled := True;
-end;
-
-procedure TSimbaPackageInstallForm.DoInstallButtonClick(Sender: TObject);
-var
-  Opts: TSimbaPackageInstallOptions;
-begin
-  Opts := Default(TSimbaPackageInstallOptions);
-  Opts.Path := PathEdit.Text;
-  Opts.Flat := FlatCheckbox.Checked;
-  Opts.IgnoreList := IgnoreListMemo.Lines.ToStringArray();
-
-  if ShowQuestionDialog('Install Package', 'Install "%s" to "%s" ?', [FPackage.DisplayName, ExtractRelativePath(SimbaEnv.SimbaPath, Opts.Path)]) = ESimbaDialogButton.YES then
-    FInstaller.Install(Opts);
+  with TSimbaPackageInstallForm.Create(Package, Version) do
+  try
+    ShowModal();
+    Result := FInstalled;
+  finally
+    Free();
+  end;
 end;
 
 end.
-

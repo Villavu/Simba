@@ -147,9 +147,6 @@ begin
     Application.CreateForm(TSimbaAboutForm, SimbaAboutForm);
     Application.CreateForm(TSimbaSettingsForm, SimbaSettingsForm);
     Application.CreateForm(TSimbaOpenExampleForm, SimbaOpenExampleForm);
-    Application.CreateForm(TSimbaBackupsForm, SimbaBackupsForm);
-    Application.CreateForm(TSimbaDownloadSimbaForm, SimbaDownloadSimbaForm);
-    Application.CreateForm(TSimbaPackageForm, SimbaPackageForm);
     Application.CreateForm(TSimbaColorPickHistoryForm, SimbaColorPickHistoryForm);
 
     SimbaInitialization_Call(ESimbaInit.IDE_BEFORE_SHOW_BACKGROUND);

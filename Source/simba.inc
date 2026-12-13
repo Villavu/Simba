@@ -50,7 +50,6 @@
 {$DEFINE SIMBA_GITHUB_URL   := 'https://github.com/Villavu/Simba'}
 {$DEFINE SIMBA_BUGS_URL     := 'https://github.com/Villavu/Simba/issues'}
 {$DEFINE SIMBA_DOCS_URL     := 'https://villavu.github.io/Simba/'}
-{$DEFINE SIMBA_PACKAGES_URL := 'https://raw.githubusercontent.com/Villavu/Simba-Package-List/main/list'}
 
 {$IFDEF DARWIN}
   {$DEFINE SIMBA_ANALYTICS_URL := 'https://olly.best/simba.php'}

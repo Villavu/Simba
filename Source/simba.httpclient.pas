@@ -95,7 +95,6 @@ type
   end;
 
   TSimbaHTTPConnectingEvent  = procedure(Sender: TObject; URL: String) of object;
-  TSimbaHTTPExtractingEvent  = procedure(Sender: TObject; URL: String; Pos, Size: Int64) of object;
   TSimbaHTTPStatusEvent      = procedure(Sender: TObject; ResponseStatus: EHTTPStatus) of object;
   TSimbaHTTPDownloadingEvent = procedure(Sender: TObject; URL, ContentType: String; Position, Size: Int64) of object;
 
@@ -115,6 +114,7 @@ type
     public
       OnConnecting: TSimbaHTTPConnectingEvent;
       OnResponseCode: TSimbaHTTPStatusEvent;
+      OnFinished: TNotifyEvent; // after a request that got a reply, whatever its status
 
       {$IFDEF DARWIN}
       property ResponseStatusCode read FResponseCode;
@@ -125,19 +125,17 @@ type
     FURL: String;
     FContentType: String;
     FOnDownloadProgress: TSimbaHTTPDownloadingEvent;
-    FOnExtractProgress: TSimbaHTTPExtractingEvent;
     FOnConnecting: TSimbaHTTPConnectingEvent;
     FOnHeaders: TNotifyEvent;
     FOnResponseStatus: TSimbaHTTPStatusEvent;
     FDownloadingFinished: TNotifyEvent;
-    FExtractingFinished: TNotifyEvent;
 
     function SetURL(URL: String): String;
 
-    procedure DoExtractProgress(Sender: TObject; FileName: String; Pos, Size: Int64);
     procedure DoDownloadProgress(Sender: TObject; const Size, Position: Int64);
     procedure DoRedirect(Sender: TObject; const Source: String; var Dest: String);
     procedure DoHeaders(Sender: TObject);
+    procedure DoFinished(Sender: TObject);
 
     function GetConnectTimeout: Integer;
     function GetReadWriteTimeout: Integer;
@@ -157,12 +155,11 @@ type
     property ReadWriteTimeout: Integer read GetReadWriteTimeout write SetReadWriteTimeout;
 
     property OnDownloadProgress: TSimbaHTTPDownloadingEvent read FOnDownloadProgress write FOnDownloadProgress;
-    property OnExtractProgress: TSimbaHTTPExtractingEvent read FOnExtractProgress write FOnExtractProgress;
     property OnConnecting: TSimbaHTTPConnectingEvent read FOnConnecting write FOnConnecting;
     property OnHeadersReceived: TNotifyEvent read FOnHeaders write FOnHeaders;
     property OnResponseStatus: TSimbaHTTPStatusEvent read FOnResponseStatus write FOnResponseStatus;
+    // after a request that got a reply, whatever its status; the last OnDownloadProgress was its end
     property OnDownloadingFinished: TNotifyEvent read FDownloadingFinished write FDownloadingFinished;
-    property OnExtractingFinished: TNotifyEvent read FExtractingFinished write FExtractingFinished;
 
     property ResponseStatus: EHTTPStatus read GetResponseStatus;
     property ResponseHeader[AName: String]: String read GetResponseHeader;
@@ -190,9 +187,6 @@ type
 
     // Writes page contents to a file.
     function GetFile(URL, LocalFileName: String): Boolean;
-
-    // Extracts page contents to file treating contents as .zip
-    procedure GetZip(URL, OutputPath: String; Flat: Boolean = False; IgnoreList: TStringArray = nil);
 
     // Post Form data (www-urlencoded) in request body.
     // Return response
@@ -224,7 +218,7 @@ uses
   CocoaAll, CocoaUtils,
   {$ENDIF}
   TypInfo,
-  simba.zip, simba.openssl, simba.vartype_string;
+  simba.openssl, simba.vartype_string;
 
 function EHTTPStatusHelper.AsInteger: Integer;
 begin
@@ -253,6 +247,12 @@ begin
   FContentType := ResponseHeader['Content-Type'];
   if Assigned(OnHeadersReceived) then
     OnHeadersReceived(Self);
+end;
+
+procedure TSimbaHTTPClient.DoFinished(Sender: TObject);
+begin
+  if Assigned(FDownloadingFinished) then
+    FDownloadingFinished(Self);
 end;
 
 function TSimbaHTTPClient.GetRequestHeader(AName: String): String;
@@ -323,12 +323,6 @@ begin
   Result := FURL;
 end;
 
-procedure TSimbaHTTPClient.DoExtractProgress(Sender: TObject; FileName: String; Pos, Size: Int64);
-begin
-  if (FOnExtractProgress <> nil) then
-    FOnExtractProgress(Self, FileName, Pos, Size);
-end;
-
 procedure TSimbaHTTPClient.DoDownloadProgress(Sender: TObject; const Size, Position: Int64);
 begin
   if (FOnDownloadProgress <> nil) then
@@ -388,38 +382,6 @@ begin
     Result := Stream.Size > 0;
   finally
     Stream.Free();
-  end;
-end;
-
-procedure TSimbaHTTPClient.GetZip(URL, OutputPath: String; Flat: Boolean; IgnoreList: TStringArray);
-var
-  Stream: TMemoryStream;
-  Extractor: TSimbaZipExtractor;
-begin
-  Stream := TMemoryStream.Create();
-
-  try
-    FHTTPClient.HTTPMethod('GET', SetURL(URL), Stream, [200]);
-
-    if (FHTTPClient.ResponseStatusCode = 200) then
-    begin
-      Extractor := TSimbaZipExtractor.Create();
-      Extractor.OnProgress := @DoExtractProgress;
-      Extractor.OnExtractingFinished := FExtractingFinished;
-      Extractor.InputStream := Stream;
-      Extractor.OutputPath := OutputPath;
-      Extractor.Flat := Flat;
-      Extractor.IgnoreList.AddStrings(IgnoreList);
-
-      try
-        Extractor.Extract();
-      finally
-        Extractor.Free();
-      end;
-    end;
-  finally
-    if (Stream <> nil) then
-      Stream.Free();
   end;
 end;
 
@@ -513,9 +475,12 @@ begin
 
   FHTTPClient := TInternalClient.Create(nil);
   FHTTPClient.AllowRedirect := True;
+  FHTTPClient.ConnectTimeout := 10000;
+  FHTTPClient.IOTimeout := 10000;
   FHTTPClient.OnDataReceived := @DoDownloadProgress;
   FHTTPClient.OnRedirect := @DoRedirect;
   FHTTPClient.OnHeaders := @DoHeaders;
+  FHTTPClient.OnFinished := @DoFinished;
   FHTTPClient.OnConnecting := FOnConnecting;
   FHTTPClient.OnResponseCode := FOnResponseStatus;
 
@@ -602,6 +567,8 @@ begin
 
     if (Stream <> nil) then // Can be nil for HEAD request etc.
       Stream.Write(urlData.bytes^, urlData.length);
+    if Assigned(OnFinished) then
+      OnFinished(Self);
   finally
     LocalPool.release;
   end;
@@ -612,6 +579,8 @@ begin
     OnConnecting(Self, AURL);
 
   inherited;
+  if Assigned(OnFinished) then
+    OnFinished(Self);
 end;
 
 function TSimbaHTTPClient.TInternalClient.ReadResponseHeaders: Integer;

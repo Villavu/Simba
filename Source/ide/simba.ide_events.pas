@@ -149,12 +149,7 @@ type
     FUNCTIONLIST_SELECTION_CHANGE,
 
     // Color selector used. Data=TSimbaEventData_ColorPicked
-    COLOR_PICKED,
-
-    // Package installations changed. Data=TSimbaPackageArray
-    PACKAGE_INSTALLS_CHANGED,
-    // Package from closed. Data=nil
-    PACKAGE_FORM_CLOSED
+    COLOR_PICKED
   );
   {$POP}
 
@@ -218,7 +213,9 @@ end;
 
 destructor TManagedEvent.Destroy;
 begin
-  SimbaEvents.UnRegister(FCallback);
+  // application-owned forms are freed after IDE_DESTROY frees SimbaEvents
+  if (SimbaEvents <> nil) then
+    SimbaEvents.UnRegister(FCallback);
 
   inherited Destroy();
 end;

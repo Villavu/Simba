@@ -39,8 +39,6 @@ type
     procedure DoTreeViewSelectionChanged(Sender: TObject);
     procedure UpdateTreeSize;
     procedure AddSimbaExamples;
-    procedure ClearPackageExamples;
-    procedure AddPackageExamples(PackageName: String; Files: TStringArray);
   end;
 
 var
@@ -55,8 +53,7 @@ uses
   simba.component_images,
   simba.component_theme,
   simba.fs,
-  simba.ide_controller,
-  simba.ide_package;
+  simba.ide_controller;
 
 function ReadResourceString(ResourceName: String): String;
 begin
@@ -75,7 +72,6 @@ end;
 type
   TExampleNode = class(TTreeNode)
   public
-    FileName: String;
     Script: String;
   end;
 
@@ -99,36 +95,6 @@ begin
   TreeView.BeginUpdate();
   EnumResourceNames(HINSTANCE, RT_RCDATA, @AddExamplesFromResources, 0);
   TreeView.EndUpdate();
-end;
-
-procedure TSimbaOpenExampleForm.ClearPackageExamples;
-var
-  I: Integer;
-begin
-  for I := TreeView.Items.TopLvlCount - 1 downto 1 do
-    TreeView.Items.TopLvlItems[I].Free();
-end;
-
-procedure TSimbaOpenExampleForm.AddPackageExamples(PackageName: String; Files: TStringArray);
-var
-  I: Integer;
-  Node: TTreeNode;
-begin
-  if (Length(Files) = 0) then
-    Exit;
-
-  TreeView.BeginUpdate();
-  if Assigned(TreeView.Items.FindTopLvlNode(PackageName)) then
-    TreeView.Items.FindTopLvlNode(PackageName).Free();
-
-  Node := TreeView.AddNode(PackageName, SimbaImages.PACKAGE);
-  for I := 0 to High(Files) do
-    with TExampleNode(TreeView.AddNode(Node, TSimbaPath.PathExtractNameWithoutExt(Files[I]), SimbaImages.SIMBA)) do
-      FileName := Files[I];
-
-  TreeView.EndUpdate();
-
-  UpdateTreeSize();
 end;
 
 procedure TSimbaOpenExampleForm.FormShow(Sender: TObject);
@@ -161,19 +127,9 @@ procedure TSimbaOpenExampleForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
     ShowOnTop();
   end;
 
-  procedure DoPackageExamples(Packages: TSimbaPackageArray);
-  var
-    Package: TSimbaPackage;
-  begin
-    ClearPackageExamples();
-    for Package in Packages do
-      AddPackageExamples(Package.Name, Package.ExampleFiles);
-  end;
-
 begin
   case Event of
-    ESimbaEvent.ACTION_OPEN_EXAMPLE:      DoShowForm();
-    ESimbaEvent.PACKAGE_INSTALLS_CHANGED: DoPackageExamples(TSimbaPackageArray(Data));
+    ESimbaEvent.ACTION_OPEN_EXAMPLE: DoShowForm();
   end;
 end;
 
@@ -224,7 +180,7 @@ begin
   AddSimbaExamples();
   UpdateTreeSize();
 
-  SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_OPEN_EXAMPLE, ESimbaEvent.PACKAGE_INSTALLS_CHANGED]);
+  SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_OPEN_EXAMPLE]);
 end;
 
 procedure TSimbaOpenExampleForm.DoTreeViewSelectionChanged(Sender: TObject);
@@ -238,11 +194,6 @@ begin
     if (Node.Script <> '') then
     begin
       Editor.Lines.Text := Node.Script;
-      Editor.Visible := True;
-    end else
-    if (Node.FileName <> '') and TSimbaFile.FileExists(Node.FileName) then
-    begin
-      Editor.Lines.LoadFromFile(Node.FileName);
       Editor.Visible := True;
     end else
       Editor.Visible := False;

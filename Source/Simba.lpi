@@ -17,7 +17,7 @@
         <TextDesc Value=""/>
       </XPManifest>
       <Icon Value="0"/>
-      <Resources Count="230">
+      <Resources Count="233">
         <Resource_0 FileName="..\Images\tick.png" Type="RCDATA" ResourceName="TICK"/>
         <Resource_1 FileName="..\Images\tick_150.png" Type="RCDATA" ResourceName="TICK_150"/>
         <Resource_2 FileName="..\Images\tick_200.png" Type="RCDATA" ResourceName="TICK_200"/>
@@ -248,6 +248,9 @@
         <Resource_227 FileName="..\Examples\image_string.simba" Type="RCDATA" ResourceName="EXAMPLE_IMAGE_STRING"/>
         <Resource_228 FileName="..\Examples\lang_writeln.simba" Type="RCDATA" ResourceName="EXAMPLE_LANG_WRITELN"/>
         <Resource_229 FileName="..\Examples\random.simba" Type="RCDATA" ResourceName="EXAMPLE_RANDOM"/>
+        <Resource_230 FileName="..\Images\goto_line.png" Type="RCDATA" ResourceName="GOTO_LINE"/>
+        <Resource_231 FileName="..\Images\goto_line_150.png" Type="RCDATA" ResourceName="GOTO_LINE_150"/>
+        <Resource_232 FileName="..\Images\goto_line_200.png" Type="RCDATA" ResourceName="GOTO_LINE_200"/>
       </Resources>
     </General>
     <VersionInfo>
@@ -585,7 +588,7 @@
         <PackageName Value="LCL"/>
       </Item5>
     </RequiredPackages>
-    <Units Count="100">
+    <Units Count="99">
       <Unit0>
         <Filename Value="Simba.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -607,16 +610,10 @@
       <Unit3>
         <Filename Value="ide/simba.form_backups.pas"/>
         <IsPartOfProject Value="True"/>
-        <ComponentName Value="SimbaBackupsForm"/>
-        <HasResources Value="True"/>
-        <ResourceBaseClass Value="Form"/>
       </Unit3>
       <Unit4>
         <Filename Value="ide/simba.form_downloadsimba.pas"/>
         <IsPartOfProject Value="True"/>
-        <ComponentName Value="SimbaDownloadSimbaForm"/>
-        <HasResources Value="True"/>
-        <ResourceBaseClass Value="Form"/>
       </Unit4>
       <Unit5>
         <Filename Value="ide/simba.form_filebrowser.pas"/>
@@ -661,9 +658,6 @@
       <Unit12>
         <Filename Value="ide/simba.form_package.pas"/>
         <IsPartOfProject Value="True"/>
-        <ComponentName Value="SimbaPackageForm"/>
-        <HasResources Value="True"/>
-        <ResourceBaseClass Value="Form"/>
       </Unit12>
       <Unit13>
         <Filename Value="simba.containers.pas"/>
@@ -758,15 +752,15 @@
         <IsPartOfProject Value="True"/>
       </Unit35>
       <Unit36>
-        <Filename Value="ide/simba.ide_package_autoupdater.pas"/>
+        <Filename Value="ide/simba.ide_package_manager.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit36>
       <Unit37>
-        <Filename Value="ide/simba.ide_package_installer.pas"/>
+        <Filename Value="ide/simba.form_packageinstall.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit37>
       <Unit38>
-        <Filename Value="ide/simba.ide_package.pas"/>
+        <Filename Value="simba.git.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit38>
       <Unit39>
@@ -774,11 +768,11 @@
         <IsPartOfProject Value="True"/>
       </Unit39>
       <Unit40>
-        <Filename Value="ide/simba.ide_package_endpointcustom.pas"/>
+        <Filename Value="simba.wgcapture_bindings.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit40>
       <Unit41>
-        <Filename Value="ide/simba.ide_package_endpointgithub.pas"/>
+        <Filename Value="ide/simba.ide_minimap.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit41>
       <Unit42>
@@ -822,8 +816,10 @@
         <IsPartOfProject Value="True"/>
       </Unit51>
       <Unit52>
-        <Filename Value="simba.fs_async.pas"/>
+        <Filename Value="ide/simba.frame_settings_editorminimap.pas"/>
         <IsPartOfProject Value="True"/>
+        <ComponentName Value="EditorMinimapFrame"/>
+        <ResourceBaseClass Value="Frame"/>
       </Unit52>
       <Unit53>
         <Filename Value="ide/codetools/simba.ide_codetools_insight.pas"/>
@@ -1008,19 +1004,13 @@
         <IsPartOfProject Value="True"/>
       </Unit96>
       <Unit97>
-        <Filename Value="simba.wgcapture_bindings.pas"/>
+        <Filename Value="component/simba.component_ownerdrawlist.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit97>
       <Unit98>
-        <Filename Value="ide/simba.ide_minimap.pas"/>
+        <Filename Value="component/simba.component_linklabel.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit98>
-      <Unit99>
-        <Filename Value="ide/simba.frame_settings_editorminimap.pas"/>
-        <IsPartOfProject Value="True"/>
-        <ComponentName Value="EditorMinimapFrame"/>
-        <ResourceBaseClass Value="Frame"/>
-      </Unit99>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
