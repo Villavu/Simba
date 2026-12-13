@@ -4,6 +4,8 @@ const
   TESTFILE := GetTempFileName();
   TESTFILE_RENAMED := TESTFILE + '.renamed';
   TESTFILE_COPY := TESTFILE + '.copied';
+
+procedure TestFiles;
 begin
   Assert(not FileExists(TESTFILE));
   Assert(FileCreate(TESTFILE));
@@ -40,4 +42,166 @@ begin
 
   Assert(FileDelete(TESTFILE_COPY));
   Assert(FileDelete(TESTFILE_RENAMED));
+end;
+
+procedure TestReadWrite;
+const
+  UNICODE_FILE := GetTempDir() + 'José_日本.txt';
+var
+  Bytes: TByteArray;
+  Name: String;
+begin
+  // missing file
+  Assert(not FileExists(TESTFILE));
+  Assert(FileRead(TESTFILE) = '');
+  Assert(Length(FileReadBytes(TESTFILE)) = 0);
+  Assert(FileSize(TESTFILE) = -1);
+
+  // empty file
+  Assert(FileCreate(TESTFILE));
+  Assert(FileRead(TESTFILE) = '');
+  Assert(FileSize(TESTFILE) = 0);
+
+  // append creates, write replaces, FileCreate keeps what's there
+  Assert(FileDelete(TESTFILE));
+  Assert(FileAppend(TESTFILE, 'abc'));
+  Assert(FileRead(TESTFILE) = 'abc');
+  Assert(FileCreate(TESTFILE));
+  Assert(FileRead(TESTFILE) = 'abc');
+  Assert(FileWrite(TESTFILE, '0123456789'));
+  Assert(FileWrite(TESTFILE, 'xy'));
+  Assert(FileRead(TESTFILE) = 'xy');
+  Assert(FileWrite(TESTFILE, ''));
+  Assert(FileSize(TESTFILE) = 0);
+
+  // ranges are inclusive, and clipped to the file
+  Assert(FileWrite(TESTFILE, '0123456789'));
+  Assert(FileReadEx(TESTFILE, 0, 0) = '0');
+  Assert(FileReadEx(TESTFILE, 2, 4) = '234');
+  Assert(FileReadEx(TESTFILE, 8, 100) = '89');
+  Assert(FileReadEx(TESTFILE, 10, 20) = '');
+  Assert(FileReadEx(TESTFILE, 5, 4) = '');
+  Assert(FileReadEx(TESTFILE, 6, 2) = '');
+  Assert(FileReadEx(TESTFILE, -1, 3) = '');
+
+  // bytes, including zeros
+  Assert(FileWriteBytes(TESTFILE, [0, 1, 255, 0]));
+  Assert(FileAppendBytes(TESTFILE, [7]));
+  Bytes := FileReadBytes(TESTFILE);
+  Assert((Length(Bytes) = 5) and (Bytes[0] = 0) and (Bytes[2] = 255) and (Bytes[4] = 7));
+  Bytes := FileReadBytesEx(TESTFILE, 1, 2);
+  Assert((Length(Bytes) = 2) and (Bytes[0] = 1) and (Bytes[1] = 255));
+
+  // lines
+  Assert(FileWrite(TESTFILE, 'a' + #13#10 + 'b' + #10 + 'c'));
+  Assert(Length(FileReadLines(TESTFILE)) = 3);
+  Assert(FileReadLines(TESTFILE)[2] = 'c');
+
+  // copy without overwrite leaves the destination
+  Assert(FileWrite(TESTFILE_COPY, 'old'));
+  Assert(not FileCopy(TESTFILE, TESTFILE_COPY, False));
+  Assert(FileRead(TESTFILE_COPY) = 'old');
+  Assert(FileDelete(TESTFILE_COPY));
+
+  // non-ASCII names
+  Assert(FileWrite(UNICODE_FILE, 'ü'));
+  Assert(FileExists(UNICODE_FILE));
+  Assert(FileRead(UNICODE_FILE) = 'ü');
+  Assert(FileSize(UNICODE_FILE) = Length('ü'));
+  Assert(TDateTime.CreateFromSystem().MilliSecondsBetween(FileLastWriteTime(UNICODE_FILE)) < 5000);
+  Assert(FileDelete(UNICODE_FILE));
+
+  // a new name, as Windows gives a file recreated under a recent name that name's creation time
+  Name := GetTempDir() + 'simba_fs_test_' + IntToStr(Round(PerformanceTime() * 1000)) + '.txt';
+  Assert(FileWrite(Name, 'x'));
+  Assert(TDateTime.CreateFromSystem().MilliSecondsBetween(FileCreationTime(Name)) < 5000);
+  Assert(FileDelete(Name));
+
+  Assert(FileCreationTime(TESTFILE + '.missing') = 0);
+  Assert(FileDelete(TESTFILE));
+  Assert(not FileDelete(TESTFILE));
+end;
+
+procedure TestPaths;
+begin
+  Assert(PathExtractName('dir' + PATH_SEP + 'name.tar.gz') = 'name.tar.gz');
+  Assert(PathExtractNameWithoutExt('dir' + PATH_SEP + 'name.tar.gz') = 'name.tar');
+  Assert(PathExtractNameWithoutExt('dir' + PATH_SEP + 'name.txt.txt') = 'name.txt');
+  Assert(PathExtractNameWithoutExt('dir' + PATH_SEP + 'name') = 'name');
+  Assert(PathExtractExt('name.tar.gz') = '.gz');
+  Assert(PathChangeExt('name.txt', '.png') = 'name.png');
+  Assert(PathJoin(['a', 'b', 'c.txt']) = 'a' + PATH_SEP + 'b' + PATH_SEP + 'c.txt');
+  Assert(PathIncludeTrailingSep('a') = 'a' + PATH_SEP);
+  Assert(PathExcludeTrailingSep('a' + PATH_SEP) = 'a');
+  Assert(PathExtractDir(PathJoin(['a', 'b', 'c.txt'])) = PathJoin(['a', 'b']));
+  Assert(PathIsInDir(PathJoin([GetTempDir(), 'x.txt']), GetTempDir()));
+  Assert(not PathIsInDir(GetTempDir(), PathJoin([GetTempDir(), 'sub'])));
+  Assert(PathExists(GetTempDir()) and PathIsDirectory(GetTempDir()) and (not PathIsFile(GetTempDir())));
+end;
+
+procedure TestDirs;
+var
+  Root: String;
+  List: TStringArray;
+begin
+  Root := PathJoin([GetTempDir(), 'simba_fs_test']);
+  if DirExists(Root) then
+    Assert(DirDelete(Root, False));
+
+  Assert(DirCreate(PathJoin([Root, 'a', 'b'])));
+  Assert(DirCreate(PathJoin([Root, 'a', 'b'])));
+  Assert(DirIsEmpty(PathJoin([Root, 'a', 'b'])));
+  Assert(FileWrite(PathJoin([Root, 'one.txt']), '1'));
+  Assert(FileWrite(PathJoin([Root, 'a', 'two.txt']), '22'));
+  Assert(FileWrite(PathJoin([Root, 'a', 'b', 'three.dat']), '333'));
+  Assert(not DirIsEmpty(Root));
+
+  // files and folders
+  Assert(Length(DirList(Root)) = 2);
+  Assert(Length(DirList(Root, True)) = 5);
+  Assert(Length(DirSearch(Root, '*.txt', True)) = 2);
+  Assert(Length(DirSearch(Root, '*.txt', False)) = 1);
+  Assert(DirSize(Root) = 6);
+
+  List := DirList(Root, True);
+  Assert(PathJoin([Root, 'a', 'b', 'three.dat']) in List);
+  Assert(PathJoin([Root, 'a', 'b']) in List);
+
+  Assert(PathExcludeTrailingSep(DirParent(PathJoin([Root, 'a']))) = Root);
+
+  Assert(DirDelete(Root, True));
+  Assert(DirExists(Root) and DirIsEmpty(Root));
+  Assert(DirDelete(Root, False));
+  Assert(not DirExists(Root));
+end;
+
+procedure TestINI;
+const
+  INI := GetTempDir() + 'simba_fs_test.ini';
+begin
+  FileDelete(INI);
+
+  Assert(INIFileRead(INI, 'S', 'K', 'default') = 'default');
+  Assert(INIFileWrite(INI, 'S', 'K', 'v'));
+  Assert(INIFileWrite(INI, 'S', 'K2', 'v2'));
+  Assert(INIFileWrite(INI, 'T', 'K', 'w'));
+  Assert(INIFileRead(INI, 'S', 'K', 'default') = 'v');
+  Assert(INIFileRead(INI, 'S', 'missing', 'default') = 'default');
+  Assert(Length(INIFileKeys(INI, 'S')) = 2);
+  Assert(Length(INIFileSections(INI)) = 2);
+
+  Assert(INIFileDelete(INI, 'S', 'K'));
+  Assert(Length(INIFileKeys(INI, 'S')) = 1);
+  Assert(INIFileDelete(INI, 'S', ''));
+  Assert(Length(INIFileSections(INI)) = 1);
+
+  Assert(FileDelete(INI));
+end;
+
+begin
+  TestFiles();
+  TestReadWrite();
+  TestPaths();
+  TestDirs();
+  TestINI();
 end.

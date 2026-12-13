@@ -1,112 +1,136 @@
 {$assertions on}
 
+var
+  Dir: String := SimbaEnv.TempPath + 'ziptest' + PATH_SEP;
+  ZipName: String := Dir + 'test.zip';
+
+function AsText(Data: TByteArray): String;
+var
+  I: Integer;
+begin
+  SetLength(Result, Length(Data));
+  for I := 0 to High(Data) do
+    Result[I + 1] := Char(Data[I]);
+end;
+
+// add data, a file and a directory, save, load, and read it all back
+procedure TestRoundTrip;
+var
+  Zip: TZipFile;
+begin
+  FileWrite(Dir + 'file.txt', 'Hello World');
+
+  Zip := new TZipFile();
+  Zip.AddBytes([1, 2, 0, 255], 'bytes.bin');
+  Zip.AddFile(Dir + 'file.txt', 'sub/file.txt');
+  Zip.AddFile(Dir + 'file.txt');
+  Zip.AddBytes([], 'empty/');
+  Zip.Save(ZipName);
+
+  Zip := new TZipFile();
+  Zip.Load(ZipName);
+  Assert(Zip.Count = 4);
+  Assert(Zip.Entries[2].Name = 'file.txt');
+  Assert(Zip.Entries[1].Name = 'sub/file.txt');
+  Assert(Zip.Entries[1].Size = 11);
+  Assert(Zip.Entries[1].CRC32 = CrcString('Hello World'));
+  Assert(Zip.Entries[3].Name = 'empty/');
+  Assert(Zip.Entries[3].IsDirectory);
+
+  Assert(AsText(Zip.ExtractBytes('bytes.bin')) = #1#2#0 + Char(255));
+  Zip.ExtractFile('sub/file.txt', Dir + 'one.txt');
+  Assert(FileRead(Dir + 'one.txt') = 'Hello World');
+
+  Zip.ExtractAll(Dir + 'out');
+  Assert(FileRead(Dir + 'out/sub/file.txt') = 'Hello World');
+  Assert(DirExists(Dir + 'out/empty'));
+end;
+
+// replacing an entry only changes the file once saved
+procedure TestEdit;
+var
+  Zip: TZipFile;
+begin
+  Zip := new TZipFile();
+  Zip.AddBytes('one'.ToBytes(), 'a.txt');
+  Zip.AddBytes('two'.ToBytes(), 'b.txt');
+  Zip.Save(ZipName);
+
+  Zip.AddBytes('three'.ToBytes(), 'a.txt');
+  Assert(Zip.Count = 2);
+  Zip.Load(ZipName);
+  Assert(AsText(Zip.ExtractBytes('a.txt')) = 'one');
+
+  Zip.AddBytes('three'.ToBytes(), 'a.txt');
+  Zip.Save(ZipName);
+  Zip.Load(ZipName);
+  Assert(Zip.Count = 2);
+  Assert(AsText(Zip.ExtractBytes('a.txt')) = 'three');
+  Assert(AsText(Zip.ExtractBytes('b.txt')) = 'two');
+end;
+
+var
+  Progress: Int64;
+
+procedure OnProgress(Sender: TZipFile; EntryName: String; Done, Total: Int64);
+begin
+  Assert((Sender.Count = 2) and (Done <= Total));
+  Progress := Done;
+end;
+
+procedure TestProgress;
+var
+  Zip: TZipFile;
+begin
+  Zip := new TZipFile();
+  Zip.OnCompressProgress := @OnProgress;
+  Zip.OnExtractProgress := @OnProgress;
+  Zip.AddBytes('Hello'.ToBytes(), 'a.txt');
+  Zip.AddBytes('World!'.ToBytes(), 'b.txt');
+
+  Progress := 0;
+  Zip.Save(ZipName);
+  Assert(Progress = 11);
+
+  Progress := 0;
+  Zip.ExtractAll(Dir + 'out');
+  Assert(Progress = 11);
+end;
+
+// 8 MB of log-like text, which deflates but not trivially
+procedure TestLarge;
 const
-  ZipFile = SimbaEnv.TempPath + 'test.zip';
-  ZipFileWithNames = SimbaEnv.TempPath + 'testwithfilenames.zip';
-  OutputDir = SimbaEnv.TempPath + 'testzip';
-
-procedure Clean;
-begin
-  DirDelete(OutputDir, True);
-end;
-
-procedure TestCreateZip;
+  WORDS = ['the', 'zip', 'file', 'simba', 'colour', 'image', 'mouse', 'error', 'value', 'end'];
 var
-  Entries: TStringArray;
+  Zip: TZipFile;
+  Text: String;
+  Lines: TStringArray;
+  I: Integer;
 begin
-  FileWrite(SimbaEnv.TempPath + 'file1.txt', 'Hello World');
-  FileWrite(SimbaEnv.TempPath + 'file2.txt', 'abc');
-  FileWrite(SimbaEnv.TempPath + 'file3.txt', 'xyz');
+  SetLength(Lines, 300000);
+  for I := 0 to High(Lines) do
+    Lines[I] := IntToStr(Random(24)) + ':' + IntToStr(Random(60)) + ' ' + WORDS[Random(10)] + ' ' + WORDS[Random(10)] + ' value=' + IntToStr(Random(100000));
+  Text := LINE_SEP.Join(Lines);
+  SetLength(Text, 8 * 1024 * 1024);
+  FileWrite(Dir + 'large.txt', Text);
 
-  ZipFiles(ZipFile, [SimbaEnv.TempPath + 'file1.txt', SimbaEnv.TempPath + 'file2.txt', SimbaEnv.TempPath + 'file3.txt']);
+  Zip := new TZipFile();
+  Zip.AddFile(Dir + 'large.txt');
+  Zip.Save(ZipName);
+  Assert(FileSize(ZipName) < Length(Text) div 2);
 
-  Entries := Sorted(ZipReadEntries(ZipFile));
-  Assert(Length(Entries) = 3);
-  Assert(Entries[0] = 'file1.txt');
-  Assert(Entries[1] = 'file2.txt');
-  Assert(Entries[2] = 'file3.txt');
-end;
-
-// after TestCreateZip: uses its files
-procedure TestCreateZipWithFileNames;
-var
-  Entries: TStringArray;
-begin
-  ZipFiles(
-    ZipFileWithNames, [
-      SimbaEnv.TempPath + 'file1.txt',
-      SimbaEnv.TempPath + 'file2.txt',
-      SimbaEnv.TempPath + 'file3.txt'
-    ],
-    [
-      'files/file1.txt',
-      'files/file2.txt',
-      'file3.txt'
-    ]
-  );
-
-  Entries := Sorted(ZipReadEntries(ZipFileWithNames));
-  Assert(Length(Entries) = 3);
-  Assert(Entries[0] = 'file3.txt');
-  Assert(Entries[1] = 'files/file1.txt');
-  Assert(Entries[2] = 'files/file2.txt');
-end;
-
-procedure TestExtract;
-var
-  Files: TStringArray;
-begin
-  Clean();
-
-  ZipExtract(ZipFile, OutputDir);
-
-  Files := Sorted(DirList(OutputDir));
-  Assert(Length(Files) = 3);
-  Assert(PathExtractName(Files[0]) = 'file1.txt');
-  Assert(PathExtractName(Files[1]) = 'file2.txt');
-  Assert(PathExtractName(Files[2]) = 'file3.txt');
-end;
-
-procedure TestExtractEntry;
-var
-  Files: TStringArray;
-begin
-  Clean();
-
-  ZipExtract(ZipFile, OutputDir, ['file1.txt']);
-
-  Files := Sorted(DirList(OutputDir));
-  Assert(Length(Files) = 1);
-  Assert(PathExtractName(Files[0]) = 'file1.txt');
-end;
-
-// an entry that is not in the zip is skipped
-procedure TestExtractEntries;
-var
-  Files: TStringArray;
-begin
-  Clean();
-
-  Assert(ZipExtract(ZipFile, OutputDir, ['file2.txt', 'file3.txt', 'nope']) = 2);
-  Files := Sorted(DirList(OutputDir));
-  Assert(Length(Files) = 2);
-  Assert(PathExtractName(Files[0]) = 'file2.txt');
-  Assert(PathExtractName(Files[1]) = 'file3.txt');
+  Zip.ExtractAll(Dir + 'out');
+  Assert(FileRead(Dir + 'out/large.txt') = Text);
 end;
 
 begin
-  DirCreate(OutputDir);
+  DirDelete(Dir, True);
+  DirCreate(Dir);
 
-  TestCreateZip();
-  TestCreateZipWithFileNames();
-  TestExtract();
-  TestExtractEntry();
-  TestExtractEntries();
+  TestRoundTrip();
+  TestEdit();
+  TestProgress();
+  TestLarge();
 
-  Clean();
-  FileDelete(ZipFile);
-  FileDelete(ZipFileWithNames);
-  FileDelete(SimbaEnv.TempPath + 'file1.txt');
-  FileDelete(SimbaEnv.TempPath + 'file2.txt');
-  FileDelete(SimbaEnv.TempPath + 'file3.txt');
+  DirDelete(Dir, True);
 end.

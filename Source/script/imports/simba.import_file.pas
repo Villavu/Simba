@@ -18,8 +18,11 @@ procedure ImportFile(Script: TSimbaScript);
 implementation
 
 uses
-  lptypes,
-  simba.fs, simba.zip;
+  lptypes, ffi,
+  simba.fs, simba.zip, simba.script_objectutil;
+
+type
+  PLapeObjectZipFile = ^PSimbaZipFile;
 
 (*
 File
@@ -60,7 +63,7 @@ function FileCopy(SourceFileName, DestFileName: String; OverwriteIfExists: Boole
 *)
 procedure _LapeFileCopy(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := TSimbaFile.FileCopy(PString(Params^[0])^, PString(Params^[1])^);
+  PBoolean(Result)^ := TSimbaFile.FileCopy(PString(Params^[0])^, PString(Params^[1])^, PBoolean(Params^[2])^);
 end;
 
 (*
@@ -95,8 +98,7 @@ function FileRead(FileName: String): String;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileRead(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -112,8 +114,7 @@ function FileReadEx(FileName: String; Start, Stop: Integer): String;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileReadEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -129,8 +130,7 @@ function FileReadLines(FileName: String): TStringArray;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileReadLines(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -146,8 +146,7 @@ function FileReadBytes(FileName: String): TByteArray;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileReadBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -163,8 +162,7 @@ function FileReadBytesEx(FileName: String; Start, Stop: Integer): TByteArray;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileReadBytesEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -180,8 +178,7 @@ function FileWriteBytes(FileName: String; Bytes: TByteArray): Boolean;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileWriteBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -197,8 +194,7 @@ function FileAppendBytes(FileName: String; Bytes: TByteArray): Boolean;
 ```
 
 ```{note}
-Other processes could modify the file while this function is being called.<br>
-Use `LockFile` if you need to ensure this can't happen.
+Other processes could modify the file while this function is being called.
 ```
 *)
 procedure _LapeFileAppendBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -276,34 +272,6 @@ function FileSizeInMegaBytes(FileName: String): Single;
 procedure _LapeFileSizeInMegaBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
   PSingle(Result)^ := TSimbaFile.FileSizeInMegaBytes(PString(Params^[0])^);
-end;
-
-(*
-FileLock
---------
-```
-function FileLock(FileName: String): Pointer;
-```
-Lock a file from another process accessing it.
-- Returns nil not succesfull.
-- This is released when the script ends or when `FileUnlock` is called with the returned pointer.
-*)
-procedure _LapeFileLock(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PPointer(Result)^ := TSimbaFile.FileLock(PString(Params^[0])^);
-end;
-
-(*
-FileUnlock
-----------
-```
-procedure FileUnlock(Lock: Pointer);
-```
-Unlock a file locked by `FileLock`.
-*)
-procedure _LapeFileUnLock(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  TSimbaFile.FileUnlock(PPointer(Params^[0])^);
 end;
 
 (*
@@ -634,8 +602,9 @@ end;
 INIFileRead
 -----------
 ```
-function INIFileDelete(FileName: String; Section, Key: String): Boolean
+function INIFileRead(FileName: String; Section, Key, DefaultValue: String): String
 ```
+Returns `DefaultValue` if the key isn't there.
 *)
 procedure _LapeINIFileRead(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -679,96 +648,229 @@ begin
 end;
 
 (*
-ZipExtract
-----------
-```
-function ZipExtract(ZipFile, DestDir: String): Boolean;
-```
-Extract an entire zip to the destination directory.
-
+TZipFile
+--------
 Example:
 ```
-ZipExtract('myzip.zip', './path/to/unzipped');
+var
+  Zip: TZipFile;
+  Entry: TZipEntry;
+begin
+  // Building a zip
+  Zip := new TZipFile();
+  Zip.AddFile('images/simba.png');
+  Zip.AddFile('images/simba_200.png', 'big.png');
+  Zip.Save('myzip.zip');
+
+  // Reading and extracting a zip
+  Zip := new TZipFile();
+  Zip.Load('myzip.zip');
+  Writeln Zip.Count;
+  Writeln Zip.Entries[0].Name;
+  WriteLn Zip.Entries[1].Name;
+
+  Zip.ExtractFile('simba.png', 'test.png');
+end;
 ```
 *)
-procedure _LapeZipExtract1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+
+(*
+TZipProgressEvent
+-----------------
+```
+type TZipProgressEvent = procedure(Sender: TZipFile; EntryName: String; Done, Total: Int64) of object;
+```
+*)
+
+(*
+TZipFile.Create
+---------------
+```
+function TZipFile.Construct: TZipFile; static;
+```
+Constructs a empty zip file.
+*)
+
+// callbacks get the script's TZipFile as Sender, not the native zip class
+procedure _LapeZipFile_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := ZipExtract(PString(Params^[0])^, PString(Params^[1])^);
+  PLapeObjectZipFile(Result)^^ := TSimbaZipFile.Create();
+  PLapeObjectZipFile(Result)^^.EventSender := PPointer(Result)^;
+end;
+
+procedure _LapeZipFile_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  LapeObjectDestroy(PLapeObject(Params^[0]));
 end;
 
 (*
-ZipExtract
-----------
+TZipFile.Load
+-------------
 ```
-function ZipExtract(ZipFile, DestDir: String; Entries: TStringArray): Integer;
+procedure TZipFile.Load(FileName: String);
 ```
-Extract entries (select files) from a zipfile. Returns how many were extracted: an entry that is not in the zip is skipped.
-
-Example:
-```
-ZipExtract('myzip.zip', './path/to/unzipped', ['somethinginzip', 'somethingelse/in/zip']);
-```
+Reads the zip `FileName` and all of entries.
+Raises if `FileName` does not exist.
 *)
-procedure _LapeZipExtract2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeZipFile_Load(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := ZipExtractEntries(PString(Params^[0])^, PString(Params^[1])^, PStringArray(Params^[2])^);
+  PLapeObjectZipFile(Params^[0])^^.Load(PString(Params^[1])^);
 end;
 
 (*
-ZipFiles
---------
+TZipFile.Save
+-------------
 ```
-function ZipFiles(ZipFile: String; Files: TStringArray): Boolean;
+procedure TZipFile.Save(FileName: String);
 ```
-Creates a ZIP archive from the provided list of files.
-
-The archive structure is "flattened": only the filenames are stored,
-removing any hierarchy, they will all appear in the root of the resulting ZIP file.
+Saves the zip file to `FileName`
 *)
-procedure _LapeZipFiles1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeZipFile_Save(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := ZipFiles(PString(Params^[0])^, PStringArray(Params^[1])^);
+  PLapeObjectZipFile(Params^[0])^^.Save(PString(Params^[1])^);
 end;
 
 (*
-ZipFiles
---------
+TZipFile.ExtractBytes
+---------------------
 ```
-function ZipFiles(ZipFile: String; Files, Names: TStringArray): Boolean;
+function TZipFile.ExtractBytes(EntryName: String): TByteArray;
 ```
-ZipFiles but allows you control the filenames within the resulting ZIP file.
+Returns the (uncompressed) bytes of the entry.
 *)
-procedure _LapeZipFiles2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeZipFile_ExtractBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := ZipFiles(PString(Params^[0])^, PStringArray(Params^[1])^, PStringArray(Params^[2])^);
+  TByteArray(Result^) := PLapeObjectZipFile(Params^[0])^^.ExtractBytes(PString(Params^[1])^);
 end;
 
 (*
-ZipDirectory
-------------
+TZipFile.ExtractFile
+--------------------
 ```
-function ZipDirectory(ZipFileName: String; Dir: String): Boolean;
+procedure TZipFile.ExtractFile(EntryName, FileName: String);
 ```
-Creates a ZIP archive from all the files in the provided directory.
-All files inside the archive are stored relative to the `Dir` parameter.
+Extracts the entry to `FileName`.
 *)
-procedure _LapeZipDirectory(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeZipFile_ExtractFile(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := ZipDirectory(PString(Params^[0])^, PString(Params^[1])^);
+  PLapeObjectZipFile(Params^[0])^^.ExtractFile(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 (*
-ZipReadEntries
+TZipFile.ExtractAll
+-------------------
+```
+procedure TZipFile.ExtractAll(DestDir: String);
+```
+Extracts the entire zip into `DestDir`.
+*)
+procedure _LapeZipFile_ExtractAll(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLapeObjectZipFile(Params^[0])^^.ExtractAll(PString(Params^[1])^);
+end;
+
+(*
+TZipFile.AddBytes
+-----------------
+```
+procedure TZipFile.AddBytes(Data: TByteArray; EntryName: String);
+```
+Adds `Data` as `EntryName`, replacing an entry of that name if exists.
+*)
+procedure _LapeZipFile_AddBytes(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLapeObjectZipFile(Params^[0])^^.AddBytes(TByteArray(Params^[1]^), PString(Params^[2])^);
+end;
+
+(*
+TZipFile.AddFile
+----------------
+```
+procedure TZipFile.AddFile(FileName: String; EntryName: String = '');
+```
+Adds the file `FileName` as `EntryName`, or as its own name if `EntryName` is empty, replacing an entry of that name.
+*)
+procedure _LapeZipFile_AddFile(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLapeObjectZipFile(Params^[0])^^.AddFile(PString(Params^[1])^, PString(Params^[2])^);
+end;
+
+(*
+TZipFile.ToString
+-----------------
+```
+function TZipFile.ToString: String;
+```
+The count, then each entry's name on a line of its own.
+*)
+procedure _LapeZipFile_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PString(Result)^ := PLapeObjectZipFile(Params^[0])^^.ToString();
+end;
+
+(*
+TZipFile.Count
 --------------
 ```
-function ZipReadEntries(ZipFile: String): TStringArray;
+property TZipFile.Count: Integer;
 ```
+Total number of entires the zip contains.
 *)
-procedure _LapeZipReadEntries(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeZipFile_Count_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PStringArray(Result)^ := ZipReadEntries(PString(Params^[0])^);
+  PInteger(Result)^ := PLapeObjectZipFile(Params^[0])^^.Count;
 end;
 
+(*
+TZipFile.Entries
+----------------
+```
+property TZipFile.Entries: TZipEntryArray;
+```
+Every entry in the zip.
+*)
+procedure _LapeZipFile_Entries_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  TZipEntryArray(Result^) := PLapeObjectZipFile(Params^[0])^^.Entries;
+end;
+
+(*
+TZipFile.OnExtractProgress
+--------------------------
+```
+property TZipFile.OnExtractProgress: TZipProgressEvent;
+property TZipFile.OnExtractProgress(Value: TZipProgressEvent);
+```
+Extract progress callback.
+*)
+procedure _LapeZipFile_OnExtractProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  TSimbaZipProgressEvent(Result^) := PLapeObjectZipFile(Params^[0])^^.OnExtractProgress;
+end;
+
+procedure _LapeZipFile_OnExtractProgress_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLapeObjectZipFile(Params^[0])^^.OnExtractProgress := TSimbaZipProgressEvent(Params^[1]^);
+end;
+
+(*
+TZipFile.OnCompressProgress
+---------------------------
+```
+property TZipFile.OnCompressProgress: TZipProgressEvent;
+property TZipFile.OnCompressProgress(Value: TZipProgressEvent);
+```
+Compress progress callback.
+*)
+procedure _LapeZipFile_OnCompressProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  TSimbaZipProgressEvent(Result^) := PLapeObjectZipFile(Params^[0])^^.OnCompressProgress;
+end;
+
+procedure _LapeZipFile_OnCompressProgress_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLapeObjectZipFile(Params^[0])^^.OnCompressProgress := TSimbaZipProgressEvent(Params^[1]^);
+end;
 
 (*
 GetUserDir
@@ -836,9 +938,6 @@ begin
     addGlobalFunc('function FileSize(FileName: String): Int64', @_LapeFileSize);
     addGlobalFunc('function FileSizeInMegaBytes(FileName: String): Single', @_LapeFileSizeInMegaBytes);
 
-    addGlobalFunc('function FileLock(FileName: String): Pointer', @_LapeFileLock);
-    addGlobalFunc('procedure FileUnlock(Lock: Pointer);', @_LapeFileUnLock);
-
     addGlobalFunc('function PathExists(Path: String): Boolean', @_LapePathExists);
     addGlobalFunc('function PathNormalize(Path: String): String', @_LapePathNormalize);
     addGlobalFunc('function PathIsFile(Path: String): Boolean', @_LapePathIsFile);
@@ -868,17 +967,32 @@ begin
     addGlobalFunc('function DirSizeInMegaBytes(Path: String): Single', @_LapeDirSizeInMegaBytes);
 
     addGlobalFunc('function INIFileWrite(FileName: String; Section, Key, Value: String): Boolean', @_LapeINIFileWrite);
-    addGlobalFunc('function INIFileRead(FileName: String; Section, Key, Value: String): String', @_LapeINIFileRead);
+    addGlobalFunc('function INIFileRead(FileName: String; Section, Key, DefaultValue: String): String', @_LapeINIFileRead);
     addGlobalFunc('function INIFileDelete(FileName: String; Section, Key: String): Boolean', @_LapeINIFileDelete);
     addGlobalFunc('function INIFileKeys(FileName: String; Section: String): TStringArray', @_LapeINIFileKeys);
     addGlobalFunc('function INIFileSections(FileName: String): TStringArray', @_LapeINIFileSections);
 
-    addGlobalFunc('function ZipExtract(ZipFile, DestDir: String): Boolean; overload', @_LapeZipExtract1);
-    addGlobalFunc('function ZipExtract(ZipFile, DestDir: String; Entries: TStringArray): Integer; overload', @_LapeZipExtract2);
-    addGlobalFunc('function ZipFiles(ZipFile: String; Files: TStringArray): Boolean; overload', @_LapeZipFiles1);
-    addGlobalFunc('function ZipFiles(ZipFile: String; Files, Names: TStringArray): Boolean; overload', @_LapeZipFiles2);
-    addGlobalFunc('function ZipDirectory(ZipFile, Dir: String): Boolean', @_LapeZipDirectory);
-    addGlobalFunc('function ZipReadEntries(ZipFile: String): TStringArray', @_LapeZipReadEntries);
+    LapeObjectImport(Script.Compiler, 'TZipFile');
+    addGlobalType('record Name: String; Size: Int64; CompressedSize: Int64; Modified: TDateTime; CRC32: UInt32; IsDirectory: Boolean; end;', 'TZipEntry');
+    addGlobalType('array of TZipEntry', 'TZipEntryArray');
+    addGlobalType('procedure(Sender: TZipFile; EntryName: String; Done, Total: Int64) of object', 'TZipProgressEvent', FFI_DEFAULT_ABI);
+
+    addGlobalFunc('function TZipFile.Construct: TZipFile; static;', @_LapeZipFile_Construct);
+    addGlobalFunc('procedure TZipFile.Destroy;', @_LapeZipFile_Destroy);
+    addGlobalFunc('procedure TZipFile.Load(FileName: String);', @_LapeZipFile_Load);
+    addGlobalFunc('procedure TZipFile.Save(FileName: String);', @_LapeZipFile_Save);
+    addGlobalFunc('function TZipFile.ExtractBytes(EntryName: String): TByteArray;', @_LapeZipFile_ExtractBytes);
+    addGlobalFunc('procedure TZipFile.ExtractFile(EntryName, FileName: String);', @_LapeZipFile_ExtractFile);
+    addGlobalFunc('procedure TZipFile.ExtractAll(DestDir: String);', @_LapeZipFile_ExtractAll);
+    addGlobalFunc('procedure TZipFile.AddBytes(Data: TByteArray; EntryName: String);', @_LapeZipFile_AddBytes);
+    addGlobalFunc('procedure TZipFile.AddFile(FileName: String; EntryName: String = '''');', @_LapeZipFile_AddFile);
+    addGlobalFunc('function TZipFile.ToString: String;', @_LapeZipFile_ToString);
+
+    addProperty('TZipFile', 'Count', 'Integer', @_LapeZipFile_Count_Read);
+    addProperty('TZipFile', 'Entries', 'TZipEntryArray', @_LapeZipFile_Entries_Read);
+    addProperty('TZipFile', 'OnExtractProgress', 'TZipProgressEvent', @_LapeZipFile_OnExtractProgress_Read, @_LapeZipFile_OnExtractProgress_Write);
+    addProperty('TZipFile', 'OnCompressProgress', 'TZipProgressEvent', @_LapeZipFile_OnCompressProgress_Read, @_LapeZipFile_OnCompressProgress_Write);
+    addDelayedCode('function ToString(constref Zip: TZipFile): String; override; begin Result := Zip.ToString(); end;');
 
     addGlobalFunc('function GetUserDir: String', @_LapeGetUserDir);
     addGlobalFunc('function GetTempDir: String', @_LapeGetTempDir);

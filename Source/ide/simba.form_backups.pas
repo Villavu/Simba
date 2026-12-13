@@ -10,57 +10,50 @@ unit simba.form_backups;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, ComCtrls, Zipper,
+  Classes, SysUtils, Forms, Controls, ExtCtrls,
+  simba.base,
   simba.ide_editor,
   simba.ide_events,
   simba.component_treeview,
   simba.component_buttonpanel;
 
 type
-  TBackups = record
-    FileName: String;
-    Files: array of record
-      TimeStr: String;
+  TSimbaBackupsForm = class(TForm)
+  protected
+  type
+    TBackup = record
+      Time: TDateTime;
       Contents: String;
     end;
-  end;
-
-  TSimbaBackupsForm = class(TForm)
-    LeftPanel: TPanel;
-    RightPanel: TPanel;
-    Splitter: TSplitter;
-    ButtonPanel: TSimbaButtonPanel;
-
-    procedure FormCreate(Sender: TObject);
-    procedure FormShow(Sender: TObject);
-    procedure RightPanelClick(Sender: TObject);
-    procedure SplitterPaint(Sender: TObject);
-    procedure DoSplitterEnterExit(Sender: TObject);
-    procedure DoTreeViewSelectionChanged(Sender: TObject);
-    procedure DoButtonOkClick(Sender: TObject);
-    procedure DoCreateStream(Sender : TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-    procedure DoDoneStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-  protected
-    FLastUpdate: UInt64;
-
-    FBackups: array of record
-      FileName: String;
-      Files: array of record
-        Time: String;
-        Contents: String;
-      end;
+    TScriptBackups = record
+      Script: String;
+      Backups: array of TBackup;
     end;
+    TScriptBackupsArray = array of TScriptBackups;
+  protected
+    FTreeView: TSimbaTreeView;
+    FPreview: TPanel;
+    FEditor: TSimbaEditor;
+    FButtonPanel: TSimbaButtonPanel;
 
-    procedure DoBackupsLoaded(Sender: TObject);
-    procedure DoLoadBackups;
+    FLoader: TThread;
+    FLoaded: TScriptBackupsArray;
+    FLastLoad: UInt64;
 
+    function ReadBackups: TScriptBackupsArray;
+    procedure LoadBackups;
+    procedure ShowBackups;
+    procedure UpdateBackups;
+
+    procedure DoSelectionChanged(Sender: TObject);
+    procedure DoOpen(Sender: TObject);
+    procedure DoPreviewClick(Sender: TObject);
     procedure DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
 
     procedure Activate; override;
-    procedure Fill;
   public
-    TreeView: TSimbaTreeView;
-    Editor: TSimbaEditor;
+    constructor Create; reintroduce;
+    destructor Destroy; override;
   end;
 
 var
@@ -68,17 +61,23 @@ var
 
 implementation
 
-{$R *.lfm}
-
 uses
-  AnchorDocking, Menus,
+  ComCtrls, AnchorDocking,
+  simba.initializations,
+  simba.threading,
   simba.ide_docking,
   simba.ide_controller,
   simba.component_button,
+  simba.component_splitter,
+  simba.component_theme,
+  simba.component_images,
   simba.env,
   simba.fs,
-  simba.component_theme,
-  simba.component_images;
+  simba.vartype_ordarray,
+  simba.zip;
+
+const
+  RELOAD_INTERVAL = 60000;
 
 type
   TBackupNode = class(TTreeNode)
@@ -86,132 +85,116 @@ type
     Contents: String;
   end;
 
-procedure TSimbaBackupsForm.RightPanelClick(Sender: TObject);
-begin
-  Activate();
-end;
-
-procedure TSimbaBackupsForm.SplitterPaint(Sender: TObject);
-begin
-  with TSplitter(Sender) do
-  begin
-    Canvas.Brush.Color := SimbaComponentTheme.ColorFrame;
-    Canvas.FillRect(ClientRect);
-
-    if MouseInClient then
-    begin
-      Canvas.Brush.Color := SimbaComponentTheme.ColorActive;
-      Canvas.FillRect(3, 3, Width-3, Height-3);
-    end;
-  end;
-end;
-
-procedure TSimbaBackupsForm.DoSplitterEnterExit(Sender: TObject);
-begin
-  TSplitter(Sender).Invalidate();
-end;
-
-procedure TSimbaBackupsForm.DoTreeViewSelectionChanged(Sender: TObject);
-var
-  Node: TBackupNode;
-begin
-  Node := TBackupNode(TreeView.Selected);
-  if (Node is TBackupNode) and (Node.Contents <> '') then
-  begin
-    Editor.Text := Node.Contents;
-    Editor.Visible := True;
-  end else
-    Editor.Visible := False;
-end;
-
-procedure TSimbaBackupsForm.DoButtonOkClick(Sender: TObject);
-begin
-  if Editor.Visible then
-    SimbaController.NewTab(Editor.Text);
-end;
-
-procedure TSimbaBackupsForm.DoCreateStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  AStream := TStringStream.Create();
-end;
-
-procedure TSimbaBackupsForm.DoDoneStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  with FBackups[High(FBackups)] do
-  begin
-    Files[AItem.Index].Time := FormatDateTime('c', AItem.DateTime);
-    Files[AItem.Index].Contents := TStringStream(AStream).DataString;
-  end;
-
-  AStream.Free();
-end;
-
-procedure TSimbaBackupsForm.DoBackupsLoaded(Sender: TObject);
-var
-  I, J: Integer;
-  CurrentNode: TTreeNode;
-begin
-  TreeView.Clear();
-
-  for I := 0 to High(FBackups) do
-  begin
-    CurrentNode := TreeView.AddNode(FBackups[I].FileName, SimbaImages.FOLDER);
-    for J := 0 to High(FBackups[I].Files) do
-      with TreeView.AddNode(CurrentNode, FBackups[I].Files[J].Time, SimbaImages.FOLDER) as TBackupNode do
-        Contents := FBackups[I].Files[J].Contents;
-  end;
-end;
-
-procedure TSimbaBackupsForm.DoLoadBackups;
+function TSimbaBackupsForm.ReadBackups: TScriptBackupsArray;
 var
   FileName: String;
-  UnZipper: TUnZipper;
+  Zip: TSimbaZipFile;
+  Entry: TZipEntry;
+  Script: TScriptBackups;
+  Backup: TBackup;
 begin
-  FBackups := [];
+  Result := [];
 
-  UnZipper := TUnZipper.Create();
-
-  for FileName in TSimbaDir.DirSearch(SimbaEnv.BackupsPath, '*.zip') do
+  Zip := TSimbaZipFile.Create();
   try
-    UnZipper.Clear();
-    UnZipper.FileName := FileName;
-    UnZipper.Examine();
+    for FileName in TSimbaDir.DirSearch(SimbaEnv.BackupsPath, '*.zip') do
+    try
+      Zip.Load(FileName);
 
-    SetLength(FBackups, Length(FBackups) + 1);
-    SetLength(FBackups[High(FBackups)].Files, UnZipper.Entries.Count);
-    FBackups[High(FBackups)].FileName := TSimbaPath.PathExtractName(FileName).Replace('.zip', '');
+      Script.Script := TSimbaPath.PathExtractNameWithoutExt(FileName);
+      Script.Backups := [];
+      for Entry in Zip.Entries do
+      begin
+        Backup.Time := Entry.Modified;
+        Backup.Contents := Zip.ExtractBytes(Entry.Name).ToString();
+        Script.Backups += [Backup];
+      end;
 
-    UnZipper.OnCreateStream := @DoCreateStream;
-    UnZipper.OnDoneStream := @DoDoneStream;
-    UnZipper.UnZipAllFiles();
-  except
+      Result += [Script];
+    except
+      // not a zip
+    end;
+  finally
+    Zip.Free();
+  end;
+end;
+
+procedure TSimbaBackupsForm.LoadBackups;
+begin
+  FLoaded := ReadBackups();
+
+  RunInMainThread(@ShowBackups);
+end;
+
+procedure TSimbaBackupsForm.ShowBackups;
+var
+  Script: TScriptBackups;
+  Backup: TBackup;
+  ScriptNode: TTreeNode;
+begin
+  FTreeView.Clear();
+
+  for Script in FLoaded do
+  begin
+    ScriptNode := FTreeView.AddNode(Script.Script, SimbaImages.FOLDER);
+    for Backup in Script.Backups do
+      TBackupNode(FTreeView.AddNode(ScriptNode, FormatDateTime('c', Backup.Time), SimbaImages.DOCUMENT)).Contents := Backup.Contents;
   end;
 
-  UnZipper.Free();
+  FLoaded := nil;
+end;
+
+// loads them in a thread, at most once a minute
+procedure TSimbaBackupsForm.UpdateBackups;
+begin
+  if Assigned(FLoader) then
+  begin
+    if not FLoader.Finished then
+      Exit;
+    FreeAndNil(FLoader);
+  end;
+
+  if (FLastLoad > 0) and (GetTickCount64() - FLastLoad < RELOAD_INTERVAL) then
+    Exit;
+  FLastLoad := GetTickCount64();
+
+  FLoader := RunInThread(@LoadBackups);
+end;
+
+procedure TSimbaBackupsForm.DoSelectionChanged(Sender: TObject);
+var
+  Node: TTreeNode;
+begin
+  Node := FTreeView.Selected;
+
+  FEditor.Visible := (Node is TBackupNode) and (TBackupNode(Node).Contents <> '');
+  if FEditor.Visible then
+    FEditor.Text := TBackupNode(Node).Contents;
+end;
+
+procedure TSimbaBackupsForm.DoOpen(Sender: TObject);
+begin
+  if FEditor.Visible then
+    SimbaController.NewTab(FEditor.Text);
+end;
+
+procedure TSimbaBackupsForm.DoPreviewClick(Sender: TObject);
+begin
+  UpdateBackups();
 end;
 
 procedure TSimbaBackupsForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
-
-  procedure DoDockOrUnDock;
-  begin
-    if (TObject(Data) <> HostDockSite) then
-      Exit;
-
-    ButtonPanel.ButtonCancel.Visible := (Event = ESimbaEvent.FORM_UNDOCK);
-    Fill();
-  end;
-
-  procedure DoViewBackups();
-  begin
-    SimbaDocking.Show(Self);
-  end;
-
 begin
   case Event of
-    ESimbaEvent.FORM_DOCK,
-    ESimbaEvent.FORM_UNDOCK:        DoDockOrUnDock();
-    ESimbaEvent.ACTION_OPEN_BACKUP,
-    ESimbaEvent.ACTION_VIEW_BACKUP: DoViewBackups();
+    ESimbaEvent.FORM_DOCK, ESimbaEvent.FORM_UNDOCK:
+      if (TObject(Data) = HostDockSite) then
+      begin
+        FButtonPanel.ButtonCancel.Visible := (Event = ESimbaEvent.FORM_UNDOCK);
+        UpdateBackups();
+      end;
+
+    ESimbaEvent.ACTION_OPEN_BACKUP, ESimbaEvent.ACTION_VIEW_BACKUP:
+      SimbaDocking.Show(Self);
   end;
 end;
 
@@ -219,52 +202,59 @@ procedure TSimbaBackupsForm.Activate;
 begin
   inherited Activate();
 
-  Fill();
+  UpdateBackups();
 end;
 
-procedure TSimbaBackupsForm.Fill;
+constructor TSimbaBackupsForm.Create;
+var
+  Splitter: TSimbaSplitter;
 begin
-  if ((GetTickCount64() - FLastUpdate) > 60000) then
-  begin
-    TThread.ExecuteInThread(@DoLoadBackups, @DoBackupsLoaded);
+  inherited CreateNew(nil);
 
-    FLastUpdate := GetTickCount64();
-  end;
-end;
-
-procedure TSimbaBackupsForm.FormCreate(Sender: TObject);
-begin
+  Caption := 'Backups';
+  Position := poMainFormCenter;
+  ShowInTaskBar := stAlways;
   Width := Scale96ToScreen(800);
   Height := Scale96ToScreen(600);
 
-  Editor := TSimbaEditor.Create(Self, []);
-  Editor.Parent := RightPanel;
-  Editor.Align := alClient;
-  Editor.Visible := False;
-  Editor.ReadOnly := True;
+  FButtonPanel := TSimbaButtonPanel.Create(Self);
+  FButtonPanel.Parent := Self;
+  FButtonPanel.ButtonOk.Caption := 'Open';
+  FButtonPanel.ButtonOk.Image := ESimbaButtonImage.NONE;
+  FButtonPanel.ButtonOk.OnClick := @DoOpen;
+  FButtonPanel.ButtonCancel.Image := ESimbaButtonImage.NONE;
+  FButtonPanel.CloseOnOk := False;
 
-  TreeView := TSimbaTreeView.Create(Self, TBackupNode);
-  TreeView.Parent := LeftPanel;
-  TreeView.Align := alClient;
-  TreeView.OnSelectionChange := @DoTreeViewSelectionChanged;
-  TreeView.OnDoubleClick := @DoButtonOkClick;
-  TreeView.FilterOnlyTopLevel := True;
-  TreeView.FilterCollapseOnClear := True;
-  TreeView.Images := SimbaImages;
+  FTreeView := TSimbaTreeView.Create(Self, TBackupNode);
+  FTreeView.Parent := Self;
+  FTreeView.Align := alLeft;
+  FTreeView.Width := Scale96ToScreen(200);
+  FTreeView.Images := SimbaImages;
+  FTreeView.FilterOnlyTopLevel := True;
+  FTreeView.FilterCollapseOnClear := True;
+  FTreeView.OnSelectionChange := @DoSelectionChanged;
+  FTreeView.OnDoubleClick := @DoOpen;
 
-  RightPanel.Color := SimbaComponentTheme.ColorBackground;
-  RightPanel.Font.Color := SimbaComponentTheme.ColorFont;
+  Splitter := TSimbaSplitter.Create(Self);
+  Splitter.Parent := Self;
+  Splitter.Align := alLeft;
+  Splitter.Left := FTreeView.Left + FTreeView.Width;
+  Splitter.Width := DockMaster.SplitterWidth;
 
-  ButtonPanel := TSimbaButtonPanel.Create(Self);
-  ButtonPanel.Parent := Self;
-  ButtonPanel.ButtonOk.OnClick := @DoButtonOkClick;
-  ButtonPanel.ButtonOk.Caption := 'Open';
-  ButtonPanel.ButtonOk.Image := ESimbaButtonImage.NONE;
-  ButtonPanel.ButtonCancel.Image := ESimbaButtonImage.NONE;
-  ButtonPanel.CloseOnOk := False;
+  FPreview := TPanel.Create(Self);
+  FPreview.Parent := Self;
+  FPreview.Align := alClient;
+  FPreview.BevelOuter := bvNone;
+  FPreview.Caption := '(no file selected)';
+  FPreview.Color := SimbaComponentTheme.ColorBackground;
+  FPreview.Font.Color := SimbaComponentTheme.ColorFont;
+  FPreview.OnClick := @DoPreviewClick;
 
-  Splitter.OnEnter := @DoSplitterEnterExit;
-  Splitter.OnExit := @DoSplitterEnterExit;
+  FEditor := TSimbaEditor.Create(Self, []);
+  FEditor.Parent := FPreview;
+  FEditor.Align := alClient;
+  FEditor.ReadOnly := True;
+  FEditor.Visible := False;
 
   SimbaEvents.Register(Self, @DoSimbaEvent, [
     ESimbaEvent.FORM_DOCK,
@@ -274,10 +264,29 @@ begin
   ]);
 end;
 
-procedure TSimbaBackupsForm.FormShow(Sender: TObject);
+destructor TSimbaBackupsForm.Destroy;
 begin
-  Splitter.Width := DockMaster.SplitterWidth;
+  if Assigned(FLoader) then
+  begin
+    FLoader.WaitFor();
+    FreeAndNil(FLoader);
+  end;
+
+  inherited Destroy();
 end;
 
-end.
+procedure DoCreate;
+begin
+  SimbaBackupsForm := TSimbaBackupsForm.Create();
+end;
 
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaBackupsForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_BEFORE_SHOW, @DoCreate, 'SimbaBackupsForm');
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaBackupsForm');
+
+end.

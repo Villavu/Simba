@@ -2,6 +2,8 @@
   Author: Raymond van Venetië and Merlijn Wajer
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
+  --------------------------------------------------------------------------
+  Zip archive
 }
 unit simba.zip;
 
@@ -10,618 +12,492 @@ unit simba.zip;
 interface
 
 uses
-  Classes, SysUtils, Zipper,
-  simba.base;
+  Classes, SysUtils,
+  simba.base,
+  simba.baseclass,
+  simba.zip_core;
 
 type
-  TSimbaZipExtractor = class
-  public
-  type
-    TProgressEvent = procedure(Sender: TObject; FileName: String; Pos, Size: Int64) of object;
+  TZipEntry = record
+    Name: String;
+    Size: Int64;
+    CompressedSize: Int64;
+    Modified: TDateTime;
+    CRC32: UInt32;
+    IsDirectory: Boolean;
+  end;
+  TZipEntryArray =  array of TZipEntry;
+
+  TSimbaZipProgressEvent = procedure(Sender: Pointer; Name: String; Done, Total: Int64) of object;
+
+  PSimbaZipFile = ^TSimbaZipFile;
+  TSimbaZipFile = class(TSimbaBaseClass)
   protected
-    FInputStream: TStream;
-    FOutputPath: String;
-    FFlat: Boolean;
-    FOnProgress: TProgressEvent;
-    FExtractingFinished: TNotifyEvent;
-    FIgnoreList: TStringList;
-    FCurrentFile: String;
+  type
+    TItem = record
+      Header: TZipFileHeader;
+      Index: Integer; // in FReader.Headers, -1 when not saved
+      FileName: String;
+      Data: TByteArray;
+    end;
+    TItemArray = array of TItem;
+  protected
+    FReader: TZipReader;
+    FWriter: TZipWriter;
+    FItems: TItemArray;
+    FIndex: TStringList; // nil when stale
+    FEventSender: Pointer;
+    FOnExtractProgress: TSimbaZipProgressEvent;
+    FOnCompressProgress: TSimbaZipProgressEvent;
 
-    FDirectoryZipped: Boolean;
-
-    procedure DoCreateInputStream(Sender: TObject; var Stream: TStream);
-    procedure DoCreateStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-    procedure DoProgress(Sender: TObject; const ATotPos, ATotSize: Int64);
-    procedure DoStartFile(Sender: TObject; const AFileName: String);
+    function IndexOf(EntryName: String): Integer;
+    function ItemOf(EntryName: String): TItem;
+    procedure CheckSaved(const Item: TItem);
+    procedure PutItem(const Item: TItem);
+    procedure AddItem(Item: TItem);
+    function ReadItem(const Item: TItem): TByteArray;
+    procedure CopyItem(const Item: TItem);
+    procedure WriteItem(const Item: TItem);
+    function GetCount: Integer;
+    function GetEntries: TZipEntryArray;
   public
-    property InputStream: TStream read FInputStream write FInputStream;
-    property OutputPath: String read FOutputPath write FOutputPath;
-    property Flat: Boolean read FFlat write FFlat;
-    property IgnoreList: TStringList read FIgnoreList;
-
-    property OnProgress: TProgressEvent read FOnProgress write FOnProgress;
-    property OnExtractingFinished: TNotifyEvent read FExtractingFinished write FExtractingFinished;
-
-    procedure Extract;
-
     constructor Create;
     destructor Destroy; override;
+
+    procedure Load(FileName: String);
+    procedure Save(FileName: String);
+
+    function ExtractBytes(EntryName: String): TByteArray;
+    procedure ExtractFile(EntryName, FileName: String);
+    procedure ExtractAll(DestDir: String);
+
+    procedure AddBytes(Data: TByteArray; EntryName: String);
+    procedure AddFile(FileName: String; EntryName: String = ''); // EntryName defaults to FileName's name
+
+    function ToString: String; override;
+
+    property Count: Integer read GetCount;
+    property Entries: TZipEntryArray read GetEntries;
+
+    property EventSender: Pointer read FEventSender write FEventSender; // what events get as Sender
+    property OnExtractProgress: TSimbaZipProgressEvent read FOnExtractProgress write FOnExtractProgress;
+    property OnCompressProgress: TSimbaZipProgressEvent read FOnCompressProgress write FOnCompressProgress;
   end;
-
-function ZipFiles(ZipFileName: String; Files: TStringArray): Boolean; overload;
-function ZipFiles(ZipFileName: String; Files: TStringArray; ArchiveFileNames: TStringArray): Boolean; overload;
-function ZipDirectory(ZipFileName: String; Dir: String): Boolean;
-function ZipReadEntries(FileName: String): TStringArray;
-function ZipAppend(FileName: String; Entry, FileContents: String): Boolean;
-
-function ZipExtractEntries(FileName, OutputDir: String; Entries: TStringArray): Integer;
-function ZipExtractEntryToStream(FileName: String; Entry: String): TMemoryStream;
-// One pass over the zip. A stream for each of Entries, in that order: the caller frees them.
-function ZipExtractEntriesToStreams(FileName: String; Entries: TStringArray): specialize TArray<TMemoryStream>;
-function ZipExtract(ZipFileName, OutputDir: String): Boolean;
-
-function ZipHasEntryCrc(ZipFileName: String; Crc32: UInt32): Boolean;
 
 implementation
 
 uses
-  fileutil, lazfileutils,
-  simba.vartype_string, simba.fs;
+  {$IFDEF UNIX}
+  BaseUnix,
+  {$ENDIF}
+  simba.fs;
 
-// Zip Extractor
-procedure TSimbaZipExtractor.DoProgress(Sender: TObject; const ATotPos, ATotSize: Int64);
-begin
-  if (FOnProgress <> nil) then
-    FOnProgress(Self, FCurrentFile, ATotPos, ATotSize);  // ATotPos / ATotSize * 100.0
-end;
-
-procedure TSimbaZipExtractor.DoStartFile(Sender: TObject; const AFileName: String);
-begin
-  FCurrentFile := AFileName;
-end;
-
-procedure TSimbaZipExtractor.Extract;
+// the date is set on the handle, as FileSetDate by name costs ~5 ms on Windows
+procedure WriteFile(FileName: String; Data: Pointer; Size: Int64; Modified: TDateTime; Mode: UInt32);
 var
-  UnZipper: TUnZipper;
+  Stream: TFileStream;
+  DateSet: Boolean;
 begin
-  FOutputPath := CleanAndExpandDirectory(FOutputPath);
-
-  UnZipper := TUnZipper.Create();
+  DateSet := False;
+  Stream := TFileStream.Create(FileName, fmCreate);
   try
-    UnZipper.OutputPath := FOutputPath;
-    UnZipper.OnOpenInputStream := @DoCreateInputStream;
-    UnZipper.OnCreateStream := @DoCreateStream;
-    UnZipper.OnProgressEx := @DoProgress;
-    UnZipper.OnStartFile := @DoStartFile;
-    UnZipper.Flat := FFlat;
-    UnZipper.Examine();
-
-    FDirectoryZipped := (UnZipper.Entries.Count > 1) and UnZipper.Entries[0].IsDirectory() and UnZipper.Entries[1].ArchiveFileName.StartsWith(UnZipper.Entries[0].ArchiveFileName);
-
-    UnZipper.UnZipAllFiles();
-    if Assigned(FExtractingFinished) then
-      FExtractingFinished(Self);
+    Stream.WriteBuffer(Data^, Size);
+    if (Modified > 0) then
+      DateSet := FileSetDate(Stream.Handle, DateTimeToFileDate(Modified)) = 0;
   finally
-    UnZipper.Free();
-  end;
-end;
-
-constructor TSimbaZipExtractor.Create;
-begin
-  inherited Create();
-
-  FIgnoreList := TStringList.Create();
-end;
-
-destructor TSimbaZipExtractor.Destroy;
-begin
-  if (FIgnoreList <> nil) then
-    FreeAndNil(FIgnoreList);
-
-  inherited Destroy();
-end;
-
-procedure TSimbaZipExtractor.DoCreateInputStream(Sender: TObject; var Stream: TStream);
-begin
-  FInputStream.Position := 0;
-
-  Stream := TMemoryStream.Create();
-  Stream.CopyFrom(FInputStream, 0);
-end;
-
-procedure TSimbaZipExtractor.DoCreateStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-
-  function IsIgnoreFile(const FileName: String): Boolean;
-  var
-    I: Integer;
-  begin
-    for I := 0 to FIgnoreList.Count - 1 do
-      if (FIgnoreList[I] = FileName.TrimRight(['/'])) or (FIgnoreList[I] = FileName) or FileIsInPath(FileName, FIgnoreList[I]) then
-        Exit(True);
-
-    Result := False;
+    Stream.Free();
   end;
 
+  if (Modified > 0) and (not DateSet) then
+    FileSetDate(FileName, DateTimeToFileDate(Modified));
+  {$IFDEF UNIX}
+  if (Mode <> 0) then
+    FpChmod(FileName, Mode);
+  {$ENDIF}
+end;
+
+function ReadSource(FileName: String; out Mode: UInt32): TByteArray;
 var
-  FileName: String;
+  Stream: TFileStream;
+  {$IFDEF UNIX}
+  Info: Stat;
+  {$ENDIF}
 begin
-  if FDirectoryZipped then
-    FileName := AItem.ArchiveFileName.After('/')
+  Mode := 0;
+  {$IFDEF UNIX}
+  if (FpStat(FileName, Info) = 0) then
+    Mode := Info.st_mode;
+  {$ENDIF}
+
+  Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+  try
+    if (Stream.Size > ZIP_MAX_DATA) then
+      SimbaException('File "%s" is over 2 GiB, which is not supported', [FileName]);
+    Result := nil;
+    SetLength(Result, Stream.Size);
+    Stream.ReadBuffer(Pointer(Result)^, Length(Result));
+  finally
+    Stream.Free();
+  end;
+end;
+
+function TSimbaZipFile.IndexOf(EntryName: String): Integer;
+var
+  I: Integer;
+begin
+  if (FIndex = nil) then
+  begin
+    FIndex := TStringList.Create();
+    FIndex.CaseSensitive := True;
+    for I := 0 to High(FItems) do
+      FIndex.AddObject(FItems[I].Header.FileName, TObject(PtrInt(I)));
+    FIndex.Sorted := True;
+  end;
+
+  I := FIndex.IndexOf(EntryName.Replace('\', '/'));
+  if (I = -1) then
+    Result := -1
   else
-    FileName := AItem.ArchiveFileName;
+    Result := PtrInt(FIndex.Objects[I]);
+end;
 
-  if IsIgnoreFile(AItem.ArchiveFileName) then
-  begin
-    AStream := TMemoryStream.Create();
-    Exit;
-  end;
+function TSimbaZipFile.ItemOf(EntryName: String): TItem;
+var
+  I: Integer;
+begin
+  I := IndexOf(EntryName);
+  if (I = -1) then
+    SimbaException('Zip has no entry "%s"', [EntryName]);
+  Result := FItems[I];
+end;
 
-  if FFlat then
-    FileName := CleanAndExpandFilename(FOutputPath + ExtractFileName(FileName))
+procedure TSimbaZipFile.CheckSaved(const Item: TItem);
+begin
+  if (Item.Index = -1) then
+    SimbaException('Zip entry "%s" is not saved yet', [Item.Header.FileName]);
+end;
+
+procedure TSimbaZipFile.PutItem(const Item: TItem);
+var
+  I: Integer;
+begin
+  I := IndexOf(Item.Header.FileName);
+  if (I > -1) then
+    FItems[I] := Item
   else
-    FileName := CleanAndExpandFilename(FOutputPath + FileName);
-
-  ForceDirectories(ExtractFileDir(FileName));
-  if (not AItem.IsDirectory) then
-    AStream := TFileStream.Create(FileName, fmCreate or fmShareDenyWrite);
+  begin
+    FItems += [Item];
+    FIndex.AddObject(Item.Header.FileName, TObject(PtrInt(High(FItems))));
+  end;
 end;
 
-// Zip Files
-function ZipFiles(ZipFileName: String; Files: TStringArray): Boolean;
+procedure TSimbaZipFile.AddItem(Item: TItem);
 var
-  Zipper: TZipper;
-  I: Integer;
+  EntryName: String;
 begin
-  Result := False;
+  EntryName := Item.Header.FileName.Replace('\', '/');
+  ZipCheckName(EntryName);
+  if EntryName.EndsWith('/') and ((Item.FileName <> '') or (Item.Header.UncompressedSize > 0)) then
+    SimbaException('Zip entry "%s" is a directory, which has no data', [EntryName]);
 
-  if (Length(Files) > 0) then
-  begin
-    Zipper := TZipper.Create();
-
-    try
-      Zipper.FileName := ZipFileName;
-      for I := 0 to High(Files) do
-        Zipper.Entries.AddFileEntry(Files[I], ExtractFileName(Files[I]));
-
-      Zipper.ZipAllFiles();
-
-      Result := True;
-    except
-    end;
-
-    Zipper.Free();
-  end;
+  Item.Header.FileName := EntryName;
+  Item.Index := -1;
+  PutItem(Item);
 end;
 
-function ZipFiles(ZipFileName: String; Files: TStringArray; ArchiveFileNames: TStringArray): Boolean;
-var
-  Zipper: TZipper;
-  I: Integer;
+function TSimbaZipFile.ReadItem(const Item: TItem): TByteArray;
 begin
-  Result := False;
+  CheckSaved(Item);
+  FReader.CheckEntry(Item.Index);
 
-  if (Length(Files) > 0) then
-  begin
-    Zipper := TZipper.Create();
-
-    try
-      Zipper.FileName := ZipFileName;
-      for I := 0 to High(Files) do
-        Zipper.Entries.AddFileEntry(Files[I], ArchiveFileNames[I]);
-
-      Zipper.ZipAllFiles();
-
-      Result := True;
-    except
-    end;
-
-    Zipper.Free();
-  end;
-end;
-
-function ZipDirectory(ZipFileName: String; Dir: String): Boolean;
-var
-  Zipper: TZipper;
-  FileName: String;
-  Offset: Integer;
-begin
-  Result := False;
-
-  Dir := TSimbaPath.PathIncludeTrailingSep(Dir);
-  if DirectoryExists(Dir) then
-  begin
-    Offset := Length(Dir) + 2; // trim dir from filenames
-
-    Zipper := TZipper.Create();
-    try
-      Zipper.FileName := ZipFileName;
-      for FileName in TSimbaDir.DirListFiles(Dir, True) do
-        Zipper.Entries.AddFileEntry(FileName, Copy(FileName, Offset));
-      Zipper.ZipAllFiles();
-
-      Result := True;
-    except
-    end;
-
-    Zipper.Free();
-  end;
-end;
-
-// ZipReadEntries
-function ZipReadEntries(FileName: String): TStringArray;
-var
-  UnZipper: TUnZipper;
-  I: Integer;
-begin
-  Result := [];
-
-  if FileExists(FileName) then
-  begin
-    UnZipper := TUnZipper.Create();
-    try
-      UnZipper.FileName := FileName;
-      UnZipper.Examine();
-
-      SetLength(Result, UnZipper.Entries.Count);
-      for I := 0 to UnZipper.Entries.Count - 1 do
-        Result[I] := UnZipper.Entries[I].ArchiveFileName;
-    except
-    end;
-    UnZipper.Free();
-  end;
-end;
-
-// ZipAppend
-type
-  TZipAppender = class(TObject)
-  protected
-    FUnZip: TUnZipper;
-    FZip: TZipper;
-
-    procedure DoCreateStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-    procedure DoDoneStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-  public
-    constructor Create(AFileName: String);
-    destructor Destroy; override;
-
-    procedure Add(FileName, FileContents: String);
-  end;
-
-procedure TZipAppender.DoCreateStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  AStream := TMemoryStream.Create();
-end;
-
-procedure TZipAppender.DoDoneStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  with FZip.Entries.Add() as TZipFileEntry do
-  begin
-    Assign(AItem);
-
-    Stream := AStream;
-    Stream.Position := 0;
-  end;
-end;
-
-constructor TZipAppender.Create(AFileName: String);
-begin
-  inherited Create();
-
-  if FileExists(AFileName) then
-  begin
-    FUnZip := TUnZipper.Create();
-    FUnZip.FileName := AFileName;
-    FUnZip.OnCreateStream := @DoCreateStream;
-    FUnZip.OnDoneStream := @DoDoneStream;
-  end;
-
-  FZip := TZipper.Create();
-  FZip.FileName := AFileName;
-end;
-
-destructor TZipAppender.Destroy;
-begin
-  if Assigned(FUnZip) then
-    FreeAndNil(FUnZip);
-  if Assigned(FZip) then
-    FreeAndNil(FZip);
-
-  inherited Destroy();
-end;
-
-procedure TZipAppender.Add(FileName, FileContents: String);
-var
-  I: Integer;
-begin
+  Result := nil;
+  SetLength(Result, Item.Header.UncompressedSize);
+  FReader.Open();
   try
-    if Assigned(FUnZip) then
-      FUnZip.UnZipAllFiles();
-
-    FZip.Entries.AddFileEntry(TStringStream.Create(FileContents), IfThen(FileName = '', FZip.Entries.Count.ToString(), FileName));
-    FZip.ZipAllFiles();
+    FReader.Read(Item.Index, Pointer(Result));
   finally
-    // the entries do not own their streams
-    for I := 0 to FZip.Entries.Count - 1 do
-      if (FZip.Entries[I].Stream <> nil) then
-      begin
-        FZip.Entries[I].Stream.Free();
-        FZip.Entries[I].Stream := nil;
-      end;
+    FReader.Close();
   end;
 end;
 
-function ZipAppend(FileName: String; Entry, FileContents: String): Boolean;
+procedure TSimbaZipFile.CopyItem(const Item: TItem);
 begin
-  Result := True;
-
-  with TZipAppender.Create(FileName) do
-  try
-    Add(Entry, FileContents);
-  finally
-    Free();
-  end;
+  FWriter.Copy(FReader, Item.Index);
 end;
 
-// Zip Entries
-function ZipEntries(ZipFileName: String): TStringArray;
+procedure TSimbaZipFile.WriteItem(const Item: TItem);
 var
-  UnZipper: TUnZipper;
+  Header: TZipFileHeader;
+  Data: TByteArray;
+  Mode: UInt32;
+begin
+  Mode := 0;
+  Data := Item.Data;
+  if (Item.FileName <> '') then
+    Data := ReadSource(Item.FileName, Mode);
+
+  Header := Item.Header;
+  Header.VersionMadeBy := (ZIP_HOST_DOS shl 8) or ZIP_VERSION_DEFAULT;
+  {$IFDEF UNIX}
+  if (Mode = 0) and Header.IsDirectory then
+    Mode := $41ED // drwxr-xr-x
+  else if (Mode = 0) then
+    Mode := $81A4; // -rw-r--r--
+  Header.SetUnixMode(Mode);
+  {$ENDIF}
+  // MS-DOS directory attribute
+  if Header.IsDirectory then
+    Header.ExternalAttributes := Header.ExternalAttributes or $10;
+
+  FWriter.Write(Header, Pointer(Data), Length(Data));
+end;
+
+function TSimbaZipFile.GetCount: Integer;
+begin
+  Result := Length(FItems);
+end;
+
+function TSimbaZipFile.GetEntries: TZipEntryArray;
+var
   I: Integer;
-begin
-  Result := [];
-
-  if FileExists(ZipFileName) then
-  begin
-    UnZipper := TUnZipper.Create();
-    try
-      UnZipper.FileName := ZipFileName;
-      UnZipper.Examine();
-
-      SetLength(Result, UnZipper.Entries.Count);
-      for I := 0 to UnZipper.Entries.Count - 1 do
-        Result[I] := UnZipper.Entries[I].ArchiveFileName;
-    except
-    end;
-    UnZipper.Free();
-  end;
-end;
-
-// ZipExtractEntries
-type
-  TSimpleZipExtract = class(TUnZipper)
-  protected
-    FExtractCount: Integer;
-
-    procedure DoStartFile(Sender: TObject; const AFileName: String);
-  public
-    constructor Create;
-
-    property ExtractCount: Integer read FExtractCount;
-  end;
-
-procedure TSimpleZipExtract.DoStartFile(Sender: TObject; const AFileName: String);
-begin
-  Inc(FExtractCount);
-end;
-
-constructor TSimpleZipExtract.Create;
-begin
-  inherited Create();
-
-  OnStartFile := @DoStartFile;
-end;
-
-function ZipExtractEntries(FileName, OutputDir: String; Entries: TStringArray): Integer;
-var
-  UnZipper: TSimpleZipExtract;
-begin
-  Result := 0;
-
-  if FileExists(FileName) then
-  begin
-    UnZipper := TSimpleZipExtract.Create();
-    try
-      UnZipper.Files.AddStrings(Entries);
-      UnZipper.FileName := FileName;
-      UnZipper.OutputPath := OutputDir;
-      UnZipper.UnZipAllFiles();
-
-      Result := UnZipper.ExtractCount;
-    finally
-      UnZipper.Free();
-    end;
-  end;
-end;
-
-// ZipExtractEntry
-type
-  TSimpleZipExtractStream = class(TUnZipper)
-  protected
-    procedure DoCreateStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-    procedure DoDoneStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-  public
-    Stream: TMemoryStream;
-
-    constructor Create;
-  end;
-
-procedure TSimpleZipExtractStream.DoCreateStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  AStream := TMemoryStream.Create();
-end;
-
-procedure TSimpleZipExtractStream.DoDoneStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  Stream.Free(); // two entries of the same name: keep the last
-  Stream := TMemoryStream(AStream);
-  Stream.Position := 0;
-
-  AStream := nil;
-end;
-
-constructor TSimpleZipExtractStream.Create;
-begin
-  inherited Create();
-
-  OnCreateStream := @DoCreateStream;
-  OnDoneStream := @DoDoneStream;
-end;
-
-function ZipExtractEntryToStream(FileName: String; Entry: String): TMemoryStream;
-var
-  UnZipper: TSimpleZipExtractStream;
+  Header: PZipFileHeader;
 begin
   Result := nil;
-
-  if FileExists(FileName) then
+  SetLength(Result, Length(FItems));
+  for I := 0 to High(FItems) do
   begin
-    UnZipper := TSimpleZipExtractStream.Create();
-    try
-      UnZipper.Files.Add(Entry);
-      UnZipper.FileName := FileName;
-      UnZipper.UnZipAllFiles();
-
-      Result := UnZipper.Stream;
-    finally
-      UnZipper.Free();
-    end;
-
-    if (Result = nil) then
-      SimbaException('Entry "%s" not found', [Entry]);
-  end else
-    SimbaException('Zip "%s" not found', [FileName]);
-end;
-
-type
-  TZipExtractStreams = class(TUnZipper)
-  protected
-    procedure DoCreateStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-    procedure DoDoneStream(Sender : TObject; var AStream : TStream; AItem : TFullZipFileEntry);
-  public
-    Names: TStringArray;
-    Streams: specialize TArray<TMemoryStream>;
+    Header := @FItems[I].Header;
+    Result[I].Name := Header^.FileName;
+    Result[I].Size := Header^.UncompressedSize;
+    Result[I].CompressedSize := Header^.CompressedSize;
+    Result[I].Modified := Header^.Modified;
+    Result[I].CRC32 := Header^.CRC32;
+    Result[I].IsDirectory := Header^.IsDirectory;
   end;
-
-procedure TZipExtractStreams.DoCreateStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  AStream := TMemoryStream.Create();
 end;
 
-procedure TZipExtractStreams.DoDoneStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-var
-  I: Integer;
+constructor TSimbaZipFile.Create;
 begin
-  for I := 0 to High(Names) do
-    if (Names[I] = AItem.ArchiveFileName) and (Streams[I] = nil) then
-    begin
-      Streams[I] := TMemoryStream(AStream);
-      Streams[I].Position := 0;
+  inherited Create();
 
-      AStream := nil;
-      Exit;
-    end;
-
-  FreeAndNil(AStream);
+  FReader := TZipReader.Create();
+  FWriter := TZipWriter.Create();
+  FEventSender := Self;
 end;
 
-function ZipExtractEntriesToStreams(FileName: String; Entries: TStringArray): specialize TArray<TMemoryStream>;
+destructor TSimbaZipFile.Destroy;
+begin
+  FreeAndNil(FReader);
+  FreeAndNil(FWriter);
+  FreeAndNil(FIndex);
 
-  procedure FreeStreams;
-  var
-    J: Integer;
-  begin
-    for J := 0 to High(Result) do
-      FreeAndNil(Result[J]);
-  end;
+  inherited Destroy();
+end;
 
+procedure TSimbaZipFile.Load(FileName: String);
 var
-  UnZipper: TZipExtractStreams;
+  Item: TItem;
   I: Integer;
 begin
   if not FileExists(FileName) then
-    SimbaException('Zip "%s" not found', [FileName]);
+    SimbaException('Zip "%s" does not exist', [FileName]);
+  FItems := nil;
+  FreeAndNil(FIndex);
 
-  SetLength(Result, Length(Entries));
-  if (Length(Entries) = 0) then // an empty list would extract everything
-    Exit;
+  FReader.Load(ExpandFileName(FileName));
+  for I := 0 to High(FReader.Headers) do
+  begin
+    Item := Default(TItem);
+    Item.Header := FReader.Headers[I];
+    Item.Index := I;
+    PutItem(Item);
+  end;
+end;
 
-  UnZipper := TZipExtractStreams.Create();
+procedure TSimbaZipFile.Save(FileName: String);
+var
+  Output: TMemoryStream;
+  Stream: TFileStream;
+  Item: TItem;
+  Done, Total: Int64;
+begin
+  FileName := ExpandFileName(FileName);
+
+  Total := 0;
+  for Item in FItems do
+    if (Item.Index = -1) then
+      Inc(Total, Item.Header.UncompressedSize);
+
+  // in memory, as FileName can be the file entries are copied from
+  Output := TMemoryStream.Create();
   try
-    UnZipper.OnCreateStream := @UnZipper.DoCreateStream;
-    UnZipper.OnDoneStream := @UnZipper.DoDoneStream;
-    UnZipper.Names := Entries;
-    UnZipper.Streams := Result;
-    for I := 0 to High(Entries) do
-      UnZipper.Files.Add(Entries[I]);
-    UnZipper.FileName := FileName;
+    FWriter.Start(Output);
+    FReader.Open();
     try
-      UnZipper.UnZipAllFiles();
+      Done := 0;
+      for Item in FItems do
+        if (Item.Index > -1) then
+          CopyItem(Item)
+        else
+        begin
+          WriteItem(Item);
+
+          Inc(Done, Item.Header.UncompressedSize);
+          if Assigned(FOnCompressProgress) then
+            FOnCompressProgress(FEventSender, Item.Header.FileName, Done, Total);
+        end;
+      FWriter.Finish();
+    finally
+      FReader.Close();
+    end;
+
+    Stream := TFileStream.Create(FileName, fmCreate);
+    try
+      Output.SaveToStream(Stream);
     except
-      FreeStreams();
+      Stream.Free();
+      DeleteFile(FileName);
       raise;
     end;
+    Stream.Free();
   finally
-    UnZipper.Free();
+    Output.Free();
   end;
 
-  for I := 0 to High(Entries) do
-    if (Result[I] = nil) then
-    begin
-      FreeStreams();
-      SimbaException('Entry "%s" not found', [Entries[I]]);
-    end;
+  Load(FileName);
 end;
 
-// ZipExtract
-function ZipExtract(ZipFileName, OutputDir: String): Boolean;
-var
-  UnZipper: TUnZipper;
+function TSimbaZipFile.ExtractBytes(EntryName: String): TByteArray;
 begin
-  Result := False;
+  Result := ReadItem(ItemOf(EntryName));
+end;
 
-  if FileExists(ZipFileName) then
+procedure TSimbaZipFile.ExtractFile(EntryName, FileName: String);
+var
+  Item: TItem;
+  Data: TByteArray;
+begin
+  Item := ItemOf(EntryName);
+  if Item.Header.IsDirectory then
   begin
-    UnZipper := TUnZipper.Create();
+    ForceDirectories(ExpandFileName(FileName));
+    Exit;
+  end;
+  Data := ReadItem(Item);
 
-    try
-      UnZipper.FileName := ZipFileName;
-      UnZipper.OutputPath := OutputDir;
-      UnZipper.UnZipAllFiles();
+  ForceDirectories(ExtractFileDir(ExpandFileName(FileName)));
+  WriteFile(FileName, Pointer(Data), Length(Data), Item.Header.Modified, Item.Header.UnixMode);
+end;
 
-      Result := True;
-    except
+procedure TSimbaZipFile.ExtractAll(DestDir: String);
+var
+  Paths: TStringArray;
+  Dir, LastDir: String;
+  I: Integer;
+  Done, Total: Int64;
+  Data: TByteArray;
+  Header: PZipFileHeader;
+begin
+  DestDir := ExpandFileName(DestDir);
+  SetLength(Paths, Length(FItems));
+
+  // check everything before writing anything
+  for I := 0 to High(FItems) do
+  begin
+    CheckSaved(FItems[I]);
+    FReader.CheckEntry(FItems[I].Index);
+    Paths[I] := ExcludeTrailingPathDelimiter(ExpandFileName(IncludeTrailingPathDelimiter(DestDir) + FItems[I].Header.FileName));
+    if (Paths[I] <> ExcludeTrailingPathDelimiter(DestDir)) and not Paths[I].StartsWith(IncludeTrailingPathDelimiter(DestDir)) then
+      SimbaException('Zip entry "%s" leaves the output directory', [FItems[I].Header.FileName]);
+
+    if (Paths[I] = ExcludeTrailingPathDelimiter(DestDir)) then
+      Paths[I] := '';
+  end;
+
+  Total := 0;
+  LastDir := '';
+  for I := 0 to High(FItems) do
+  begin
+    if (Paths[I] = '') then
+      Continue;
+
+    if FItems[I].Header.IsDirectory then
+      Dir := Paths[I]
+    else
+    begin
+      Dir := ExtractFileDir(Paths[I]);
+      Inc(Total, FItems[I].Header.UncompressedSize);
     end;
 
-    UnZipper.Free();
+    if (Dir <> LastDir) then
+    begin
+      ForceDirectories(Dir);
+      LastDir := Dir;
+    end;
+  end;
+
+  Done := 0;
+  FReader.Open();
+  try
+    for I := 0 to High(FItems) do
+    begin
+      if (Paths[I] = '') or FItems[I].Header.IsDirectory then
+        Continue;
+
+      Header := @FItems[I].Header;
+      if (Length(Data) < Header^.UncompressedSize) then
+        SetLength(Data, Header^.UncompressedSize);
+      FReader.Read(FItems[I].Index, Pointer(Data));
+      WriteFile(Paths[I], Pointer(Data), Header^.UncompressedSize, Header^.Modified, Header^.UnixMode);
+
+      Inc(Done, Header^.UncompressedSize);
+      if Assigned(FOnExtractProgress) then
+        FOnExtractProgress(FEventSender, Header^.FileName, Done, Total);
+    end;
+  finally
+    FReader.Close();
   end;
 end;
 
-// ZipHasEntryCrc
-function ZipHasEntryCrc(ZipFileName: String; Crc32: UInt32): Boolean;
+procedure TSimbaZipFile.AddBytes(Data: TByteArray; EntryName: String);
 var
-  UnZipper: TUnZipper;
+  Item: TItem;
+begin
+  Item := Default(TItem);
+  Item.Header.FileName := EntryName;
+  Item.Header.UncompressedSize := Length(Data);
+  Item.Header.SetModified(Now());
+  Item.Data := Copy(Data);
+  AddItem(Item);
+end;
+
+procedure TSimbaZipFile.AddFile(FileName: String; EntryName: String);
+var
+  Item: TItem;
+  Modified: TDateTime;
+begin
+  if not FileExists(FileName) then
+    SimbaException('File "%s" does not exist', [FileName]);
+  if not FileAge(FileName, Modified) then
+    Modified := Now();
+  if (EntryName = '') then
+    EntryName := ExtractFileName(FileName);
+
+  Item := Default(TItem);
+  Item.Header.FileName := EntryName;
+  Item.Header.UncompressedSize := TSimbaFile.FileSize(FileName);
+  Item.Header.SetModified(Modified);
+  Item.FileName := ExpandFileName(FileName);
+  AddItem(Item);
+end;
+
+function TSimbaZipFile.ToString: String;
+var
   I: Integer;
 begin
-  Result := False;
-
-  if FileExists(ZipFileName) then
-  begin
-    UnZipper := TUnZipper.Create();
-    try
-      UnZipper.FileName := ZipFileName;
-      UnZipper.Examine();
-
-      for I := 0 to UnZipper.Entries.Count - 1 do
-        if (UnZipper.Entries[I].CRC32 = Crc32) then
-        begin
-          Result := True;
-          Break;
-        end;
-    except
-    end;
-    UnZipper.Free();
-  end;
+  Result := 'Count=' + IntToStr(Length(FItems));
+  for I := 0 to High(FItems) do
+    Result := Result + LineEnding + FItems[I].Header.FileName;
 end;
 
 end.
-

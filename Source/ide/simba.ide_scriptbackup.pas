@@ -20,16 +20,19 @@ type
   TSimbaScriptBackup = class(TComponent)
   protected
     FTimer: TTimer;
-    FTabNames: TStringArray;
-    FTabContents: TStringArray;
+    FWorker: TThread;
+    FNames: TStringArray;
+    FContents: TStringArray;
+    FSaved: TStringList; // TabName=CRC of what its zip is known to hold to exit early without opening zip
 
-    procedure DoSettingChanged_BackupEnabled(Setting: TSimbaSetting);
-    procedure DoSettingChanged_BackupInterval(Setting: TSimbaSetting);
+    procedure BackupTab(TabName, Contents: String);
+    procedure BackupTabs;
 
-    procedure DoFileCollecting(Sender: TObject);
-    procedure DoFileBackuping;
+    procedure DoTimer(Sender: TObject);
+    procedure DoSettingChanged(Setting: TSimbaSetting);
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
   end;
 
 var
@@ -38,52 +41,78 @@ var
 implementation
 
 uses
-  simba.zip, simba.fs, simba.env, simba.initializations, simba.threading, simba.crc,
-  simba.ide_controller;
+  Math,
+  simba.zip, simba.env, simba.fs, simba.initializations, simba.threading, simba.crc,
+  simba.ide_controller, simba.vartype_string;
 
-procedure TSimbaScriptBackup.DoFileCollecting(Sender: TObject);
+// each backup is an entry named by its number, BackupsPath/<TabName>.zip
+procedure TSimbaScriptBackup.BackupTab(TabName, Contents: String);
+var
+  ZipName: String;
+  Zip: TSimbaZipFile;
+  Entry: TZipEntry;
+  CRC: UInt32;
 begin
-  SimbaController.GetTabContents(FTabNames, FTabContents);
+  CRC := CRC32(@Contents[1], Length(Contents));
+  if (FSaved.Values[TabName] = IntToStr(CRC)) then
+    Exit;
 
-  TThread.ExecuteInThread(@DoFileBackuping);
+  ZipName := TSimbaPath.PathJoin([SimbaEnv.BackupsPath, TabName + '.zip']);
+  Zip := nil;
+  try
+    Zip := TSimbaZipFile.Create();
+    if FileExists(ZipName) then
+      Zip.Load(ZipName);
+
+    for Entry in Zip.Entries do
+      if (Entry.CRC32 = CRC) then
+      begin
+        FSaved.Values[TabName] := IntToStr(CRC);
+        Exit;
+      end;
+
+    Zip.AddBytes(Contents.ToBytes(), IntToStr(Zip.Count));
+    Zip.Save(ZipName);
+  finally
+    Zip.Free();
+  end;
+
+  FSaved.Values[TabName] := IntToStr(CRC);
+  DebugLn('Backed up %s', [TabName]);
 end;
 
-procedure TSimbaScriptBackup.DoFileBackuping;
+procedure TSimbaScriptBackup.BackupTabs;
 var
   I: Integer;
-  ZipPath: String;
-  TabName, TabContents: String;
 begin
-  for I := 0 to High(FTabContents) do
+  for I := 0 to High(FNames) do
   try
-    if (FTabContents[I] = '') then
-      Continue;
-
-    TabName := FTabNames[I];
-    TabContents := FTabContents[I];
-
-    ZipPath := TSimbaPath.PathJoin([SimbaEnv.BackupsPath, TabName + '.zip']);
-    if ZipHasEntryCrc(ZipPath, CRC32(@TabContents[1], Length(TabContents))) then
-      Continue;
-
-    if ZipAppend(ZipPath, '', TabContents) then
-      DebugLn('Backed up %s', [TabName])
-    else
-      DebugLn('Failed to backup %s', [TabName]);
+    if (FContents[I] <> '') then
+      BackupTab(FNames[I], FContents[I]);
   except
     on E: Exception do
-      DebugLn('Failed to backup "%s"', [E.Message]);
+      DebugLn('Failed to backup "%s": %s', [FNames[I], E.Message]);
   end;
 end;
 
-procedure TSimbaScriptBackup.DoSettingChanged_BackupEnabled(Setting: TSimbaSetting);
+// the worker reads FNames and FContents, so they are only replaced once it is done
+procedure TSimbaScriptBackup.DoTimer(Sender: TObject);
 begin
-  FTimer.Enabled := SimbaSettings.ScriptBackup.Enabled.Value;
+  if Assigned(FWorker) then
+  begin
+    if not FWorker.Finished then
+      Exit;
+    FreeAndNil(FWorker);
+  end;
+
+  SimbaController.GetTabContents(FNames, FContents);
+  FWorker := RunInThread(@BackupTabs);
 end;
 
-procedure TSimbaScriptBackup.DoSettingChanged_BackupInterval(Setting: TSimbaSetting);
+procedure TSimbaScriptBackup.DoSettingChanged(Setting: TSimbaSetting);
 begin
-  FTimer.Interval := SimbaSettings.ScriptBackup.Interval.Value * 60000;
+  FTimer.Interval := Max(1, SimbaSettings.ScriptBackup.Interval.Value) * 60000;
+  FTimer.Enabled := SimbaSettings.ScriptBackup.Enabled.Value;
 end;
 
 constructor TSimbaScriptBackup.Create(AOwner: TComponent);
@@ -91,10 +120,24 @@ begin
   inherited Create(AOwner);
 
   FTimer := TTimer.Create(Self);
-  FTimer.OnTimer := @DoFileCollecting;
+  FTimer.OnTimer := @DoTimer;
 
-  SimbaSettings.RegisterChangeHandler(Self, SimbaSettings.ScriptBackup.Enabled, @DoSettingChanged_BackupEnabled, True);
-  SimbaSettings.RegisterChangeHandler(Self, SimbaSettings.ScriptBackup.Interval, @DoSettingChanged_BackupInterval, True);
+  FSaved := TStringList.Create();
+
+  SimbaSettings.RegisterChangeHandler(Self, SimbaSettings.ScriptBackup.Enabled, @DoSettingChanged);
+  SimbaSettings.RegisterChangeHandler(Self, SimbaSettings.ScriptBackup.Interval, @DoSettingChanged, True);
+end;
+
+destructor TSimbaScriptBackup.Destroy;
+begin
+  if Assigned(FWorker) then
+  begin
+    FWorker.WaitFor();
+    FreeAndNil(FWorker);
+  end;
+  FreeAndNil(FSaved);
+
+  inherited Destroy();
 end;
 
 procedure DoCreate;
@@ -112,4 +155,3 @@ initialization
   SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'ScriptBackup');
 
 end.
-

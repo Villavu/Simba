@@ -197,8 +197,9 @@ end;
 class function TPixelFont.Load(ZipFile, ZipDir: String; ASpaceWidth: Integer): TPixelFont;
 var
   Images: TSimbaImageArray;
-  Entries, Wanted: TStringArray;
-  Streams: specialize TArray<TMemoryStream>;
+  Zip: TSimbaZipFile;
+  Entry: TZipEntry;
+  Stream: TBytesStream;
   I, Value: Integer;
 begin
   if not FileExists(ZipFile) then
@@ -208,22 +209,23 @@ begin
   if (ZipDir <> '') and (not ZipDir.EndsWith('/')) then
     ZipDir := ZipDir + '/';
 
-  // all the font's files in one go: opening the zip per character is slow
-  Entries := ZipReadEntries(ZipFile);
-  for I := 0 to High(Entries) do
-    if SameText(ExtractFilePath(Entries[I].Replace('\', '/')), ZipDir) and (FontFileChar(Entries[I]) > 0) then
-      Wanted += [Entries[I]];
-  Streams := ZipExtractEntriesToStreams(ZipFile, Wanted);
-
+  // one zip for all the font's files: reading its directory per character is slow
+  Zip := TSimbaZipFile.Create();
   SetLength(Images, 256);
   try
-    for I := 0 to High(Wanted) do
+    Zip.Load(ZipFile);
+    for Entry in Zip.Entries do
     begin
-      Value := FontFileChar(Wanted[I]);
-      if (Images[Value] = nil) then
-      begin
+      Value := FontFileChar(Entry.Name);
+      if (Value = 0) or (Images[Value] <> nil) or (not SameText(ExtractFilePath(Entry.Name), ZipDir)) then
+        Continue;
+
+      Stream := TBytesStream.Create(Zip.ExtractBytes(Entry.Name));
+      try
         Images[Value] := TSimbaImage.Create();
-        Images[Value].FromStream(Streams[I], Wanted[I]);
+        Images[Value].FromStream(Stream, Entry.Name);
+      finally
+        Stream.Free();
       end;
     end;
 
@@ -231,8 +233,7 @@ begin
   finally
     for I := 0 to High(Images) do
       Images[I].Free();
-    for I := 0 to High(Streams) do
-      Streams[I].Free();
+    Zip.Free();
   end;
 end;
 

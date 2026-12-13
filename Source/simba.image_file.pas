@@ -103,9 +103,19 @@ end;
 
 procedure SimbaImage_LoadZip(Image: TSimbaImage; ZipFile, ZipEntry: String);
 var
-  Stream: TMemoryStream;
+  Zip: TSimbaZipFile;
+  Data: TByteArray;
+  Stream: TBytesStream;
 begin
-  Stream := ZipExtractEntryToStream(ZipFile, ZipEntry);
+  Zip := TSimbaZipFile.Create();
+  try
+    Zip.Load(ZipFile);
+    Data := Zip.ExtractBytes(ZipEntry);
+  finally
+    Zip.Free();
+  end;
+
+  Stream := TBytesStream.Create(Data);
   try
     SimbaImage_LoadStream(Image, Stream, ZipEntry);
   finally
