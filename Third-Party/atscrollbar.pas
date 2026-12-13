@@ -14,6 +14,16 @@ Mouse usage:
 - click and holding mouse on arrows
 - click and holding mouse on page-up (area above thumb) / page-down (area below thumb)
 - dragging of thumb
+
+Simba changes (from ATFlatControls fa2e422):
+- FPC only: Delphi paths, pf24bit and the per-bar TTimer removed
+- one shared TATScrollbarRepeater for arrow/page repeat: 300 ms delay, then 30 ms
+- PosToCoord takes a Double position and rounds
+- mouse wheel: WheelScroll (a line is SmallChange), WheelTargetControl and a DoMouseWheel override
+- ColorCorner theme colour; public ScrollBy; published OnMouseEnter
+- MouseMove repaints only when the hovered element (HoverElemAt) changes or while dragging
+- a lost mouse-up also clears the arrow press and stops the repeat
+- arrow hover is tested on the full arrow rect
 }
 
 unit ATScrollBar;
@@ -56,7 +66,18 @@ type
     );
 
 type
-  TATScrollbarDrawEvent = procedure (Sender: TObject; AType: TATScrollbarElemType;
+  //element under the mouse cursor, MouseMove repaints only when it changes
+  TATScrollbarHoverElem = (
+    ashNone,
+    ashArrowUp,
+    ashArrowDown,
+    ashThumb,
+    ashPageUp,
+    ashPageDown
+    );
+
+type
+  TATScrollbarDrawEvent =procedure (Sender: TObject; AType: TATScrollbarElemType;
     ACanvas: TCanvas; const ARect, ARect2: TRect; var ACanDraw: boolean) of object;
 
 type
@@ -78,6 +99,8 @@ type
     ColorArrowFillPressed: TColor;
 
     ColorArrowSign: TColor;
+    ColorArrowSignOver: TColor;
+    ColorArrowSignPressed: TColor;
     ColorScrolled: TColor;
 
     InitialSize: integer;
@@ -113,6 +136,10 @@ type
     FKind: TScrollBarKind;
     FIndentCorner: Integer;
     FTheme: PATScrollbarTheme;
+    FThemePainted: TATScrollbarTheme;
+    FThemePaintedInit: boolean;
+    FLastResizeW: integer; //issue #6730: LCL autosize passes call Resize even without a real size change
+    FLastResizeH: integer;
 
     FPos: Int64;
     FMin: Int64;
@@ -134,8 +161,10 @@ type
     FBitmap: TBitmap;
     FOnChange: TNotifyEvent;
     FOnOwnerDraw: TATScrollbarDrawEvent;
+    FCompositedEnabled: boolean;
 
     //drag-drop
+    FMouseDirectJumping: boolean;
     FMouseDown: boolean;
     FMouseDragOffset: Integer;
     FMouseDownOnUp,
@@ -143,36 +172,42 @@ type
     FMouseDownOnThumb,
     FMouseDownOnPageUp,
     FMouseDownOnPageDown: boolean;
+    FHoverElem: TATScrollbarHoverElem; //element under the cursor at the last paint or MouseMove
 
     function EffectiveRectSize: integer;
 
-    procedure DoPaintArrow(C: TCanvas; const R: TRect; AType: TATScrollbarElemType);
+    procedure DoPaintArrow(C: TCanvas; const R: TRect; AType: TATScrollbarElemType; AActionEnabled: boolean);
     procedure DoPaintBackAndThumb(C: TCanvas);
     procedure DoPaintBackScrolling(C: TCanvas);
     procedure DoPaintTo(C: TCanvas);
     procedure DoPaintStd_Corner(C: TCanvas; const R: TRect);
     procedure DoPaintStd_Back(C: TCanvas; const R: TRect);
     procedure DoPaintStd_BackScrolling(C: TCanvas; const R: TRect);
-    procedure DoPaintStd_Arrow(C: TCanvas; R: TRect; AType: TATScrollbarElemType);
+    procedure DoPaintStd_Arrow(C: TCanvas; R: TRect; AType: TATScrollbarElemType; AActionEnabled: boolean);
     procedure DoPaintStd_Thumb(C: TCanvas; const R: TRect);
 
     function IsHorz: boolean;
-    function CoordToPos(X, Y: Integer): Integer;
+    function CoordToPos(X, Y: Integer): Int64;
     procedure DoUpdateThumbRect;
     procedure DoUpdateCornerRect;
     procedure DoUpdatePosOnDrag(X, Y: Integer);
-    procedure DoScrollBy(NDelta: Integer);
+    procedure DoScrollBy(const ADelta: Int64);
+    function DoDrawEvent(AType: TATScrollbarElemType; ACanvas: TCanvas; const ARect, ARect2: TRect): boolean;
     function WheelTargetControl: TControl;
     function PosToCoord(APos: Double): Integer;
     function DoScale(AValue: integer): integer;
+    function IsThemeChangedForPaint: boolean;
+    function BetterPtInRect(R: TRect; P: TPoint): boolean;
+    function HoverElemAt(const P: TPoint): TATScrollbarHoverElem;
+
     procedure RepeatStep; // one arrow/page repeat tick, driven by the shared repeat timer
     procedure SetKind(AValue: TScrollBarKind);
     procedure SetPos(AValue: Int64);
-    procedure SetMin(Value: Int64);
-    procedure SetMax(Value: Int64);
-    procedure SetPageSize(Value: Int64);
-    function DoDrawEvent(AType: TATScrollbarElemType; ACanvas: TCanvas; const ARect, ARect2: TRect): boolean;
-    function BetterPtInRect(R: TRect; P: TPoint): boolean;
+    procedure SetMin(const Value: Int64);
+    procedure SetMax(const Value: Int64);
+    procedure SetPageSize(const Value: Int64);
+    procedure SetIndentCorner(Value: Integer);
+
   public
     constructor Create(AOnwer: TComponent); override;
     destructor Destroy; override;
@@ -191,7 +226,8 @@ type
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
     procedure Click; override;
     {$ifdef windows}
-    procedure WMEraseBkgnd(var Message: TMessage); message WM_ERASEBKGND;
+    procedure EnableWinStyleComposited;
+    procedure WMEraseBkgnd(var Message: TLMEraseBkgnd); message LM_ERASEBKGND;
     {$endif}
   published
     procedure ScrollBy(Delta: Integer); reintroduce;
@@ -214,7 +250,7 @@ type
     property LargeChange: Int64 read FLargeChange write FLargeChange default 0;
     property PageSize: Int64 read FPageSize write SetPageSize default 20;
     property Kind: TScrollBarKind read FKind write SetKind default sbHorizontal;
-    property IndentCorner: Integer read FIndentCorner write FIndentCorner default 0;
+    property IndentCorner: Integer read FIndentCorner write SetIndentCorner default 0;
 
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
     property OnMouseDown;
@@ -303,6 +339,7 @@ end;
 procedure TATScrollbar.MouseLeave;
 begin
   inherited;
+  FHoverElem:= ashNone;
   Invalidate;
 end;
 
@@ -341,6 +378,7 @@ begin
 
   FMouseDown:= false;
   FMouseDragOffset:= 0;
+  FHoverElem:= ashNone;
 end;
 
 destructor TATScrollbar.Destroy;
@@ -357,13 +395,37 @@ begin
 end;
 
 procedure TATScrollbar.Update;
+//fixes CudaText issue #6267: editor calls Update() on every its repaint
+//(typing, CJK IME, autocomplete), and unconditional Invalidate here caused
+//constant flickering of the whole bar on Windows (WM_ERASEBKGND fills BG,
+//then WM_PAINT draws everything again). Invalidate only when size or theme
+//is really changed; value changes are already invalidated in their setters
+var
+  NSize: integer;
 begin
+  NSize:= DoScale(FTheme^.InitialSize);
   if IsHorz then
-    Height := DoScale(FTheme^.InitialSize)
+  begin
+    if Height<>NSize then
+    begin
+      Height:= NSize;
+      Invalidate;
+    end;
+  end
   else
-    Width := DoScale(FTheme^.InitialSize);
+  begin
+    if Width<>NSize then
+    begin
+      Width:= NSize;
+      Invalidate;
+    end;
+  end;
 
-  Invalidate;
+  //theme could be changed at runtime (CudaText writes new colors to
+  //ATScrollbarTheme when user switches UI theme): invalidate once here,
+  //so new colors are painted on next paint pass
+  if IsThemeChangedForPaint then
+    Invalidate;
 end;
 
 function TATScrollbar.DoScale(AValue: integer): integer;
@@ -371,14 +433,26 @@ begin
   Result:= AValue * FTheme^.ScalePercents div 100;
 end;
 
+function TATScrollbar.IsThemeChangedForPaint: boolean;
+//theme record has no managed fields, so record assignment copies the whole
+//memory incl. alignment padding, and CompareMem gives no false mismatches
+begin
+  Result:= (not FThemePaintedInit) or
+    (not CompareMem(@FThemePainted, FTheme, SizeOf(TATScrollbarTheme)));
+end;
+
 procedure TATScrollbar.Paint;
 begin
+  {$ifdef windows}
+  EnableWinStyleComposited;
+  {$endif}
+
   if DoubleBuffered then
   begin
     if Assigned(FBitmap) then
     begin
       DoPaintTo(FBitmap.Canvas);
-      Canvas.CopyRect(ClientRect, FBitmap.Canvas, ClientRect);
+      Canvas.Draw(0, 0, FBitmap);
     end;
   end
   else
@@ -434,8 +508,8 @@ begin
           Dec(FRectMain.Right, 2*FSize);
         end;
     end;
-    DoPaintArrow(C, FRectArrUp, aseArrowLeft);
-    DoPaintArrow(C, FRectArrDown, aseArrowRight);
+    DoPaintArrow(C, FRectArrUp, aseArrowLeft, FPos>0);
+    DoPaintArrow(C, FRectArrDown, aseArrowRight, FPos<FMax-FPageSize);
   end
   else
   begin
@@ -465,13 +539,21 @@ begin
           Inc(FRectMain.Top, 2*FSize);
         end;
     end;
-    DoPaintArrow(C, FRectArrUp, aseArrowUp);
-    DoPaintArrow(C, FRectArrDown, aseArrowDown);
+    DoPaintArrow(C, FRectArrUp, aseArrowUp, FPos>0);
+    DoPaintArrow(C, FRectArrDown, aseArrowDown, FPos<Max-FPageSize);
   end;
 
   DoUpdateThumbRect;
   DoPaintBackAndThumb(C);
   DoPaintBackScrolling(C);
+
+  //snapshot of theme, to detect runtime theme changes in Update()
+  FThemePainted:= FTheme^;
+  FThemePaintedInit:= true;
+
+  //the hover state just painted, so MouseMove compares against what is on screen
+  //even when the rects moved under a still cursor
+  FHoverElem:= HoverElemAt(ScreenToClient(Mouse.CursorPos));
 end;
 
 procedure TATScrollbar.DoPaintBackAndThumb(C: TCanvas);
@@ -495,7 +577,7 @@ procedure TATScrollbar.DoPaintBackScrolling(C: TCanvas);
 var
   Typ: TATScrollbarElemType;
 begin
-  if Theme^.DirectJumpOnClickPageUpDown then exit;
+  if FMouseDirectJumping then exit;
 
   if IsHorz then
     Typ:= aseScrollingAreaH
@@ -521,18 +603,40 @@ begin
   Result:= PtInRect(R, P);
 end;
 
+function TATScrollbar.HoverElemAt(const P: TPoint): TATScrollbarHoverElem;
+//same full rects as the hover tests in painting and in owner-draw handlers
+begin
+  if PtInRect(FRectArrUp, P) then
+    Result:= ashArrowUp
+  else
+  if PtInRect(FRectArrDown, P) then
+    Result:= ashArrowDown
+  else
+  if PtInRect(FRectThumb, P) then
+    Result:= ashThumb
+  else
+  if PtInRect(FRectPageUp, P) then
+    Result:= ashPageUp
+  else
+  if PtInRect(FRectPageDown, P) then
+    Result:= ashPageDown
+  else
+    Result:= ashNone;
+end;
+
 procedure TATScrollbar.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
-  ScrollVal: integer;
+  NScrollVal: Int64;
 begin
   inherited;
 
-  FMouseDown:= Button=mbLeft;
+  FMouseDown:= Button in [mbLeft, mbMiddle];
   FMouseDownOnThumb:= BetterPtInRect(FRectThumb, Point(X, Y));
   FMouseDownOnUp:= BetterPtInRect(FRectArrUp, Point(X, Y));
   FMouseDownOnDown:= BetterPtInRect(FRectArrDown, Point(X, Y));
   FMouseDownOnPageUp:= BetterPtInRect(FRectPageUp, Point(X, Y));
   FMouseDownOnPageDown:= BetterPtInRect(FRectPageDown, Point(X, Y));
+  FMouseDirectJumping:= false;
 
   Invalidate;
 
@@ -557,8 +661,16 @@ begin
     else
     if FMouseDownOnPageUp or FMouseDownOnPageDown then
     begin
-      if FTheme^.DirectJumpOnClickPageUpDown then
+      FMouseDirectJumping:=
+        (Button=mbMiddle) xor //middle-click makes different choice
+        (((Button=mbLeft) and (ssShift in Shift)) or
+         FTheme^.DirectJumpOnClickPageUpDown);
+
+      if FMouseDirectJumping then
       begin
+        FMouseDownOnThumb:= true;
+        FMouseDragOffset:= 0;
+
         Position:= Math.Min(FMax-FPageSize,
                    Math.Max(FMin,
                    CoordToPos(X, Y)));
@@ -566,14 +678,14 @@ begin
       else
       begin
         if FLargeChange>0 then
-          ScrollVal:= FLargeChange
+          NScrollVal:= FLargeChange
         else
-          ScrollVal:= FPageSize;
+          NScrollVal:= FPageSize;
 
         if FMouseDownOnPageUp then
-          DoScrollBy(-ScrollVal)
+          DoScrollBy(-NScrollVal)
         else
-          DoScrollBy(ScrollVal);
+          DoScrollBy(NScrollVal);
 
         ScrollbarRepeater.StartRepeat(Self, FTheme^.TimerInterval, FTheme^.TimerIntervalRepeat);
       end;
@@ -601,16 +713,51 @@ procedure TATScrollbar.Resize;
 begin
   inherited;
 
+  //issue #6730 (same fix as TATButton.Resize in atbuttons.pas): LCL's
+  //DoAllAutoSize->CallAllOnResize calls Resize even when bounds did NOT
+  //change. Only a real size change must repaint.
+  if (FLastResizeW=Width) and (FLastResizeH=Height) then exit;
+  FLastResizeW:= Width;
+  FLastResizeH:= Height;
+
   if Assigned(FBitmap) then
     BitmapResizeBySteps(FBitmap, Width, Height);
 
   Invalidate;
 end;
 
-//needed to remove flickering on resize and mouse-over
 {$ifdef windows}
-procedure TATScrollbar.WMEraseBkgnd(var Message: TMessage);
+procedure TATScrollbar.EnableWinStyleComposited;
 begin
+  //fix CudaText issue #6267 regression: setting WS_EX_COMPOSITED in
+  //CreateParams made the redirected surface white before the first WM_PAINT
+  //(visible white flash on startup, dark theme + maximized window), same as
+  //TATButton. Enable the style lazily after the first correct Paint, so the
+  //startup frame is painted by the normal path, and all later repaints
+  //(typing, IME, autocomplete, editor scrolling) are flicker-free.
+  if FCompositedEnabled then exit;
+  FCompositedEnabled:= true;
+  if HandleAllocated then
+    SetWindowLongPtrW(Handle, GWL_EXSTYLE,
+      GetWindowLongPtrW(Handle, GWL_EXSTYLE) or WS_EX_COMPOSITED);
+end;
+
+procedure TATScrollbar.WMEraseBkgnd(var Message: TLMEraseBkgnd);
+var
+  R: TRect;
+begin
+  //to avoid flickering with white on app startup
+  if (Message.DC<>0) then
+  begin
+    Brush.Color:= ATScrollbarTheme.ColorBG;
+    R.Left:= 0;
+    R.Top:= 0;
+    R.Width:= Width;
+    R.Height:= Height;
+    Windows.FillRect(Message.DC, R, Brush.Reference.Handle);
+  end;
+
+  //to remove flickering on resize and mouse-over
   Message.Result:= 1;
 end;
 {$endif}
@@ -654,55 +801,63 @@ begin
   end;
 end;
 
-procedure TATScrollbar.DoPaintArrow(C: TCanvas; const R: TRect; AType: TATScrollbarElemType);
+procedure TATScrollbar.DoPaintArrow(C: TCanvas; const R: TRect; AType: TATScrollbarElemType; AActionEnabled: boolean);
 begin
   if IsRectEmpty(R) then exit;
   if DoDrawEvent(AType, C, R, R) then
-    DoPaintStd_Arrow(C, R, AType);
-end;    
+    DoPaintStd_Arrow(C, R, AType, AActionEnabled);
+end;
 
-procedure TATScrollbar.DoPaintStd_Arrow(C: TCanvas; R: TRect; AType: TATScrollbarElemType);
+procedure TATScrollbar.DoPaintStd_Arrow(C: TCanvas; R: TRect; AType: TATScrollbarElemType; AActionEnabled: boolean);
 var
   P: TPoint;
   NSize: Integer;
+  NColorBack, NColorSymbol: TColor;
+  bOver: boolean;
 begin
   if IsRectEmpty(R) then exit;
   C.Brush.Color:= ColorToRGB(FTheme^.ColorArrowBorder);
   C.FillRect(R);
 
+  //hover is tested on the full rect, the one MouseMove tracks for repainting
+  P:= ScreenToClient(Mouse.CursorPos);
+  bOver:= PtInRect(R, P);
+
   InflateRect(R, -1, -1);
-  C.Brush.Color:= ColorToRGB(FTheme^.ColorArrowFill);
-  C.FillRect(R);
+  NColorBack:= FTheme^.ColorArrowFill;
+  NColorSymbol:= FTheme^.ColorArrowSign;
 
   if (FMouseDownOnUp and (AType in [aseArrowUp, aseArrowLeft])) or
     (FMouseDownOnDown and (AType in [aseArrowDown, aseArrowRight])) then
   begin
-    C.Brush.Color:= ColorToRGB(FTheme^.ColorArrowFillPressed);
-    C.FillRect(R);
+    NColorBack:= ColorToRGB(FTheme^.ColorArrowFillPressed);
+    NColorSymbol:= ColorToRGB(FTheme^.ColorArrowSignPressed);
   end
   else
+  if bOver then
   begin
-    P:= Mouse.CursorPos;
-    P:= ScreenToClient(P);
-    if PtInRect(R,P) then
-    begin
-      C.Brush.Color:= ColorToRGB(FTheme^.ColorArrowFillOver);
-      C.FillRect(R);
-    end;
+    NColorBack:= ColorToRGB(FTheme^.ColorArrowFillOver);
+    NColorSymbol:= ColorToRGB(FTheme^.ColorArrowSignOver);
   end;
+
+  if not AActionEnabled then
+    NColorSymbol:= FTheme^.ColorArrowSign;
+
+  C.Brush.Color:= NColorBack;
+  C.FillRect(R);
 
   P:= CenterPoint(R);
   NSize:= DoScale(FTheme^.ArrowSize);
 
   case AType of
     aseArrowUp:
-      CanvasPaintTriangleUp(C, FTheme^.ColorArrowSign, P, NSize);
+      CanvasPaintTriangleUp(C, NColorSymbol, P, NSize);
     aseArrowDown:
-      CanvasPaintTriangleDown(C, FTheme^.ColorArrowSign, P, NSize);
+      CanvasPaintTriangleDown(C, NColorSymbol, P, NSize);
     aseArrowLeft:
-      CanvasPaintTriangleLeft(C, FTheme^.ColorArrowSign, P, NSize);
+      CanvasPaintTriangleLeft(C, NColorSymbol, P, NSize);
     aseArrowRight:
-      CanvasPaintTriangleRight(C, FTheme^.ColorArrowSign, P, NSize);
+      CanvasPaintTriangleRight(C, NColorSymbol, P, NSize);
     else
       Exit;
   end;
@@ -917,7 +1072,7 @@ begin
   end;
 end;
 
-procedure TATScrollbar.SetMax(Value: Int64);
+procedure TATScrollbar.SetMax(const Value: Int64);
 begin
   if FMax<>Value then
   begin
@@ -927,7 +1082,7 @@ begin
   end;
 end;
 
-procedure TATScrollbar.SetMin(Value: Int64);
+procedure TATScrollbar.SetMin(const Value: Int64);
 begin
   if FMin<>Value then
   begin
@@ -937,7 +1092,7 @@ begin
   end;
 end;
 
-procedure TATScrollbar.SetPageSize(Value: Int64);
+procedure TATScrollbar.SetPageSize(const Value: Int64);
 begin
   if FPageSize<>Value then
   begin
@@ -957,39 +1112,98 @@ begin
   begin
     FPos:= AValue;
 
-    {$IF Defined(LCLWin32)}
-    Repaint; //only Invalidate is not ok, it delays painting on big files
-    {$else}
-    Invalidate;
-    {$endif}
+    //fixes CudaText issue #6267: editor sets Position from UpdateScrollbars()
+    //on every repaint (typing, CJK IME, autocomplete), and sync Repaint here
+    //caused flicker: it painted the scrollbar nested inside editor's own
+    //paint cycle. Invalidate is enough for such programmatic updates.
+    //Sync Repaint is kept only for mouse interaction (dragging thumb,
+    //holding arrow/page-area): it gives instant feedback there, and fixes
+    //the old bug of 2019-09-13 "slow repainting on dragging thumb,
+    //on big files" (async painting was delayed by editor's heavy paints).
+    if FMouseDown then
+    begin
+      {$IF Defined(LCLWin32)}
+      Repaint;
+      {$else}
+      Invalidate;
+      {$endif}
+    end
+    else
+      Invalidate;
 
     if Assigned(FOnChange) then
       FOnChange(Self);
   end;
 end;
 
+procedure TATScrollbar.SetIndentCorner(Value: Integer);
+begin
+  if FIndentCorner<>Value then
+  begin
+    FIndentCorner:= Value;
+    Invalidate;
+  end;
+end;
+
 procedure TATScrollbar.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  NElem: TATScrollbarHoverElem;
+  bRepaint: boolean;
 begin
   inherited;
-  Invalidate;
+  bRepaint:= false;
 
-  if FMouseDownOnThumb then
+  //workaround for Lazarus issue: MouseUp is not called
+  //if middle-button is released when cursor is out of control
+  if [ssLeft, ssMiddle]*Shift=[] then
+  begin
+    //end the press-and-hold too, or the shared repeater keeps scrolling
+    if FMouseDown then
+    begin
+      FMouseDownOnUp:= false;
+      FMouseDownOnDown:= false;
+      if Assigned(ScrollbarRepeater) then
+        ScrollbarRepeater.StopRepeat(Self);
+      bRepaint:= true;
+    end;
+    if FMouseDownOnThumb then
+      bRepaint:= true;
+
+    FMouseDown:= false;
+    FMouseDownOnThumb:= false;
+  end;
+
+  NElem:= HoverElemAt(Point(X, Y));
+  if NElem<>FHoverElem then
+  begin
+    FHoverElem:= NElem;
+    bRepaint:= true;
+  end;
+
+  if FMouseDown and FMouseDownOnThumb then
+    bRepaint:= true;
+
+  //before the drag's SetPos, whose sync Repaint (Win32) then paints it once
+  if bRepaint then
+    Invalidate;
+
+  if FMouseDown and FMouseDownOnThumb then
   begin
     DoUpdatePosOnDrag(X, Y);
   end;
 end;
 
-function TATScrollbar.CoordToPos(X, Y: Integer): Integer;
+function TATScrollbar.CoordToPos(X, Y: Integer): Int64;
 begin
   if IsHorz then
-    Result:= FMin + (X-FRectMain.Left) * (FMax-FMin) div EffectiveRectSize
+    Result:= FMin + Int64(X-FRectMain.Left) * (FMax-FMin) div EffectiveRectSize
   else
-    Result:= FMin + (Y-FRectMain.Top) * (FMax-FMin) div EffectiveRectSize;
+    Result:= FMin + Int64(Y-FRectMain.Top) * (FMax-FMin) div EffectiveRectSize;
 end;
 
 procedure TATScrollbar.DoUpdatePosOnDrag(X, Y: Integer);
 var
-  N: Integer;
+  N: Int64;
 begin
   N:= CoordToPos(
     X-FMouseDragOffset,
@@ -999,30 +1213,28 @@ begin
   SetPos(N);
 end;
 
-procedure TATScrollbar.DoScrollBy(NDelta: Integer);
+procedure TATScrollbar.DoScrollBy(const ADelta: Int64);
 var
-  N: Integer;
+  N: Int64;
 begin
-  N:= FPos;
-  Inc(N, NDelta);
-  if (NDelta>0) then
+  N:= FPos+ADelta;
+  if (ADelta>0) then
     N:= Math.Min(N, FMax-FPageSize);
   SetPos(N);
 end;
 
 procedure TATScrollbar.WheelScroll(AWheelDelta: Integer);
 var
-  LinesPerNotch, Step, NewPos: Int64;
+  LinesPerNotch, PerNotch, Step, NewPos: Int64;
 begin
+  //Simba: a line is SmallChange, so pixel-scrolled controls scroll by their line height
   LinesPerNotch:= Mouse.WheelScrollLines;
   if (LinesPerNotch < 0) then
-  begin
-    LinesPerNotch:= FPageSize - 1;
-    if (LinesPerNotch < 1) then
-      LinesPerNotch:= 1;
-  end;
+    PerNotch:= Math.Max(FPageSize - FSmallChange, FSmallChange)
+  else
+    PerNotch:= LinesPerNotch * FSmallChange;
 
-  Step:= (AWheelDelta * LinesPerNotch) div 120;
+  Step:= (AWheelDelta * PerNotch) div 120;
   if (Step = 0) then
     if (AWheelDelta > 0) then Step:= 1 else Step:= -1;
 
@@ -1175,6 +1387,8 @@ initialization
     ColorArrowFillPressed:= $e0a0a0;
 
     ColorArrowSign:= $404040;
+    ColorArrowSignOver:= ColorArrowSign;
+    ColorArrowSignPressed:= ColorArrowSign;
     ColorScrolled:= $d0b0b0;
 
     InitialSize:= 14;
@@ -1189,8 +1403,8 @@ initialization
     DirectJumpOnClickPageUpDown:= false;
     ClickFocusesParentControl:= true;
 
-    MinSizeToShowThumb:= 10;
-    ThumbMinSize:= 8;
+    MinSizeToShowThumb:= 20;
+    ThumbMinSize:= 16;
     ThumbMarkerOffset:= 3;
     ThumbMarkerMinimalSize:= 20;
     ThumbMarkerDecorSize:= 2;

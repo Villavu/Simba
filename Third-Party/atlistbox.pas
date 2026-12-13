@@ -1,6 +1,15 @@
 {
 Copyright (C) Alexey Torgashin, uvviewsoft.com
 License: MPL 2.0 or LGPL
+
+Simba changes (from ATFlatControls fa2e422, marked //Simba: where small):
+- no ATFlatThemes: plain Color* properties (ColorFontDisabled added for DisablingChar)
+- no X close button, no OS scroll bars: only the ATScrollbar bars
+- item height from Self.Font, painted with Font, no Font.Size := 9
+- DoDefaultDrawItem is public
+- the column text indent applies to every column
+- MouseMove hot-track repaints only when the item changes
+- UpdateScrollbars: Need*Bar initialised
 }
 
 unit ATListbox;
@@ -67,6 +76,8 @@ type
     FItemTop: integer;
     FHeaderImages: TImageList;
     FScrollHorz: integer;
+    FLastResizeW: integer; //issue #6730: LCL autosize passes call Resize even without a real size change
+    FLastResizeH: integer;
     FBitmap: Graphics.TBitmap;
     FBorderVisible: boolean;
     FCanGetFocus: boolean;
@@ -84,6 +95,8 @@ type
     FClientWidth: integer;
     FClientHeight: integer;
     FMaxWidth: integer;
+    FRightClickMovesSelection: boolean;
+    FDisablingChar: char;
     FOnDrawItem: TATListboxDrawItemEvent;
     FOnCalcScrollWidth: TATListboxCalcWidth;
     FOnClickHeader: TATListboxClickHeaderEvent;
@@ -93,6 +106,7 @@ type
     FColorFontListbox: TColor;
     FColorFontListboxSel: TColor;
     FColorFontListboxHeader: TColor;
+    FColorFontDisabled: TColor;
     FColorBgListbox: TColor;
     FColorBgListboxSel: TColor;
     FColorBgListboxHottrack: TColor;
@@ -160,6 +174,7 @@ type
     property ColorFontListbox: TColor read FColorFontListbox write FColorFontListbox;
     property ColorFontListboxSel: TColor read FColorFontListboxSel write FColorFontListboxSel;
     property ColorFontListboxHeader: TColor read FColorFontListboxHeader write FColorFontListboxHeader;
+    property ColorFontDisabled: TColor read FColorFontDisabled write FColorFontDisabled;
     property ColorBgListbox: TColor read FColorBgListbox write FColorBgListbox;
     property ColorBgListboxSel: TColor read FColorBgListboxSel write FColorBgListboxSel;
     property ColorBgListboxHottrack: TColor read FColorBgListboxHottrack write FColorBgListboxHottrack;
@@ -191,6 +206,7 @@ type
     property HeaderText: string read FHeaderText write FHeaderText;
     property HeaderImages: TImageList read FHeaderImages write FHeaderImages;
     property HeaderImageIndexes: TATIntArray read FHeaderImageIndexes write FHeaderImageIndexes;
+    property DisablingChar: char read FDisablingChar write FDisablingChar;
     {$ifdef FPC}
     function CanFocus: boolean; override;
     function CanSetFocus: boolean; override;
@@ -218,8 +234,9 @@ type
     property ParentFont;
     property ParentShowHint;
     property PopupMenu;
+    property RightClickMovesSelection: boolean read FRightClickMovesSelection write FRightClickMovesSelection default true;
     property ScrollStyleHorz: TATListboxScrollStyle read FScrollStyleHorz write FScrollStyleHorz default alssAuto;
-    property ScrollStyleVert: TATListboxScrollStyle read FScrollStyleVert write FScrollStyleVert default alssShow;
+    property ScrollStyleVert: TATListboxScrollStyle read FScrollStyleVert write FScrollStyleVert default alssAuto;
     property ShowHint;
     property VirtualMode: boolean read FVirtualMode write FVirtualMode default true;
     property Visible;
@@ -361,8 +378,8 @@ begin
   end;
   {$endif}
 
-  //must select item under mouse cursor
-  ItemIndex:= GetItemIndexAt(MousePos);
+  if FRightClickMovesSelection then
+    ItemIndex:= GetItemIndexAt(MousePos);
 
   inherited;
 end;
@@ -396,6 +413,8 @@ procedure TATListbox.UpdateScrollbars(C: TCanvas);
 var
   NeedVertBar, NeedHorzBar: boolean;
 begin
+  NeedVertBar:= false; //Simba: the cases below cover every style, this only quiets the warning
+  NeedHorzBar:= false;
   if FScrollStyleHorz in [alssShow, alssAuto] then
     FMaxWidth:= GetMaxWidth(C)
   else
@@ -621,6 +640,13 @@ begin
   else
     SLine:= '('+IntToStr(AIndex)+')';
 
+  if (DisablingChar<>#0) and (SLine<>'') and (SLine[Length(SLine)]=DisablingChar) then
+  begin
+    SetLength(SLine, Length(SLine)-1);
+    C.Brush.Color:= ColorToRGB(FColorBgListbox);
+    C.Font.Color:= ColorToRGB(FColorFontDisabled);
+  end;
+
   NIndentLeft:= FIndentLeft;
   NLineHeight:= C.TextHeight(SLine);
   NIndentTop:= (FItemHeight-NLineHeight) div 2;
@@ -750,6 +776,13 @@ end;
 procedure TATListbox.Resize;
 begin
   inherited;
+
+  //issue #6730 (same fix as TATButton.Resize in atbuttons.pas): LCL's
+  //DoAllAutoSize->CallAllOnResize calls Resize even when bounds did NOT
+  //change. Only a real size change must repaint.
+  if (FLastResizeW=Width) and (FLastResizeH=Height) then exit;
+  FLastResizeW:= Width;
+  FLastResizeH:= Height;
 
   //ATSynEdit has the same code
   if DoubleBuffered then
@@ -922,7 +955,7 @@ begin
   FItemHeight:= 17;
   FItemTop:= 0;
   FHotTrackIndex:= -1;
-  FScrollStyleVert:= alssShow;
+  FScrollStyleVert:= alssAuto;
   FScrollStyleHorz:= alssAuto;
   FScrollHorz:= 0;
   FIndentLeft:= 4;
@@ -933,6 +966,8 @@ begin
   FColumnSep:= #9;
   SetLength(FColumnSizes, 0);
   SetLength(FColumnWidths, 0);
+  FRightClickMovesSelection:= true;
+  FDisablingChar:= #0;
 
   FBitmap:= Graphics.TBitmap.Create;
   BitmapResize(FBitmap, 800, 600);
@@ -955,6 +990,7 @@ begin
   FColorFontListbox := $303030;
   FColorFontListboxSel := clWhite;
   FColorFontListboxHeader := $303030;
+  FColorFontDisabled := $808088;
 
   FColorBgListbox := $e0e0e0;
   FColorBgListboxSel := clMedGray;
@@ -1235,10 +1271,17 @@ begin
     FHotTrackIndex:= -1;
 end;
 
-procedure TATListbox.MouseDown(Button: TMouseButton; Shift: TShiftState;
-  X, Y: Integer);
+procedure TATListbox.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  bSetIndex: boolean;
 begin
-  ItemIndex:= GetItemIndexAt(Point(X, Y));
+  bSetIndex:= true;
+  if (Button=mbRight) and (not FRightClickMovesSelection) then
+    bSetIndex:= false;
+
+  if bSetIndex then
+    ItemIndex:= GetItemIndexAt(Point(X, Y));
+
   inherited;
 end;
 

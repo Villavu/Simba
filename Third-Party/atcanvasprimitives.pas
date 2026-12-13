@@ -1,13 +1,16 @@
 {
 Copyright (C) Alexey Torgashin, uvviewsoft.com
 License: MPL 2.0 or LGPL
+
+Simba changes (from ATFlatControls fa2e422, marked //Simba: where small):
+- ColorBlend and ColorBlendHalf: fast packed-RGB versions, now public
+- CanvasCollapseStringByDots: the left and right loops stop when the text runs out
+- CanvasPaintRoundedCorners: ColorToRGB on its colours before blending
 }
 unit ATCanvasPrimitives;
 
 {$ifdef fpc}
   {$mode objfpc}{$H+}
-{$else}
-  {$define invert_pixels}
 {$endif}
 
 interface
@@ -20,7 +23,7 @@ uses
 procedure BitmapResize(b: TBitmap; W, H: integer);
 procedure BitmapResizeBySteps(b: TBitmap; W, H: integer);
 
-procedure CanvasInvertRect(C: TCanvas; const R: TRect; AColor: TColor);
+function CanvasFontSizeToPixels(AValue: integer): integer;
 
 procedure CanvasLine(C: TCanvas; P1, P2: TPoint; AColor: TColor); inline;
 procedure CanvasLine_DottedVertAlt(C: TCanvas; Color: TColor; X1, Y1, Y2: integer); inline;
@@ -64,7 +67,8 @@ procedure CanvasArrowWrapped(C: TCanvas;
   AColorFont: TColor;
   ALengthScale: integer;
   AWidthScale: integer;
-  APointerScale: integer);
+  APointerScale: integer;
+  AWithInitialHorzPart: boolean);
 
 procedure CanvasPilcrowChar(C: TCanvas;
   const ARect: TRect;
@@ -110,6 +114,11 @@ function ColorBlend(const c1, c2, A: UInt32): UInt32; inline;
 function ColorBlendHalf(const c1, c2: UInt32): UInt32; inline;
 
 implementation
+
+function CanvasFontSizeToPixels(AValue: integer): integer;
+begin
+  Result:= AValue * 18 div 10 + 2;
+end;
 
 procedure CanvasLine(C: TCanvas; P1, P2: TPoint; AColor: TColor);
 begin
@@ -197,58 +206,6 @@ begin
   C.FillRect(R2);
 end;
 
-{$ifdef invert_pixels}
-procedure CanvasInvertRect(C: TCanvas; const R: TRect; AColor: TColor);
-var
-  i, j: integer;
-begin
-  for j:= R.Top to R.Bottom-1 do
-    for i:= R.Left to R.Right-1 do
-      C.Pixels[i, j]:= C.Pixels[i, j] xor (not AColor and $ffffff);
-end;
-{$else}
-procedure CanvasInvertRect(C: TCanvas; const R: TRect; AColor: TColor);
-var
-  X: integer;
-  OldAntialias: TAntialiasingMode;
-  OldMode: TPenMode;
-  OldStyle: TPenStyle;
-  OldWidth: integer;
-  {$ifdef FPC}
-  OldEndCap: TPenEndCap;
-  {$endif}
-begin
-  OldAntialias:= C.AntialiasingMode;
-  OldMode:= C.Pen.Mode;
-  OldStyle:= C.Pen.Style;
-  OldWidth:= C.Pen.Width;
-
-  X:= (R.Left+R.Right) div 2;
-  C.Pen.Mode:= {$ifdef darwin} pmNot {$else} pmNotXor {$endif};
-  C.Pen.Style:= psSolid;
-  C.Pen.Color:= AColor;
-  C.AntialiasingMode:= amOff;
-
-  {$ifdef FPC}
-  OldEndCap:= C.Pen.EndCap;
-  C.Pen.EndCap:= pecFlat;
-  {$endif}
-
-  C.Pen.Width:= R.Width;
-
-  C.MoveTo(X, R.Top);
-  C.LineTo(X, R.Bottom);
-
-  {$ifdef FPC}
-  C.Pen.EndCap:= OldEndCap;
-  {$endif}
-  C.Pen.Width:= OldWidth;
-  C.Pen.Style:= OldStyle;
-  C.Pen.Mode:= OldMode;
-  C.AntialiasingMode:= OldAntialias;
-  C.Rectangle(0, 0, 0, 0); //apply pen
-end;
-{$endif}
 
 procedure CanvasLine_Dotted(C: TCanvas; Color: TColor; X1, Y1, X2, Y2: integer);
 var
@@ -420,7 +377,8 @@ procedure CanvasArrowWrapped(C: TCanvas;
   AColorFont: TColor;
   ALengthScale: integer;
   AWidthScale: integer;
-  APointerScale: integer);
+  APointerScale: integer;
+  AWithInitialHorzPart: boolean);
 var
   Len, W, X1, X2, Y1, Y2, Dx: integer;
 begin
@@ -434,8 +392,11 @@ begin
   Y1:= (ARect.Bottom+ARect.Top-Len) div 2;
   Y2:= Y1+Len-1;
 
-  //C.MoveTo(X1, Y1);
-  //C.LineTo(X2, Y1);
+  if AWithInitialHorzPart then
+  begin
+    C.MoveTo(X1, Y1);
+    C.LineTo(X2, Y1);
+  end;
   C.MoveTo(X2, Y1);
   C.LineTo(X2, Y2+1);
   C.MoveTo(X1, Y2);
@@ -485,18 +446,22 @@ var
   OldPenWidth: integer;
   {$ifdef fpc}
   OldPenCap: TPenEndCap;
+  OldPenJoin: TPenJoinStyle;
   {$endif}
 begin
   OldPenWidth:= C.Pen.Width;
   {$ifdef fpc}
   OldPenCap:= C.Pen.EndCap;
+  OldPenJoin:= C.Pen.JoinStyle;
   {$endif}
 
   C.Brush.Color:= AColorBG;
   C.Pen.Color:= AColorBorder;
   C.Pen.Width:= APenWidth;
+
   {$ifdef fpc}
   C.Pen.EndCap:= pecFlat;
+  C.Pen.JoinStyle:= pjsMiter; //make rectangle edges sharp
   {$endif}
 
   C.Rectangle(ACenter.X-ASize, ACenter.Y-ASize, ACenter.X+ASize+1, ACenter.Y+ASize+1);
@@ -514,8 +479,10 @@ begin
   end;
 
   C.Pen.Width:= OldPenWidth;
+
   {$ifdef fpc}
   C.Pen.EndCap:= OldPenCap;
+  C.Pen.JoinStyle:= OldPenJoin;
   {$endif}
 end;
 
@@ -612,7 +579,7 @@ begin
         repeat
           Delete(STemp, 1, 1);
           S:= DotsString+STemp;
-        until (Length(S)<=cMinLen) or (C.TextWidth(S)<=Width);
+        until (STemp='') or (Length(S)<=cMinLen) or (C.TextWidth(S)<=Width); //Simba: STemp='' ends it when the dots alone don't fit
       end;
 
     acsmMiddle:
@@ -630,7 +597,7 @@ begin
         repeat
           SetLength(STemp, Length(STemp)-1);
           S:= STemp+DotsString;
-        until (Length(S)<=cMinLen) or (C.TextWidth(S)<=Width);
+        until (STemp='') or (Length(S)<=cMinLen) or (C.TextWidth(S)<=Width); //Simba: STemp='' ends it before a negative length
       end;
   end;
 
@@ -688,6 +655,10 @@ procedure CanvasPaintRoundedCorners(C: TCanvas; const R: TRect;
 var
   ColorMixEmpty, ColorMixBg: TColor;
 begin
+  //Simba: blend RGB, not a system colour's index
+  ColorBackground:= ColorToRGB(ColorBackground);
+  ColorBorder:= ColorToRGB(ColorBorder);
+  ColorForeground:= ColorToRGB(ColorForeground);
   ColorMixEmpty:= ColorBlendHalf(ColorBorder, ColorBackground);
   ColorMixBg:= ColorBlendHalf(ColorBorder, ColorForeground);
 
@@ -744,6 +715,4 @@ begin
   end;
 end;
 
-
 end.
-

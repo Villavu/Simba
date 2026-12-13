@@ -2,6 +2,17 @@
 ATTabs component for Delphi/Lazarus
 Copyright (c) Alexey Torgashin (UVviewsoft.com)
 License: MPL 2.0 or LGPL
+
+Simba changes (from ATFlatControls fa2e422, marked //Simba: where small):
+- no ATFlatThemes or ATTabs_Picture: themed pictures removed
+- cRect0 is a typed const
+- OnTabChanged kept (upstream removed it); fires only when the index changes
+- IsClickingCloseButton
+- no pf24bit bitmaps
+- icons drawn through TScaledImageListResolution, tab width uses WidthForPPI
+- active or hovered tab gets ColorTabActive, others ColorBg
+- no disabled-arrow blend in DoPaintArrowTo
+- DoPaintDropMark: no mark where the drop would not move the tab
 }
 
 //{$define tabs_paint_counter}
@@ -24,7 +35,7 @@ uses
   Windows,
   {$endif}
   Classes, Types, Graphics,
-  Controls, Messages, ImgList,
+  Controls, Messages, ImgList, ExtCtrls,
   {$ifdef FPC}
   InterfaceBase,
   LCLIntf,
@@ -137,12 +148,12 @@ type
     property TabColorOver: TColor read FTabColorOver write SetTabColorOver default clNone;
     property TabFontColor: TColor read FTabFontColor write SetTabFontColor default clNone;
     property TabModified: boolean read FTabModified write FTabModified default false;
-    property TabModified2: boolean read FTabModified2 write FTabModified2 default false;
-    property TabExtModified: boolean read FTabExtModified write FTabExtModified default false;
-    property TabExtModified2: boolean read FTabExtModified2 write FTabExtModified2 default false;
-    property TabExtDeleted: boolean read FTabExtDeleted write FTabExtDeleted default false;
-    property TabExtDeleted2: boolean read FTabExtDeleted2 write FTabExtDeleted2 default false;
-    property TabTwoDocuments: boolean read FTabTwoDocuments write FTabTwoDocuments default false;
+    property TabModified2: boolean read FTabModified2 write FTabModified2 default false; //For CudaText. Shows Modified-state for the paired editor, ie the 2nd editor embedded into the same ui-tab.
+    property TabExtModified: boolean read FTabExtModified write FTabExtModified default false; //For CudaText. Shows that tab's file was modified from external program.
+    property TabExtModified2: boolean read FTabExtModified2 write FTabExtModified2 default false; //For CudaText. Like TabExtModified but for the paired editor.
+    property TabExtDeleted: boolean read FTabExtDeleted write FTabExtDeleted default false; //For CudaText. Shows that tab's file was deleted from external program.
+    property TabExtDeleted2: boolean read FTabExtDeleted2 write FTabExtDeleted2 default false; //For CudaText. Like TabExtDeleted but for the paired editor.
+    property TabTwoDocuments: boolean read FTabTwoDocuments write FTabTwoDocuments default false; //For CudaText. Shows that tab contains 2 editor objects (main + paired).
     property TabImageIndex: TImageIndex read FTabImageIndex write SetTabImageIndex default -1;
     property TabFontStyle: TFontStyles read FTabFontStyle write FTabFontStyle default [];
     property TabPopupMenu: TPopupMenu read FTabPopupMenu write FTabPopupMenu;
@@ -216,6 +227,17 @@ type
     aocRecent
     );
 
+  TATTabDeletionReason = (
+    adrNone,
+    adrClickOnXIcon,
+    adrClickOnXButton,
+    adrDoubleClick,
+    adrMiddleClick,
+    adrDragDrop,
+    adrCloseManyTabs,
+    adrMoveBetweenGroups
+    );
+
   { TATTabPaintInfo }
 
   TATTabPaintInfo = record
@@ -242,8 +264,11 @@ type
 
 type
   TATTabOverEvent = procedure (Sender: TObject; ATabIndex: integer) of object;
+  TATTabAddedEvent = procedure (Sender: TObject; ATabIndex: integer) of object;
   TATTabCloseEvent = procedure (Sender: TObject; ATabIndex: integer;
     var ACanClose, ACanContinue: boolean) of object;
+    //ACanClose: handler must set to True to allow closing of the current tab.
+    //ACanContinue: handler must set to True to allow closing of other tabs, for the mass closing request (e.g. "Close all tabs" / "Close other tabs").
   TATTabMenuEvent = procedure (Sender: TObject; var ACanShow: boolean) of object;
   TATTabDrawEvent = procedure (Sender: TObject;
     AElemType: TATTabElemType; ATabIndex: integer;
@@ -374,12 +399,14 @@ const
   _InitOptActiveMarkSize = 4;
   _InitOptScrollMarkSizeX = 20;
   _InitOptScrollMarkSizeY = 3;
-  _InitOptScrollPagesizePercents = 20;
+  _InitOptScrollPagesizePercents = 10;
+  _InitOptScrollTimerInverval = 150;
   _InitOptDropMarkSize = 6;
   _InitOptActiveFontStyle = [fsUnderline];
   _InitOptActiveFontStyleUsed = false;
   _InitOptHotFontStyle = [fsUnderline];
   _InitOptHotFontStyleUsed = false;
+  _InitOptActiveVisibleOnResize = false;
 
   _InitOptShowFlat = false;
   _InitOptShowFlatMouseOver = true;
@@ -408,13 +435,13 @@ const
   _InitOptMouseDragEnabled = true;
   _InitOptMouseDragOutEnabled = true;
   _InitOptMouseDragFromNotATTabs = false;
+  _InitOptMouseRightClickActivatesTab = false;
 
 type
   { TATTabs }
 
   TATTabs = class(TCustomControl)
   private
-    //drag-drop
     FMouseDown: boolean;
     FMouseDownPnt: TPoint;
     FMouseDownDbl: boolean;
@@ -422,8 +449,10 @@ type
     FMouseDownShift: TShiftState;
     FMouseDownRightBtn: boolean;
     FMouseDragBegins: boolean;
+    FMouseDownThenTabsScrolled: boolean;
+    FMouseDownOnPassiveTab: boolean;
+    FMouseDownOnTabCanBeDragged: boolean;
 
-    //colors
     FColorBg: TColor; //color of background (visible at top and between tabs)
     FColorBorderActive: TColor; //color of 1px border of active tab
     FColorBorderPassive: TColor; //color of 1px border of inactive tabs
@@ -446,7 +475,6 @@ type
     FColorDropMark: TColor;
     FColorScrollMark: TColor;
 
-    //opts
     FButtonsLeft: TATTabButtons;
     FButtonsRight: TATTabButtons;
     FOptButtonSize: integer;
@@ -466,6 +494,7 @@ type
     FOptTabWidthNormal: integer; //tab maximal width (used when only few tabs)
     FOptTabWidthMinimalHidesX: integer; //tab minimal width, after which "x" mark hides for inactive tabs
     FOptTabRounded: boolean;
+    FOptSpaceSide: integer;
     FOptSpaceBetweenTabs: integer; //space between nearest tabs
     FOptSpaceBetweenLines: integer;
     FOptSpaceBetweenIconCaption: integer;
@@ -492,6 +521,7 @@ type
     FOptScrollMarkSizeX: integer;
     FOptScrollMarkSizeY: integer;
     FOptScrollPagesizePercents: integer;
+    FOptScrollTimerInverval: integer;
     FOptActiveVisibleOnResize: boolean;
 
     FOptPosition: TATTabPosition;
@@ -517,6 +547,8 @@ type
     FOptActiveFontStyleUsed: boolean;
     FOptHotFontStyle: TFontStyles;
     FOptHotFontStyleUsed: boolean;
+    FOptFontScale: integer;
+    FOptMinimalWidthForSides: integer;
 
     FOptMouseWheelMode: TATTabMouseWheelMode;
     FOptMouseMiddleClickClose: boolean; //enable close tab by middle-click
@@ -525,8 +557,8 @@ type
     FOptMouseDragEnabled: boolean; //enable drag-drop
     FOptMouseDragOutEnabled: boolean; //also enable drag-drop to another controls
     FOptMouseDragFromNotATTabs: boolean;
+    FOptMouseRightClickActivatesTab: boolean;
 
-    //others
     FTabWidth: integer;
     FTabIndex: integer;
     FTabIndexLoaded: integer;
@@ -541,9 +573,10 @@ type
 
     FRealIndentLeft: integer;
     FRealIndentRight: integer;
-    FOptFontScale: integer;
-    FOptMinimalWidthForSides: integer;
-    FOptSpaceSide: integer;
+    FRealIndentTop: integer;
+    FRealIndentBottom: integer;
+    FRealMaxVisibleX: integer;
+    FRealMaxVisibleY: integer;
     FPaintCount: integer;
     FLastOverIndex: integer;
     FLastOverX: boolean;
@@ -551,6 +584,9 @@ type
     FActualMultiline: boolean;
     FTabsChanged: boolean;
     FTabsResized: boolean;
+    FLastResizeW: integer; //issue #6730: LCL autosize passes call Resize even without a real size change
+    FLastResizeH: integer;
+    FTabDeletionReason: TATTabDeletionReason;
     FScrollingNeeded: boolean;
 
     FScrollPos: integer;
@@ -559,6 +595,8 @@ type
     FBitmapAngleL: TBitmap;
     FBitmapAngleR: TBitmap;
     FBitmapRound: TBitmap;
+    FTimerScroll: TTimer;
+    FTimerScrollToRight: boolean;
 
     FRectTabLast_Scrolled: TRect;
     FRectTabLast_NotScrolled: TRect;
@@ -588,9 +626,8 @@ type
 
     FIsClickingCloseButton: Boolean;
 
-    //events    
     FOnTabClick: TNotifyEvent;
-    FOnTabChanged: TNotifyEvent;                   // aducom
+    FOnTabChanged: TNotifyEvent; //kept for Simba, upstream removed it
     FOnTabPlusClick: TNotifyEvent;
     FOnTabClickUserButton: TATTabClickUserButton;
     FOnTabClose: TATTabCloseEvent;
@@ -607,7 +644,7 @@ type
     FOnTabDropQuery: TATTabDropQueryEvent;
     FOnTabDragging: TATTabDropQueryEvent;
 
-    function ConvertButtonIdToTabIndex(Id: TATTabButton): integer; inline;
+    function ConvertButtonIdToTabIndex(Id: TATTabButton): integer;
     procedure DoClickUser(AIndex: integer);
     procedure DoHandleClick;
     procedure DoHandleRightClick;
@@ -621,7 +658,7 @@ type
       APos: TATTabPosition);
     procedure DoPaintPlus(C: TCanvas; const ARect: TRect);
     procedure DoPaintSeparator(C: TCanvas; const R: TRect);
-    procedure DoPaintSpaceInital(C: TCanvas); inline;
+    procedure DoPaintSpaceInital(C: TCanvas);
     procedure DoPaintSpacerRect(C: TCanvas);
     procedure DoPaintTabShape(C: TCanvas; const ATabRect: TRect;
       ATabActive: boolean; ATabIndex: integer);
@@ -641,34 +678,34 @@ type
     procedure DoPaintUserButtons(C: TCanvas; const AButtons: TATTabButtons; AtLeft: boolean);
     procedure DoPaintDropMark(C: TCanvas);
     procedure DoPaintScrollMark(C: TCanvas);
-    procedure GetTabFirstCoord(var R: TRect);
+    function GetTabFirstCoord: TRect;
     function GetTabCaptionFinal(AData: TATTabData; ATabIndex: integer): TATTabString;
     function GetButtonsEdgeCoord(AtLeft: boolean): integer;
     function GetButtonsWidth(const B: TATTabButtons): integer;
-    function GetPositionInverted(APos: TATTabPosition): TATTabPosition; inline;
+    function GetPositionInverted(APos: TATTabPosition): TATTabPosition;
     function GetIndexOfButton(const AButtons: TATTabButtons; ABtn: TATTabButton): integer;
-    function GetInitialVerticalIndent: integer; inline;
-    function GetButtonsEmpty: boolean; inline;
+    function GetInitialVerticalIndent: integer;
+    function GetButtonsEmpty: boolean;
     function GetTabBgColor_Passive(AIndex: integer): TColor;
     function GetTabBgColor_Active(AIndex: integer): TColor;
-    function GetTabFlatEffective(AIndex: integer): boolean; inline;
-    procedure GetTabXColors(AIndex: integer; AMouseOverX: boolean; out AColorXBg,
-      AColorXBorder, AColorXMark: TColor);
+    function GetTabFlatEffective(AIndex: integer): boolean;
+    procedure GetTabXColors(AIndex: integer; AMouseOverX: boolean;
+      out AColorXBg, AColorXBorder, AColorXMark: TColor);
     function GetScrollMarkNeeded: boolean;
     function GetMaxEdgePos: integer;
     function GetRectOfButton(AButton: TATTabButton): TRect;
     function GetRectOfButtonIndex(AIndex: integer; AtLeft: boolean): TRect;
     function GetScrollPageSize: integer;
+    procedure IncrementTabIndexUntilVisible(var AIndex: integer; AIncrement: integer);
     function IsDraggingAllowed: boolean;
-    procedure PaintSimulated;
     procedure SetOptButtonLayout(const AValue: string);
     procedure SetOptScalePercents(AValue: integer);
     procedure SetOptVarWidth(AValue: boolean);
     procedure SetScrollPos(AValue: integer);
     procedure SetTabIndexEx(AIndex: integer; ADisableEvent: boolean);
     procedure SetTabIndex(AIndex: integer);
-    procedure GetTabXProps(AIndex: integer; const ARect: TRect; out
-      AMouseOverX: boolean; out ARectX: TRect);
+    procedure GetTabXProps(AIndex: integer; const ARect: TRect;
+      out AMouseOverX: boolean; out ARectX: TRect);
     function IsIndexOk(AIndex: integer): boolean; inline;
     function GetTabVisibleX(AIndex: integer; const D: TATTabData): boolean;
     function IsPaintNeeded(AElemType: TATTabElemType;
@@ -677,17 +714,18 @@ type
       AIndex: integer; ACanvas: TCanvas; const ARect: TRect): boolean;
     procedure TabMenuClick(Sender: TObject);
     function GetTabWidth_Plus_Raw: integer; inline;
+    procedure TimerHorzScrollTick(Sender: TObject);
     procedure UpdateTabWidths;
     procedure UpdateTabRects(C: TCanvas);
     procedure UpdateTabRectsSpecial;
     procedure UpdateTabPropsX;
     procedure UpdateTabRectsToFillLine(AIndexFrom, AIndexTo: integer; ALastLine: boolean);
-    procedure UpdateCanvasAntialiasMode(C: TCanvas); inline;
+    procedure UpdateCanvasAntialiasMode(C: TCanvas);
     procedure UpdateCaptionProps(C: TCanvas; const ACaption: TATTabString;
       out ALineHeight: integer; out ATextSize: TSize);
     procedure DoTabDrop;
     function GetTabTick(AIndex: integer): Int64;
-    function _IsDrag: boolean; inline;
+    function _IsDrag: boolean;
     procedure SetOptShowPlusTab(const Value: boolean);
 
   public
@@ -699,15 +737,18 @@ type
     procedure DragDrop(Source: TObject; X, Y: integer); override;
 
     procedure ApplyButtonLayout;
+    procedure ApplyTabHintToControlHint(ATabIndex: integer; var AData: TATTabData;
+      AResetLastIndex: boolean);
     function GetTabRectWidth(APlusBtn: boolean): integer;
     procedure UpdateRectPlus(var R: TRect);
     procedure UpdateTabTooltip;
     function GetTabRect_X(const ARect: TRect): TRect;
     function GetRectScrolled(const R: TRect): TRect;
-    function GetTabAt(AX, AY: integer; out APressedX: boolean): integer;
+    function GetTabAt(AX, AY: integer; out APressedX: boolean; AForDragDrop: boolean=false): integer;
     function GetTabData(AIndex: integer): TATTabData;
     function GetTabLastVisibleIndex: integer;
     function TabCount: integer;
+    property TabDeletionReason: TATTabDeletionReason read FTabDeletionReason;
     function AddTab(
       AIndex: integer;
       const ACaption: TATTabString;
@@ -718,7 +759,8 @@ type
     procedure AddTab(AIndex: integer; AData: TATTabData); overload;
     procedure Clear;
     function DeleteTab(AIndex: integer; AAllowEvent, AWithCancelBtn: boolean;
-      AAction: TATTabActionOnClose=aocDefault): boolean;
+      AAction: TATTabActionOnClose=aocDefault;
+      AReason: TATTabDeletionReason=adrNone): boolean;
     function HideTab(AIndex: integer): boolean;
     function ShowTab(AIndex: integer): boolean;
     procedure MakeVisible(AIndex: integer);
@@ -734,6 +776,7 @@ type
     function DoScale(AValue: integer): integer;
     function DoScaleFont(AValue: integer): integer;
     procedure DoTabDropToOtherControl(ATarget: TControl; const APnt: TPoint);
+    procedure PaintSimulated; //sometimes needed, it runs UpdateTabRects, so e.g. MakeVisible will work correctly
 
   protected
     procedure Paint; override;
@@ -745,7 +788,7 @@ type
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
     procedure CMMouseLeave(var Msg: TMessage); message CM_MOUSELEAVE;
     {$ifdef windows}
-    procedure WMEraseBkgnd(var Message: TMessage); message WM_ERASEBKGND;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     {$endif}
     procedure DragOver(Source: TObject; X, Y: integer; State: TDragState; var Accept: Boolean); override;
     procedure Loaded; override;
@@ -869,8 +912,9 @@ type
     property OptScrollMarkSizeX: integer read FOptScrollMarkSizeX write FOptScrollMarkSizeX default _InitOptScrollMarkSizeX;
     property OptScrollMarkSizeY: integer read FOptScrollMarkSizeY write FOptScrollMarkSizeY default _InitOptScrollMarkSizeY;
     property OptScrollPagesizePercents: integer read FOptScrollPagesizePercents write FOptScrollPagesizePercents default _InitOptScrollPagesizePercents;
+    property OptScrollTimerInverval: integer read FOptScrollTimerInverval write FOptScrollTimerInverval default _InitOptScrollTimerInverval;
     property OptDropMarkSize: integer read FOptDropMarkSize write FOptDropMarkSize default _InitOptDropMarkSize;
-    property OptActiveVisibleOnResize: boolean read FOptActiveVisibleOnResize write FOptActiveVisibleOnResize default true;
+    property OptActiveVisibleOnResize: boolean read FOptActiveVisibleOnResize write FOptActiveVisibleOnResize default _InitOptActiveVisibleOnResize;
 
     property OptPosition: TATTabPosition read FOptPosition write FOptPosition default _InitOptPosition;
     property OptIconPosition: TATTabIconPosition read FOptIconPosition write FOptIconPosition default aipIconLefterThanText;
@@ -903,6 +947,7 @@ type
     property OptMouseDragEnabled: boolean read FOptMouseDragEnabled write FOptMouseDragEnabled default _InitOptMouseDragEnabled;
     property OptMouseDragOutEnabled: boolean read FOptMouseDragOutEnabled write FOptMouseDragOutEnabled default _InitOptMouseDragOutEnabled;
     property OptMouseDragFromNotATTabs: boolean read FOptMouseDragFromNotATTabs write FOptMouseDragFromNotATTabs default _InitOptMouseDragFromNotATTabs;
+    property OptMouseRightClickActivatesTab: boolean read FOptMouseRightClickActivatesTab write FOptMouseRightClickActivatesTab default _InitOptMouseRightClickActivatesTab;
 
     property OptHintForX: string read FHintForX write FHintForX;
     property OptHintForPlus: string read FHintForPlus write FHintForPlus;
@@ -917,7 +962,7 @@ type
 
     //events
     property OnTabClick: TNotifyEvent read FOnTabClick write FOnTabClick;
-    property OnTabChanged: TNotifyEvent read FOnTabChanged write FOnTabChanged;           // aducom
+    property OnTabChanged: TNotifyEvent read FOnTabChanged write FOnTabChanged; //kept for Simba, upstream removed it
     property OnTabPlusClick: TNotifyEvent read FOnTabPlusClick write FOnTabPlusClick;
     property OnTabClickUserButton: TATTabClickUserButton read FOnTabClickUserButton write FOnTabClickUserButton;
     property OnTabClose: TATTabCloseEvent read FOnTabClose write FOnTabClose;
@@ -950,6 +995,8 @@ uses
 
 const
   cSmoothScale = 5;
+var
+  ATTabsEraseBkgnd: boolean = true;
 
 procedure AddTabButton(var Buttons: TATTabButtons; Id: TATTabButton; Size: integer);
 begin
@@ -1296,9 +1343,9 @@ begin
   inherited;
 
   Caption:= '';
-  ControlStyle:= ControlStyle+[csOpaque];
+  ControlStyle:= ControlStyle+[csOpaque {$ifdef FPC}, csNoFocus{$endif}];
   DoubleBuffered:= IsDoubleBufferedNeeded;
-  DragMode:= dmManual; //required Manual
+  DragMode:= dmManual; //dmManual is better for CudaText, dmAutomatic support was added much later
   ParentColor:= false; //better don't support ParentColor, it's mess in code
   Width:= 400;
   Height:= 35;
@@ -1382,7 +1429,8 @@ begin
   FOptScrollMarkSizeX:= _InitOptScrollMarkSizeX;
   FOptScrollMarkSizeY:= _InitOptScrollMarkSizeY;
   FOptScrollPagesizePercents:= _InitOptScrollPagesizePercents;
-  FOptActiveVisibleOnResize:= true;
+  FOptScrollTimerInverval:= _InitOptScrollTimerInverval;
+  FOptActiveVisibleOnResize:= _InitOptActiveVisibleOnResize;
   FOptDropMarkSize:= _InitOptDropMarkSize;
   FOptActiveFontStyle:= _InitOptActiveFontStyle;
   FOptActiveFontStyleUsed:= _InitOptActiveFontStyleUsed;
@@ -1413,6 +1461,7 @@ begin
   FOptMouseDragEnabled:= _InitOptMouseDragEnabled;
   FOptMouseDragOutEnabled:= _InitOptMouseDragOutEnabled;
   FOptMouseDragFromNotATTabs:= _InitOptMouseDragFromNotATTabs;
+  FOptMouseRightClickActivatesTab:= _InitOptMouseRightClickActivatesTab;
 
   FHintForX:= 'Close tab';
   FHintForPlus:= 'Add tab';
@@ -1481,7 +1530,7 @@ begin
     if Assigned(FBitmap) then
     begin
       DoPaintTo(FBitmap.Canvas);
-      Canvas.CopyRect(ClientRect, FBitmap.Canvas, ClientRect);
+      Canvas.Draw(0, 0, FBitmap);
     end;
   end
   else
@@ -1494,6 +1543,8 @@ begin
   Canvas.Font.Color:= clRed;
   Canvas.TextOut(0, 0, IntToStr(FPaintCount));;
   {$endif}
+
+  ATTabsEraseBkgnd:= false;
 end;
 
 procedure _PaintMaybeCircle(C: TCanvas; X1, Y1, X2, Y2: integer);
@@ -1627,7 +1678,9 @@ begin
       C.Font.Color:= Data.TabFontColor
     else
       C.Font.Color:= AInfo.ColorFont;
-    C.Font.Size:= DoScaleFont(C.Font.Size);
+
+    //C.Font.Size:= DoScaleFont(Self.Font.Size);
+    C.Font.Height:= DoScaleFont(Self.Font.Height); //fixes the issue #75
 
     TempCaption:= AInfo.Caption;
     UpdateCaptionProps(C, TempCaption, NLineHeight, Extent);
@@ -1861,19 +1914,19 @@ procedure TATTabs.DoPaintTabShape_C(C: TCanvas;
   const PL1, PL2, PR1, PR2: TPoint);
 var
   ColorPos: TATTabPosition;
-  AColorBg, AColorBorder, AColorBorderLow: TColor;
+  NColorBg, NColorBorder, NColorBorderLow: TColor;
 begin
   if ATabActive then
   begin
-    AColorBg:= GetTabBgColor_Active(ATabIndex);
-    AColorBorder:= FColorBorderActive;
-    AColorBorderLow:= clNone;
+    NColorBg:= GetTabBgColor_Active(ATabIndex);
+    NColorBorder:= FColorBorderActive;
+    NColorBorderLow:= clNone;
   end
   else
   begin
-    AColorBg:= GetTabBgColor_Passive(ATabIndex);
-    AColorBorder:= FColorBorderPassive;
-    AColorBorderLow:= FColorBorderActive;
+    NColorBg:= GetTabBgColor_Passive(ATabIndex);
+    NColorBorder:= FColorBorderPassive;
+    NColorBorderLow:= FColorBorderActive;
   end;
 
   if FOptShowFlat then
@@ -1891,55 +1944,55 @@ begin
     atpTop:
       begin
         if FLastSpaceSide=0 then
-          DrawLine(C, PL1.X, PL1.Y, PL2.X, PL2.Y+1, AColorBorder);
+          DrawLine(C, PL1.X, PL1.Y, PL2.X, PL2.Y+1, NColorBorder);
         if FLastSpaceSide=0 then
-          DrawLine(C, PR1.X, PR1.Y, PR2.X, PR2.Y+1, AColorBorder);
-        DrawLine(C, PL1.X, PL1.Y, PR1.X, PL1.Y, AColorBorder);
-        if AColorBorderLow<>clNone then
+          DrawLine(C, PR1.X, PR1.Y, PR2.X, PR2.Y+1, NColorBorder);
+        DrawLine(C, PL1.X, PL1.Y, PR1.X, PL1.Y, NColorBorder);
+        if NColorBorderLow<>clNone then
           DrawLine(C, PL2.X-DoScale(FLastSpaceSide), ARect.Bottom,
-                      PR2.X+DoScale(FLastSpaceSide), ARect.Bottom, AColorBorderLow)
+                      PR2.X+DoScale(FLastSpaceSide), ARect.Bottom, NColorBorderLow)
         else
-          DrawLine(C, PL2.X+1, ARect.Bottom, PR2.X-1, ARect.Bottom, AColorBg);
+          DrawLine(C, PL2.X+1, ARect.Bottom, PR2.X-1, ARect.Bottom, NColorBg);
       end;
     atpBottom:
       begin
-        DrawLine(C, PL1.X, PL1.Y, PL2.X, PL2.Y+1, AColorBorder);
-        DrawLine(C, PR1.X, PR1.Y, PR2.X, PR2.Y+1, AColorBorder);
-        DrawLine(C, PL2.X, PL2.Y+1, PR2.X, PL2.Y+1, AColorBorder);
-        if AColorBorderLow<>clNone then
+        DrawLine(C, PL1.X, PL1.Y, PL2.X, PL2.Y+1, NColorBorder);
+        DrawLine(C, PR1.X, PR1.Y, PR2.X, PR2.Y+1, NColorBorder);
+        DrawLine(C, PL2.X, PL2.Y+1, PR2.X, PL2.Y+1, NColorBorder);
+        if NColorBorderLow<>clNone then
           DrawLine(C, PL1.X-DoScale(FLastSpaceSide), ARect.Top,
-                      PR1.X+DoScale(FLastSpaceSide), ARect.Top, AColorBorderLow)
+                      PR1.X+DoScale(FLastSpaceSide), ARect.Top, NColorBorderLow)
       end;
     atpLeft:
       begin
-        DrawLine(C, PL1.X, PL1.Y, PR1.X, PR1.Y, AColorBorder);
-        DrawLine(C, PL2.X, PL2.Y, PR2.X, PR2.Y, AColorBorder);
-        DrawLine(C, PL1.X, PL1.Y, PL2.X, PL2.Y, AColorBorder);
-        DrawLine(C, PR1.X+1, PR1.Y+1, PR1.X+1, PR2.Y-1, IfThen(AColorBorderLow<>clNone, AColorBorderLow, AColorBg));
+        DrawLine(C, PL1.X, PL1.Y, PR1.X, PR1.Y, NColorBorder);
+        DrawLine(C, PL2.X, PL2.Y, PR2.X, PR2.Y, NColorBorder);
+        DrawLine(C, PL1.X, PL1.Y, PL2.X, PL2.Y, NColorBorder);
+        DrawLine(C, PR1.X+1, PR1.Y+1, PR1.X+1, PR2.Y-1, IfThen(NColorBorderLow<>clNone, NColorBorderLow, NColorBg));
       end;
     atpRight:
       begin
-        DrawLine(C, PL1.X, PL1.Y, PR1.X, PR1.Y, AColorBorder);
-        DrawLine(C, PL2.X, PL2.Y, PR2.X, PR2.Y, AColorBorder);
-        DrawLine(C, PL1.X-1, PL1.Y+1, PL1.X-1, PL2.Y-1, IfThen(AColorBorderLow<>clNone, AColorBorderLow, AColorBg));
-        DrawLine(C, PR1.X, PR1.Y, PR2.X, PR2.Y, AColorBorder);
+        DrawLine(C, PL1.X, PL1.Y, PR1.X, PR1.Y, NColorBorder);
+        DrawLine(C, PL2.X, PL2.Y, PR2.X, PR2.Y, NColorBorder);
+        DrawLine(C, PL1.X-1, PL1.Y+1, PL1.X-1, PL2.Y-1, IfThen(NColorBorderLow<>clNone, NColorBorderLow, NColorBg));
+        DrawLine(C, PR1.X, PR1.Y, PR2.X, PR2.Y, NColorBorder);
       end;
   end;
 end;
 
 procedure TATTabs.DoPaintTabShape_L(C: TCanvas; const ARect: TRect; ATabActive: boolean; ATabIndex: integer);
 var
-  AColorBg, AColorBorder: TColor;
+  NColorBg, NColorBorder: TColor;
 begin
   if ATabActive then
   begin
-    AColorBg:= GetTabBgColor_Active(ATabIndex);
-    AColorBorder:= FColorBorderActive
+    NColorBg:= GetTabBgColor_Active(ATabIndex);
+    NColorBorder:= FColorBorderActive
   end
   else
   begin
-    AColorBg:= GetTabBgColor_Passive(ATabIndex);
-    AColorBorder:= FColorBorderPassive;
+    NColorBg:= GetTabBgColor_Passive(ATabIndex);
+    NColorBorder:= FColorBorderPassive;
   end;
 
   if not FOptShowFlat then
@@ -1953,8 +2006,8 @@ begin
             DoScale(FOptTabHeight)+IfThen(ATabActive, 1),
             cSmoothScale,
             ampnTopLeft,
-            AColorBg,
-            AColorBorder,
+            NColorBg,
+            NColorBorder,
             FBitmapAngleL);
         end;
       atpBottom:
@@ -1966,8 +2019,8 @@ begin
             DoScale(FOptTabHeight),
             cSmoothScale,
             ampnBottomLeft,
-            AColorBg,
-            AColorBorder,
+            NColorBg,
+            NColorBorder,
             FBitmapAngleL);
         end;
     end;
@@ -1976,17 +2029,17 @@ end;
 procedure TATTabs.DoPaintTabShape_R(C: TCanvas; const ARect: TRect;
   ATabActive: boolean; ATabIndex: integer);
 var
-  AColorBg, AColorBorder: TColor;
+  NColorBg, NColorBorder: TColor;
 begin
   if ATabActive then
   begin
-    AColorBg:= GetTabBgColor_Active(ATabIndex);
-    AColorBorder:= FColorBorderActive
+    NColorBg:= GetTabBgColor_Active(ATabIndex);
+    NColorBorder:= FColorBorderActive
   end
   else
   begin
-    AColorBg:= GetTabBgColor_Passive(ATabIndex);
-    AColorBorder:= FColorBorderPassive;
+    NColorBg:= GetTabBgColor_Passive(ATabIndex);
+    NColorBorder:= FColorBorderPassive;
   end;
 
   if not FOptShowFlat then
@@ -2000,8 +2053,8 @@ begin
             DoScale(FOptTabHeight)+IfThen(ATabActive, 1),
             cSmoothScale,
             ampnTopRight,
-            AColorBg,
-            AColorBorder,
+            NColorBg,
+            NColorBorder,
             FBitmapAngleR);
         end;
       atpBottom:
@@ -2013,8 +2066,8 @@ begin
             DoScale(FOptTabHeight),
             cSmoothScale,
             ampnBottomRight,
-            AColorBg,
-            AColorBorder,
+            NColorBg,
+            NColorBorder,
             FBitmapAngleR);
         end;
     end;
@@ -2143,29 +2196,30 @@ begin
   end;
 end;
 
-procedure TATTabs.GetTabFirstCoord(var R: TRect);
+function TATTabs.GetTabFirstCoord: TRect;
 begin
+  Result:= cRect0;
   if FOptPosition in [atpLeft, atpRight] then
   begin
     if FOptPosition=atpLeft then
     begin
-      R.Left:= DoScale(FOptSpacer);
-      R.Right:= Width-DoScale(FOptSpacer2);
+      Result.Left:= DoScale(FOptSpacer);
+      Result.Right:= Width-DoScale(FOptSpacer2);
     end
     else
     begin
-      R.Left:= DoScale(FOptSpacer2)+1;
-      R.Right:= Width-DoScale(FOptSpacer);
+      Result.Left:= DoScale(FOptSpacer2)+1;
+      Result.Right:= Width-DoScale(FOptSpacer);
     end;
-    R.Bottom:= GetInitialVerticalIndent;
-    R.Top:= R.Bottom;
+    Result.Bottom:= GetInitialVerticalIndent;
+    Result.Top:= Result.Bottom;
   end
   else
   begin
-    R.Left:= FRealIndentLeft+DoScale(FLastSpaceSide);
-    R.Right:= R.Left;
-    R.Top:= DoScale(FOptSpacer);
-    R.Bottom:= R.Top+DoScale(FOptTabHeight);
+    Result.Left:= FRealIndentLeft+DoScale(FLastSpaceSide);
+    Result.Right:= Result.Left;
+    Result.Top:= DoScale(FOptSpacer);
+    Result.Bottom:= Result.Top+DoScale(FOptTabHeight);
   end;
 end;
 
@@ -2181,7 +2235,7 @@ var
   bFitLastRow: boolean;
   i: integer;
 begin
-  GetTabFirstCoord(R);
+  R:= GetTabFirstCoord;
 
   //left/right tabs
   if FOptPosition in [atpLeft, atpRight] then
@@ -2206,7 +2260,7 @@ begin
       if FOptVarWidth then
       begin
         UpdateCaptionProps(C, GetTabCaptionFinal(Data, i), NLineHeight, Extent);
-        NLineHeight:= DoScale(FOptSpaceBeforeText+FOptSpaceAfterText) + Extent.CY;
+        NLineHeight:= Max(DoScale(FOptTabHeight), DoScale(FOptSpaceBeforeText*2) + Extent.CY);
       end
       else
         NLineHeight:= DoScale(FOptTabHeight);
@@ -2235,7 +2289,11 @@ begin
   begin
     Data:= GetTabData(i);
     if not Assigned(Data) then Continue;
-    if not Data.TabVisible then Continue;
+    if not Data.TabVisible then
+    begin
+      Data.TabRect:= cRect0;
+      Continue;
+    end;
     Data.TabStartsNewLine:= false;
 
     R.Left:= R.Right;
@@ -2433,7 +2491,19 @@ end;
 
 function TATTabs._IsDrag: boolean;
 begin
-  Result:= Dragging and FMouseDragBegins;
+  {$ifdef FPC}
+  if DragMode=dmAutomatic then
+    Result:= Dragging and FMouseDragBegins
+  else
+    Result:= DragManager.IsDragging;
+    //better check DragManager.IsDragging than 'Dragging and FMouseDragBegins' -
+    //it works better when dragging of UI-tab was started in another ATTabs control
+    //(in CudaText with 6 groups of tabs);
+    //so red marker appears in target group when dragging UI-tab between groups
+  {$else}
+  Result:=
+    Dragging and Mouse.IsDragging;
+  {$endif}
 end;
 
 procedure TATTabs.GetTabXColors(AIndex: integer;
@@ -2561,19 +2631,22 @@ end;
 
 procedure TATTabs.DoPaintTo(C: TCanvas);
 var
-  RRect, RRectXMark: TRect;
+  RRect, RRectXMark, RRectBtn: TRect;
   NColorFont: TColor;
   ElemType: TATTabElemType;
   Data: TATTabData;
   NFontStyle: TFontStyles;
   bMouseOver, bMouseOverX: boolean;
   Info: TATTabPaintInfo;
+  PntMouse: TPoint;
   i: integer;
 begin
   FActualMultiline:= (FOptPosition in [atpLeft, atpRight]) or FOptMultiline;
 
   ElemType:= aeBackground;
   RRect:= ClientRect;
+  bMouseOver:= false;
+  bMouseOverX:= false;
 
   if not ATTabsStretchDrawEnabled then
     FLastSpaceSide:= 0
@@ -2584,14 +2657,32 @@ begin
     FLastSpaceSide:= 0;
 
   //update index here, because user can add/del tabs by keyboard
-  with ScreenToClient(Mouse.CursorPos) do
-    FTabIndexOver:= GetTabAt(X, Y, bMouseOverX);
+  PntMouse:= ScreenToClient(Mouse.CursorPos);
+  if not PtInRect(RRect, PntMouse) then
+    FTabIndexOver:= -1
+  else
+    FTabIndexOver:= GetTabAt(PntMouse.X, PntMouse.Y, bMouseOverX);
 
   FLastOverIndex:= FTabIndexOver;
   FLastOverX:= bMouseOverX;
 
   FRealIndentLeft:= DoScale(FOptSpaceInitial) + GetButtonsWidth(FButtonsLeft);
   FRealIndentRight:= DoScale(FOptSpaceInitial) + GetButtonsWidth(FButtonsRight);
+
+  if FActualMultiline then
+  begin
+    RRectBtn:= GetRectOfButtonIndex(0, true);
+    FRealIndentTop:= RRectBtn.Bottom;
+    FRealIndentBottom:= 0;
+  end
+  else
+  begin
+    FRealIndentTop:= 0;
+    FRealIndentBottom:= 0;
+  end;
+
+  FRealMaxVisibleX:= Width - FRealIndentRight + FOptSpaceInitial - FOptSpaceSide;
+  FRealMaxVisibleY:= Height - FRealIndentBottom;
 
   FRectArrowLeft:= GetRectOfButton(atbScrollLeft);
   FRectArrowRight:= GetRectOfButton(atbScrollRight);
@@ -2803,35 +2894,69 @@ var
   D: TATTabData;
   R: TRect;
   N: integer;
+  Pnt: TPoint;
+  bOverX, bRightSide: boolean;
+  NTo: integer;
 begin
-  N := FTabIndexDrop;
-  if (N < 0) or (N = TabIndex) then
-    Exit;
-  //if N<>FTabIndex then
+  if not _IsDrag then Exit;
+
+  N:= FTabIndexDrop;
+
+  //when drag-dropping tab to another ATTabs (CudaText with 6 groups) FTabIndexDrop in target control is -1
+  if N<0 then
   begin
-    D:= GetTabData(N);
-    if D=nil then Exit;
-    R:= GetRectScrolled(D.TabRect);
-
-    case FOptPosition of
-      atpTop,
-      atpBottom:
-        begin
-          R.Left:= IfThen(N<=FTabIndex, R.Left, R.Right);
-          R.Left:= R.Left - DoScale(FOptDropMarkSize) div 2;
-          R.Right:= R.Left + DoScale(FOptDropMarkSize);
-        end;
-      else
-        begin
-          R.Top:= IfThen(N<=FTabIndex, R.Top, R.Bottom);
-          R.Top:= R.Top  - DoScale(FOptDropMarkSize) div 2;
-          R.Bottom:= R.Top + DoScale(FOptDropMarkSize);
-        end;
-    end;
-
-    C.Brush.Color:= FColorDropMark;
-    C.FillRect(R);
+    Pnt:= ScreenToClient(Mouse.CursorPos);
+    N:= GetTabAt(Pnt.X, Pnt.Y, bOverX, true);
   end;
+
+  //Simba: no mark where the drop would not move the tab (same checks as DragDrop and DoTabDrop);
+  //FMouseDown is only set in the control the drag started from
+  if FMouseDown then
+  begin
+    if (N<0) and (N<>cTabIndexPlus) and (N<>cTabIndexEmptyArea) then Exit;
+    NTo:= N;
+    if not IsIndexOk(NTo) then
+      NTo:= TabCount-1
+    else
+    if NTo>FTabIndex then
+      Dec(NTo);
+    if NTo=FTabIndex then Exit;
+  end;
+
+  if N<0 then //includes all user-buttons, plus-button, close-button, empty area
+  begin
+    N:= TabCount-1;
+    bRightSide:= true;
+  end
+  else
+  begin
+    bRightSide:= false;
+  end;
+
+  D:= GetTabData(N);
+  if D=nil then Exit;
+  R:= GetRectScrolled(D.TabRect);
+
+  case FOptPosition of
+    atpTop,
+    atpBottom:
+      begin
+        if bRightSide then
+          R.Left:= R.Right;
+        R.Left:= R.Left - DoScale(FOptDropMarkSize) div 2;
+        R.Right:= R.Left + DoScale(FOptDropMarkSize);
+      end;
+    else
+      begin
+        if bRightSide then
+          R.Top:= R.Bottom;
+        R.Top:= R.Top - DoScale(FOptDropMarkSize) div 2;
+        R.Bottom:= R.Top + DoScale(FOptDropMarkSize);
+      end;
+  end;
+
+  C.Brush.Color:= FColorDropMark;
+  C.FillRect(R);
 end;
 
 
@@ -2861,7 +2986,7 @@ end;
 
 procedure TATTabs.DoPaintScrollMark(C: TCanvas);
 var
-  NPos, NSize, NIndent: integer;
+  NPos, NSize: integer;
   R: TRect;
 begin
   if not FScrollingNeeded then exit;
@@ -2869,14 +2994,14 @@ begin
   if not FActualMultiline then
   begin
     NPos:= GetMaxScrollPos;
-    NSize:= Width - FRealIndentLeft - FRealIndentRight;
+    NSize:= Width {- FRealIndentLeft - FRealIndentRight};
 
     if NPos>0 then
     begin
       R.Top:= IfThen(FOptPosition=atpBottom, DoScale(FOptTabHeight) + DoScale(FOptSpacer), 0);
       R.Bottom:= R.Top + DoScale(FOptScrollMarkSizeY);
 
-      R.Left:= FRealIndentLeft +
+      R.Left:= {FRealIndentLeft +}
         Max(0, Min(
           NSize-DoScale(FOptScrollMarkSizeX),
           Int64(FScrollPos) * (NSize-DoScale(FOptScrollMarkSizeX)) div NPos
@@ -2889,13 +3014,13 @@ begin
   end
   else
   begin
-    NIndent:= GetInitialVerticalIndent;
+    //NIndent:= GetInitialVerticalIndent;
     NPos:= GetMaxScrollPos;
-    NSize:= Height-NIndent;
+    NSize:= Height {- NIndent};
 
     if NPos>0 then
     begin
-      R.Top:= NIndent +
+      R.Top:= {NIndent +}
         Max(0, Min(
           NSize - DoScale(FOptScrollMarkSizeX),
           Int64(FScrollPos) * (NSize-DoScale(FOptScrollMarkSizeX)) div NPos
@@ -2945,17 +3070,20 @@ begin
 end;
 
 
-function TATTabs.GetTabAt(AX, AY: integer; out APressedX: boolean): integer;
+function TATTabs.GetTabAt(AX, AY: integer; out APressedX: boolean;
+  AForDragDrop: boolean=false): integer;
 var
+  VisTabs: TStringList;
   Pnt: TPoint;
-  RectTab: TRect;
-  D: TATTabData;
+  RectTab, RectNext: TRect;
+  Data, DataNext: TATTabData;
   ok: boolean;
-  i: integer;
+  NCount, L, R, M: integer;
 begin
   Result:= cTabIndexNone;
   APressedX:= false;
   Pnt:= Point(AX, AY);
+  NCount:= TabCount;
 
   if PtInRect(FRectArrowLeft, Pnt) then
   begin
@@ -3017,41 +3145,7 @@ begin
     Exit
   end;
 
-  //normal tab?
-  for i:= 0 to TabCount-1 do
-  begin
-    D:= GetTabData(i);
-    if D=nil then Continue;
-    if not D.TabVisible then Continue;
-
-    RectTab:= GetRectScrolled(D.TabRect);
-    if RectTab=cRect0 then Continue;
-
-    //support drag-drop into area between tabs
-    //we need to increase RectTab, because it doesn't contain inter-tab area
-    if FOptPosition in [atpTop, atpBottom] then
-      Dec(RectTab.Left, DoScale(FOptSpaceBetweenTabs))
-    else
-      Dec(RectTab.Top, DoScale(FOptSpaceBetweenTabs));
-
-    if FActualMultiline then
-    begin
-      if RectTab.Top>Pnt.Y then Break;
-    end
-    else
-    begin
-      if RectTab.Left>Pnt.X then Break;
-    end;
-
-    if PtInRect(RectTab, Pnt) then
-    begin
-      Result:= i;
-      APressedX:= D.TabVisibleX and PtInRect(GetRectScrolled(D.TabRectX), Pnt);
-      Exit;
-    end;
-  end;
-
-  //plus tab?
+  //plus pseudo-tab?
   if FOptShowPlusTab then
     if PtInRect(FRectTabPlus_Scrolled, Pnt) then
     begin
@@ -3073,7 +3167,82 @@ begin
       Exit;
     end;
   end;
+
+  //normal tab?
+  VisTabs:= TStringList.Create;
+  VisTabs.Capacity:= NCount; //makes less mem reallocs
+  for L:= 0 to NCount-1 do
+  begin
+    Data:= GetTabData(L);
+    if Assigned(Data) and Data.TabVisible and (Data.TabRect<>cRect0) then
+      VisTabs.AddObject(IntToStr(L), Data);
+  end;
+
+  try
+    L:= 0;
+    R:= VisTabs.Count-1;
+    while (L<=R) do
+    begin
+      M:= (L+R+1) div 2;
+      Data:= TATTabData(VisTabs.Objects[M]);
+      if Data=nil then Break;
+
+      RectTab:= GetRectScrolled(Data.TabRect);
+
+      //support drag-drop into area between tabs
+      //we need to increase RectTab, because it doesn't contain inter-tab area
+      if FOptPosition in [atpTop, atpBottom] then
+        Dec(RectTab.Left, DoScale(FOptSpaceBetweenTabs))
+      else
+        Dec(RectTab.Top, DoScale(FOptSpaceBetweenTabs));
+
+      if PtInRect(RectTab, Pnt) then
+      begin
+        Result:= StrToIntDef(VisTabs[M], -1);
+        APressedX:= Data.TabVisibleX and PtInRect(GetRectScrolled(Data.TabRectX), Pnt);
+        if AForDragDrop then
+          //position is over right-half of tab?
+          if PtInRect(Rect((RectTab.Left+RectTab.Right) div 2, RectTab.Top, RectTab.Right, RectTab.Bottom), Pnt) then
+          begin
+            if (Result+1=NCount) then
+            begin
+              Result:= cTabIndexPlus;
+              APressedX:= false;
+            end
+            else
+            if (Result+1<NCount) then
+            begin
+              DataNext:= GetTabData(Result+1);
+              if Assigned(DataNext) and DataNext.TabVisible then
+              begin
+                RectNext:= GetRectScrolled(DataNext.TabRect);
+                if (RectNext.Top=RectTab.Top) and (RectNext.Left>=RectTab.Right) then
+                begin
+                  Result:= Result+1;
+                  APressedX:= false;
+                end;
+              end;
+            end;
+          end;
+          Break;
+      end;
+
+      if (AY>=RectTab.Bottom) then
+        L:= M+1
+      else
+      if (AY<RectTab.Top) then
+        R:= M-1
+      else
+      if (AX>=RectTab.Right) then
+        L:= M+1
+      else
+        R:= M-1;
+    end;
+  finally
+    FreeAndNil(VisTabs);
+  end;
 end;
+
 
 procedure TATTabs.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: integer);
 var
@@ -3091,29 +3260,36 @@ begin
   FMouseDown:= false;
   FMouseDownDbl:= false;
   FMouseDownRightBtn:= false;
+  FMouseDownOnTabCanBeDragged:= false;
   FMouseDragBegins:= false;
   Cursor:= crDefault;
   Screen.Cursor:= crDefault;
   FTabIndexDrop:= -1;
   FTabIndexDropOld:= -1;
 
+  if Assigned(FTimerScroll) then
+    FTimerScroll.Enabled:= false;
+
   if bDblClick then
   begin
     if Assigned(FOnTabDblClick) and (FTabIndexOver>=0) then
       FOnTabDblClick(Self, FTabIndexOver);
 
-    if FOptMouseDoubleClickClose and (FTabIndexOver>=0) then
-      DeleteTab(FTabIndexOver, true, true)
+    if FOptMouseDoubleClickClose and (FTabIndexOver>=0) and (not FMouseDownThenTabsScrolled) then
+      DeleteTab(FTabIndexOver, true, true, aocDefault, adrDoubleClick)
     else
     if FOptMouseDoubleClickPlus and (FTabIndexOver=cTabIndexEmptyArea) then
       if Assigned(FOnTabPlusClick) then
         FOnTabPlusClick(Self);
+
+    FMouseDownThenTabsScrolled:= false;
     Exit
   end;
 
   if bClick then
   begin
     DoHandleClick;
+    FMouseDownThenTabsScrolled:= false;
     Invalidate;
     Exit
   end;
@@ -3129,15 +3305,40 @@ begin
   FMouseDownPnt:= Point(X, Y);
   FMouseDownButton:= Button;
   FMouseDownShift:= Shift;
+  FMouseDownOnPassiveTab:= false;
   FMouseDragBegins:= false;
 
   FTabIndexOver:= GetTabAt(X, Y, bOverX);
 
+  FMouseDownOnTabCanBeDragged:= IsIndexOk(FTabIndexOver) and not bOverX;
+
   if Button=mbLeft then
-    //activate tab only if not X clicked
+  begin
     if not bOverX then
       //if TabIndex<>FTabIndexOver then //with this check, CudaText cannot focus active tab in passive tab-group
+      begin
+        FMouseDownOnPassiveTab:= TabIndex<>FTabIndexOver;
         TabIndex:= FTabIndexOver;
+      end;
+
+    case FTabIndexOver of
+      cTabIndexArrowScrollLeft,
+      cTabIndexArrowScrollRight:
+        begin
+          FTimerScrollToRight:= FTabIndexOver=cTabIndexArrowScrollRight;
+          if not Assigned(FTimerScroll) then
+          begin
+            FTimerScroll:= TTimer.Create(Self);
+            FTimerScroll.Enabled:= false;
+            FTimerScroll.OnTimer:= TimerHorzScrollTick;
+          end;
+          FTimerScroll.Enabled:= false;
+          FTimerScroll.Interval:= FOptScrollTimerInverval;
+          TimerHorzScrollTick(nil);
+          FTimerScroll.Enabled:= true;
+        end;
+    end;
+  end;
 
   Invalidate;
 end;
@@ -3153,7 +3354,7 @@ begin
   begin
     if FOptMouseMiddleClickClose then
       if FTabIndexOver>=0 then
-        DeleteTab(FTabIndexOver, true, true);
+        DeleteTab(FTabIndexOver, true, true, aocDefault, adrMiddleClick);
     Exit;
   end;
 
@@ -3167,12 +3368,6 @@ begin
           Invalidate;
           ShowTabMenu;
         end;
-
-      cTabIndexArrowScrollLeft:
-        DoScrollLeft;
-
-      cTabIndexArrowScrollRight:
-        DoScrollRight;
 
       cTabIndexUser0:
         DoClickUser(0);
@@ -3199,22 +3394,26 @@ begin
           Action:= aocDefault;
           if Assigned(FOnTabGetCloseAction) then
             FOnTabGetCloseAction(Self, Action);
-          DeleteTab(FTabIndex, true, true, Action);
+          DeleteTab(FTabIndex, true, true, Action, adrClickOnXButton);
         end
 
       else
         begin
+          //fix https://github.com/Alexey-T/CudaText/discussions/6227
+          if (OptShowXButtons=TATTabShowClose.atbxShowActive) and FMouseDownOnPassiveTab then
+            exit;
+
           D := GetTabData(FTabIndexOver);
           if Assigned(D) and D.TabVisibleX then
           begin
             R := GetRectScrolled(D.TabRectX);
 
-            if PtInRect(R, FMouseDownPnt) then
+            if PtInRect(R, FMouseDownPnt) and (not FMouseDownThenTabsScrolled) then
             begin
               FIsClickingCloseButton := True;
               try
                 EndDrag(false);
-                DeleteTab(FTabIndexOver, true, true);
+                DeleteTab(FTabIndexOver, true, true, aocDefault, adrClickOnXIcon);
               finally
                 FIsClickingCloseButton := False;
               end;
@@ -3230,6 +3429,17 @@ var
   P: TPoint;
   D: TATTabData;
 begin
+  if _IsDrag then
+  begin
+    CancelDrag;
+    Invalidate;
+    exit;
+  end;
+
+  if FOptMouseRightClickActivatesTab then
+    if IsIndexOk(FTabIndexOver) then
+      TabIndex:= FTabIndexOver;
+
   if (FTabIndex=FTabIndexOver) then // to check if click was processed as a valid click on a tab
   begin
     D:= GetTabData(FTabIndex);
@@ -3249,7 +3459,7 @@ type
 
 procedure TATTabs.MouseMove(Shift: TShiftState; X, Y: integer);
 var
-  bOverX: boolean;
+  bOverX, bOverX2: boolean;
   Data: TATTabData;
 begin
   inherited;
@@ -3262,7 +3472,11 @@ begin
 
   // LCL dragging with DragMode=automatic is started too early.
   // so use DragMode=manual and DragStart.
-  if OptMouseDragEnabled and FMouseDown and (FMouseDownButton=mbLeft) and (not _IsDrag) and (GetTabAt(FMouseDownPnt.X,FMouseDownPnt.Y,bOverX) >= 0) then
+  if OptMouseDragEnabled and
+     FMouseDown and
+     FMouseDownOnTabCanBeDragged and
+     (FMouseDownButton=mbLeft) and
+     not _IsDrag then
   begin
     BeginDrag(false, Mouse.DragThreshold);
     {$ifdef fpc}
@@ -3274,51 +3488,24 @@ begin
   end;
 
   FTabIndexOver:= GetTabAt(X, Y, bOverX);
-  if (FTabIndexOver <> cTabIndexEmptyArea) then
-    FTabIndexDrop := FTabIndexOver;
+  if _IsDrag then
+    FTabIndexDrop:= GetTabAt(X, Y, bOverX2, true);
+  //Application.MainForm.Caption:= 'TabIndexDrop (MouseMove): '+IntToStr(FTabIndexDrop);
+
   if FTabIndexOver=cTabIndexNone then exit;
   Data:= nil;
 
+  if bOverX then
+    FTabIndexHinted:= cTabIndexCloseBtn
+  else
+    FTabIndexHinted:= FTabIndexOver;
+
   if ShowHint then
   begin
-    if bOverX then
-      FTabIndexHinted:= cTabIndexCloseBtn
-    else
-      FTabIndexHinted:= FTabIndexOver;
-
     if FTabIndexHinted<>FTabIndexHintedPrev then
     begin
       FTabIndexHintedPrev:= FTabIndexHinted;
-      Hint:= '';
-      case FTabIndexHinted of
-        cTabIndexPlus,
-        cTabIndexPlusBtn:
-          Hint:= FHintForPlus;
-        cTabIndexArrowScrollLeft:
-          Hint:= FHintForArrowLeft;
-        cTabIndexArrowScrollRight:
-          Hint:= FHintForArrowRight;
-        cTabIndexArrowMenu:
-          Hint:= FHintForArrowMenu;
-        cTabIndexCloseBtn:
-          Hint:= FHintForX;
-        cTabIndexUser0:
-          Hint:= FHintForUser0;
-        cTabIndexUser1:
-          Hint:= FHintForUser1;
-        cTabIndexUser2:
-          Hint:= FHintForUser2;
-        cTabIndexUser3:
-          Hint:= FHintForUser3;
-        cTabIndexUser4:
-          Hint:= FHintForUser4;
-        0..10000:
-          begin
-            Data:= GetTabData(FTabIndexOver);
-            if Assigned(Data) and (Data.TabHint<>'') then
-              Hint:= Data.TabHint;
-          end;
-      end; //case
+      ApplyTabHintToControlHint(FTabIndexHinted, Data, false);
 
       if Hint<>'' then
         Application.ActivateHint(Mouse.CursorPos)
@@ -3342,10 +3529,49 @@ begin
   end;
 end;
 
+procedure TATTabs.ApplyTabHintToControlHint(ATabIndex: integer; var AData: TATTabData; AResetLastIndex: boolean);
+begin
+  if AResetLastIndex then
+    FTabIndexHintedPrev:= cTabIndexNone;
+
+  case ATabIndex of
+    cTabIndexPlus,
+    cTabIndexPlusBtn:
+      Hint:= FHintForPlus;
+    cTabIndexArrowScrollLeft:
+      Hint:= FHintForArrowLeft;
+    cTabIndexArrowScrollRight:
+      Hint:= FHintForArrowRight;
+    cTabIndexArrowMenu:
+      Hint:= FHintForArrowMenu;
+    cTabIndexCloseBtn:
+      Hint:= FHintForX;
+    cTabIndexUser0:
+      Hint:= FHintForUser0;
+    cTabIndexUser1:
+      Hint:= FHintForUser1;
+    cTabIndexUser2:
+      Hint:= FHintForUser2;
+    cTabIndexUser3:
+      Hint:= FHintForUser3;
+    cTabIndexUser4:
+      Hint:= FHintForUser4;
+    0..10000:
+      begin
+        AData:= GetTabData(ATabIndex);
+        if Assigned(AData) then
+          Hint:= AData.TabHint
+        else
+          Hint:= '';
+      end;
+    else
+      Hint:= '';
+  end; //case
+end;
+
 function TATTabs.DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean;
 var
-  bToRight: boolean;
-  bSwitchTab: boolean;
+  bToRight, bSwitchTab, bOverX, bOverX2: boolean;
 begin
   Result:= false;
   bSwitchTab:= false;
@@ -3387,12 +3613,25 @@ begin
       DoScrollLeft;
   end;
 
+  FTabIndexOver:= GetTabAt(MousePos.X, MousePos.Y, bOverX);
+  FTabIndexDrop:= GetTabAt(MousePos.X, MousePos.Y, bOverX2, true);
+  //Application.MainForm.Caption:= 'TabIndexDrop (MouseWheel): '+IntToStr(FTabIndexDrop);
+
   Result:= true;
 end;
 
 procedure TATTabs.Resize;
 begin
   inherited;
+
+  //issue #6730 (same fix as TATButton.Resize in atbuttons.pas): LCL's
+  //DoAllAutoSize->CallAllOnResize calls Resize on every child of the
+  //autosized subtree even when its bounds did NOT change. Only a real
+  //size change must repaint all tabs.
+  if (FLastResizeW=Width) and (FLastResizeH=Height) then exit;
+  FLastResizeW:= Width;
+  FLastResizeH:= Height;
+
   FTabsResized:= true;
 
   if Assigned(FBitmap) then
@@ -3404,7 +3643,7 @@ begin
 
   //auto-scroll tabs to right when width is shrinked
   if FScrollPos>0 then
-    FScrollPos:= Min(FScrollPos, GetMaxScrollPos);
+    SetScrollPos(Min(FScrollPos, GetMaxScrollPos));
 
   Invalidate;
 end;
@@ -3475,85 +3714,129 @@ begin
     FOnTabMove(Self, -1, AIndex);
 end;
 
+procedure TATTabs.IncrementTabIndexUntilVisible(var AIndex: integer; AIncrement: integer);
+var
+  Data: TATTabData;
+begin
+  repeat
+    Inc(AIndex, AIncrement);
+    if not IsIndexOk(AIndex) then Break;
+    Data:= GetTabData(AIndex);
+    if Data=nil then Break;
+    if Data.TabVisible then Break;
+  until false;
+end;
+
 function TATTabs.DeleteTab(AIndex: integer;
   AAllowEvent, AWithCancelBtn: boolean;
-  AAction: TATTabActionOnClose=aocDefault): boolean;
+  AAction: TATTabActionOnClose=aocDefault;
+  AReason: TATTabDeletionReason=adrNone): boolean;
   //
   procedure _ActivateRightTab;
+  var
+    NIndex: integer = -1;
+    bDisableEvent: boolean = false;
   begin
     if FTabIndex>AIndex then
-      SetTabIndexEx(FTabIndex-1, true)
+    begin
+      NIndex:= FTabIndex;
+      IncrementTabIndexUntilVisible(NIndex, -1);
+      bDisableEvent:= true;
+    end
     else
     if (FTabIndex=AIndex) and (FTabIndex>0) and (FTabIndex>=TabCount) then
-      SetTabIndex(FTabIndex-1)
+    begin
+      NIndex:= FTabIndex;
+      IncrementTabIndexUntilVisible(NIndex, -1);
+    end
     else
     if FTabIndex=AIndex then
-      SetTabIndex(FTabIndex);
+    begin
+      NIndex:= FTabIndex-1;
+      IncrementTabIndexUntilVisible(NIndex, 1);
+    end
+    else
+      Exit;
+    if IsIndexOk(NIndex) then
+      SetTabIndexEx(NIndex, bDisableEvent);
   end;
   //
   procedure _ActivateRecentTab;
   var
-    Idx, i: integer;
+    NIndex, i: integer;
     Tick, TickMax: Int64;
   begin
     TickMax:= 0;
-    Idx:= -1;
+    NIndex:= -1;
     for i:= 0 to TabCount-1 do
     begin
       Tick:= GetTabTick(i);
       if Tick>TickMax then
       begin
         TickMax:= Tick;
-        Idx:= i;
+        NIndex:= i;
       end;
     end;
-    if Idx>=0 then
-      SetTabIndex(Idx)
+    if NIndex>=0 then
+    begin
+      Dec(NIndex);
+      IncrementTabIndexUntilVisible(NIndex, 1);
+      if IsIndexOk(NIndex) then
+        SetTabIndex(NIndex);
+    end
     else
       _ActivateRightTab;
   end;
   //
 var
-  CanClose, CanContinue: boolean;
+  bCanClose, bCanContinue: boolean;
+  NTabIndexBefore: integer;
   NMax: integer;
 begin
-  FTabsChanged:= true;
+  FTabDeletionReason:= AReason;
   FMouseDown:= false;
 
   if AAllowEvent then
   begin
-    CanClose:= true;
-    CanContinue:= AWithCancelBtn;
+    bCanClose:= true;
+    bCanContinue:= AWithCancelBtn;
 
     if Assigned(FOnTabClose) then
-      FOnTabClose(Self, AIndex, CanClose, CanContinue);
+      FOnTabClose(Self, AIndex, bCanClose, bCanContinue);
 
-    if AWithCancelBtn and not CanContinue then
+    if AWithCancelBtn and not bCanContinue then
       begin Result:= false; Exit end;
-    if not CanClose then
+    if not bCanClose then
       begin Result:= true; Exit end;
   end;
 
   if IsIndexOk(AIndex) then
   begin
+    FTabsChanged:= true;
+    NTabIndexBefore:= FTabIndex;
     FTabIndexHinted:= cTabIndexNone;
     FTabIndexHintedPrev:= cTabIndexNone;
 
     FTabList.Delete(AIndex);
 
-    if AAction=aocDefault then
-      AAction:= FOptWhichActivateOnClose;
-
-    case AAction of
-      aocNone:
-        begin end;
-      aocRight:
-        _ActivateRightTab;
-      aocRecent:
-        _ActivateRecentTab;
-      else
-        _ActivateRightTab;
-    end;
+    if NTabIndexBefore=AIndex then
+    begin
+      if AAction=aocDefault then
+        AAction:= FOptWhichActivateOnClose;
+      case AAction of
+        aocNone:
+          begin end;
+        aocRight:
+          _ActivateRightTab;
+        aocRecent:
+          _ActivateRecentTab;
+        else
+          _ActivateRightTab;
+      end;
+    end
+    else
+    if NTabIndexBefore>AIndex then
+      Dec(FTabIndex);
 
     //if lot of tabs were opened, and closed last tab, need to scroll all tabs righter
     NMax:= GetMaxScrollPos;
@@ -3621,6 +3904,7 @@ begin
       if Assigned(FOnTabClick) then
         FOnTabClick(Self);
 
+      //Simba relies on it not firing when the index is unchanged
       if Assigned(FOnTabChanged) and bTabChanged then
         FOnTabChanged(Self);
     end;
@@ -3637,10 +3921,16 @@ begin
     // tab or - if there are none - to the first
     if AIndex=TabIndex then
     begin
-      if IsIndexOk(AIndex+1) then
-        SetTabIndex(AIndex+1)
+      IncrementTabIndexUntilVisible(AIndex, 1);
+      if IsIndexOk(AIndex) then
+        SetTabIndex(AIndex)
       else
-        SetTabIndex(0);
+      begin
+        AIndex:= -1;
+        IncrementTabIndexUntilVisible(AIndex, 1);
+        if IsIndexOk(AIndex) then
+          SetTabIndex(AIndex);
+      end;
     end;
   end;
 end;
@@ -3664,9 +3954,22 @@ begin
 end;
 
 {$ifdef windows}
-//needed to remove flickering on resize and mouse-over
-procedure TATTabs.WMEraseBkgnd(var Message: TMessage);
+procedure TATTabs.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
 begin
+  //to avoid flickering with white on app startup
+  if ATTabsEraseBkgnd and (Message.DC<>0) then
+  begin
+    Brush.Color:= ColorBg;
+    R.Left:= 0;
+    R.Top:= 0;
+    R.Width:= Width;
+    R.Height:= Height;
+    Windows.FillRect(Message.DC, R, Brush.Reference.Handle);
+  end;
+
+  //to remove flickering on resize and mouse-over
   Message.Result:= 1;
 end;
 {$endif}
@@ -3724,23 +4027,28 @@ var
   NPos, i: integer;
 begin
   NPos:= GetButtonsEdgeCoord(AtLeft);
+  Result.Left:= NPos;
+  Result.Right:= NPos;
+
   if AtLeft then
   begin
-    for i:= 0 to AIndex do
-    begin
-      Result.Left:= NPos;
-      Result.Right:= Result.Left+FButtonsLeft[i].Size;
-      NPos:= Result.Right;
-    end;
+    if (AIndex>=0) and (AIndex<Length(FButtonsLeft)) then
+      for i:= 0 to AIndex do
+      begin
+        Result.Left:= NPos;
+        Result.Right:= Result.Left+FButtonsLeft[i].Size;
+        NPos:= Result.Right;
+      end;
   end
   else
   begin
-    for i:= 0 to AIndex do
-    begin
-      Result.Right:= NPos;
-      Result.Left:= Result.Right-FButtonsRight[i].Size;
-      NPos:= Result.Left;
-    end;
+    if (AIndex>=0) and (AIndex<Length(FButtonsRight)) then
+      for i:= 0 to AIndex do
+      begin
+        Result.Right:= NPos;
+        Result.Left:= Result.Right-FButtonsRight[i].Size;
+        NPos:= Result.Left;
+      end;
   end;
 
   if FOptPosition in [atpTop, atpBottom] then
@@ -3813,6 +4121,7 @@ begin
       FTabMenu.Items.Add(mi);
     end;
   end;
+
   P:= Point(FRectArrowDown.Left, FRectArrowDown.Bottom);
   P:= ClientToScreen(P);
   FTabMenu.Popup(P.X, P.Y);
@@ -3856,7 +4165,10 @@ end;
 function TATTabs.GetTabVisibleX(AIndex: integer; const D: TATTabData): boolean;
 begin
   if Width<FOptMinimalWidthForSides then
-    exit(false);
+  begin
+    Result:= false;
+    exit;
+  end;
 
   case FOptShowXButtons of
     atbxShowNone:
@@ -3915,21 +4227,27 @@ end;
 procedure TATTabs.DoTabDrop;
 var
   NFrom, NTo: integer;
-  ACanDrop: boolean;
+  bCanDrop: boolean;
 begin
   NFrom:= FTabIndex;
   if not IsIndexOk(NFrom) then Exit;
   NTo:= FTabIndexDrop;
   if not IsIndexOk(NTo) then
-    NTo:= TabCount-1;
+    NTo:= TabCount-1
+  else
+  if NTo>NFrom then
+    Dec(NTo); //fix index if drop after current
+
   if NFrom=NTo then Exit;
 
-  ACanDrop:= true;
+  bCanDrop:= true;
   if Assigned(FOnTabDropQuery) then
-    FOnTabDropQuery(Self, NFrom, NTo, ACanDrop);
-  if not ACanDrop then Exit;
+    FOnTabDropQuery(Self, NFrom, NTo, bCanDrop);
+  if not bCanDrop then Exit;
 
   FTabList.Items[NFrom].Index:= NTo;
+  if Assigned(FBitmap) then
+    UpdateTabRects(FBitmap.Canvas); //fixing wrong scroll pos after drop after MouseWheel
   SetTabIndex(NTo);
 
   if Assigned(FOnTabMove) then
@@ -3967,7 +4285,7 @@ end;
 
 procedure TATTabs.DoTabDropToOtherControl(ATarget: TControl; const APnt: TPoint);
 var
-  ATabs: TATTabs;
+  TargetTabs: TATTabs;
   NTab, NTabTo: integer;
   Data: TATTabData;
   P: TPoint;
@@ -3985,30 +4303,30 @@ begin
     Exit;
   end;  
 
-  ATabs:= ATarget as TATTabs;
-  if not ATabs.OptMouseDragEnabled then Exit;
+  TargetTabs:= ATarget as TATTabs;
+  if not TargetTabs.OptMouseDragEnabled then Exit;
 
   NTab:= FTabIndex;
-  NTabTo:= ATabs.GetTabAt(APnt.X, APnt.Y, bOverX); //-1 is allowed
+  NTabTo:= TargetTabs.GetTabAt(APnt.X, APnt.Y, bOverX, true); //-1 is allowed
 
   Data:= GetTabData(NTab);
   if Data=nil then Exit;
 
-  ATabs.AddTab(NTabTo, Data);
+  TargetTabs.AddTab(NTabTo, Data);
 
   //correct TabObject parent
   if Data.TabObject is TWinControl then
     if (Data.TabObject as TWinControl).Parent = Self.Parent then
-      (Data.TabObject as TWinControl).Parent:= ATabs.Parent;
+      (Data.TabObject as TWinControl).Parent:= TargetTabs.Parent;
 
   //delete old tab (don't call OnTabClose)
-  DeleteTab(NTab, false{AllowEvent}, false);
+  DeleteTab(NTab, false{AllowEvent}, false, aocDefault, adrDragDrop);
 
   //activate dropped tab
   if NTabTo<0 then
-    ATabs.TabIndex:= ATabs.TabCount-1
+    TargetTabs.TabIndex:= TargetTabs.TabCount-1
   else
-    ATabs.TabIndex:= NTabTo;
+    TargetTabs.TabIndex:= NTabTo;
 end;
 
 function TATTabs.GetTabTick(AIndex: integer): Int64;
@@ -4066,11 +4384,11 @@ end;
 procedure TATTabs.DragOver(Source: TObject; X, Y: integer; State: TDragState;
   var Accept: Boolean);
 var
-  Limit: integer;
-  IsX: Boolean;
+  NIndex, Limit: integer;
+  bOverX: Boolean;
 begin
   //this is workaround for too early painted drop-mark (vertical red line)
-  if (not FMouseDragBegins) and (GetTabAt(FMouseDownPnt.X,FMouseDownPnt.Y, IsX) >= 0) then
+  if (not FMouseDragBegins) and (GetTabAt(FMouseDownPnt.X, FMouseDownPnt.Y, bOverX) >= 0) then
   begin
     Limit:= Mouse.DragThreshold;
     FMouseDragBegins:= (Abs(X-FMouseDownPnt.X)>=Limit) or (Abs(Y-FMouseDownPnt.Y)>=Limit);
@@ -4078,21 +4396,30 @@ begin
 
   if Source is TATTabs then
   begin
-    Accept:=
-      FOptMouseDragEnabled and
-      FOptMouseDragOutEnabled and
-      ((Source<>Self) or IsDraggingAllowed);
+    if Source=Self then
+      Accept:= FOptMouseDragEnabled and IsDraggingAllowed
+    else
+      Accept:= FOptMouseDragEnabled and FOptMouseDragOutEnabled and TATTabs(Source).OptMouseDragOutEnabled;
 
     // Delphi 7 don't call MouseMove during dragging
     {$ifndef fpc}
     if Accept then
     begin
-      FTabIndexDrop:= GetTabAt(X, Y, IsX);
+      FTabIndexDrop:= GetTabAt(X, Y, bOverX, true);
     end;
     {$endif}
 
     if Accept then
       Invalidate;
+  end
+  else
+  if Source is TCustomControl then
+  begin
+    //support drag-drop of text from TATSynEdit
+    Accept:= false;
+    NIndex:= GetTabAt(X, Y, bOverX, true);
+    if (NIndex>=0) and (TabIndex<>NIndex) then
+      TabIndex:= NIndex;
   end
   else
   begin
@@ -4161,7 +4488,14 @@ begin
   if FActualMultiline then
     Result:= R.Bottom
   else
-    Result:= R.Right;
+  begin
+    if FOptShowPlusTab then
+      Result:= R.Right
+    else
+      Result:= R.Left;
+    Dec(Result, FOptSpaceInitial);
+    Inc(Result, FOptSpaceSide);
+  end;
 end;
 
 function TATTabs.GetMaxScrollPos: integer;
@@ -4180,11 +4514,7 @@ var
   NPos: integer;
 begin
   NPos:= Max(0, FScrollPos-GetScrollPageSize);
-  if NPos<>FScrollPos then
-  begin
-    FScrollPos:= NPos;
-    Invalidate;
-  end;
+  SetScrollPos(NPos);
 end;
 
 procedure TATTabs.DoScrollRight;
@@ -4192,11 +4522,7 @@ var
   NPos: integer;
 begin
   NPos:= Min(GetMaxScrollPos, FScrollPos+GetScrollPageSize);
-  if NPos<>FScrollPos then
-  begin
-    FScrollPos:= NPos;
-    Invalidate;
-  end;
+  SetScrollPos(NPos);
 end;
 
 procedure TATTabs.DoPaintButtonPlus(C: TCanvas);
@@ -4670,6 +4996,7 @@ function TATTabs.IsTabVisible(AIndex: integer): boolean;
 var
   D: TATTabData;
   R: TRect;
+  W, H: integer;
 begin
   D:= GetTabData(AIndex);
   if D=nil then
@@ -4691,21 +5018,25 @@ begin
     exit
   end;
 
+  W:= Width;
+  H:= Height;
   R:= GetRectScrolled(R);
+
   if not FActualMultiline then
     Result:=
       (R.Left >= FRealIndentLeft) and
-      (R.Right < Width-FRealIndentRight)
+      (R.Right <= FRealMaxVisibleX)
   else
     Result:=
-      (R.Top >= FRealIndentLeft) and
-      (R.Bottom < Height-FRealIndentRight);
+      (R.Top >= FRealIndentTop) and
+      (R.Bottom <= FRealMaxVisibleY);
 end;
 
 procedure TATTabs.MakeVisible(AIndex: integer);
 var
   D: TATTabData;
   R: TRect;
+  NPos, NPosLow, NPosHigh, NMaxScrollPos: integer;
 begin
   //sometimes new tab has not updated Data.TabRect
   if FTabsChanged or FTabsResized then
@@ -4728,17 +5059,46 @@ begin
   if D=nil then exit;
   R:= D.TabRect;
 
-  if not FActualMultiline then
-    FScrollPos:= Min(GetMaxScrollPos, Max(0, R.Left - Width div 2))
-  else
-    FScrollPos:= Min(GetMaxScrollPos, Max(0, R.Top - Height div 2));
+  NMaxScrollPos:= GetMaxScrollPos;
 
-  Invalidate;
+  if not FActualMultiline then
+  begin
+    NPosLow:= R.Left - FRealIndentLeft - FOptSpaceSide;
+    NPosHigh:= R.Right - FRealMaxVisibleX;
+    if FOptShowPlusTab and (AIndex = TabCount-1) then
+      Inc(NPosHigh, FRectTabPlus_NotScrolled.Width + FOptSpaceSide);
+
+    if ScrollPos > NPosLow then
+      NPos:= NPosLow
+    else
+    if ScrollPos < NPosHigh then
+      NPos:= NPosHigh
+    else
+      NPos:= R.Left - Width div 2;
+  end
+  else
+  begin
+    NPosLow:= R.Top - FRealIndentTop;
+    NPosHigh:= R.Bottom - FRealMaxVisibleY;
+    if FOptShowPlusTab and (AIndex = TabCount-1) then
+      Inc(NPosHigh, FRectTabPlus_NotScrolled.Height);
+
+    if ScrollPos > NPosLow then
+      NPos:= NPosLow
+    else
+    if ScrollPos < NPosHigh then
+      NPos:= NPosHigh
+    else
+      NPos:= R.Top - Height div 2;
+  end;
+
+  SetScrollPos(Min(NMaxScrollPos, Max(0, NPos)));
+  FMouseDownThenTabsScrolled:= FMouseDown;
 end;
 
 procedure TATTabs.SetScrollPos(AValue: integer);
 begin
-  //user suggested to not limit ScrollPos
+  ////user suggested to not limit ScrollPos, so this was commented:
   //AValue:= Max(0, Min(GetMaxScrollPos, AValue) );
   if FScrollPos=AValue then exit;
   FScrollPos:= AValue;
@@ -4824,7 +5184,8 @@ begin
       }
     if FOptShowNumberPrefix<>'' then
       Result:= Result+Format(FOptShowNumberPrefix, [ATabIndex+1]);
-    Result:= Result+AData.TabCaptionFull;
+    //limit the max len, for len=15K chars
+    Result:= Result+Copy(AData.TabCaptionFull, 1, 300);
   end
   else
   begin
@@ -4839,6 +5200,15 @@ procedure TATTabs.UpdateTabTooltip;
 begin
   FTabIndexHintedPrev:= -1;
 end;
+
+procedure TATTabs.TimerHorzScrollTick(Sender: TObject);
+begin
+  if FTimerScrollToRight then
+    DoScrollRight
+  else
+    DoScrollLeft;
+end;
+
 
 initialization
   {$if defined(LCLQt5) or defined(LCLQt6) or defined(darwin)}
