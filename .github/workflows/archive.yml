@@ -36,6 +36,72 @@ jobs:
               console.log('Downloaded: ' + artifact.name);
             }
 
+      - name: Time
+        shell: bash
+        run: echo "BUILD_TIME=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Release (new archive)
+        continue-on-error: true
+        shell: bash
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          repo="Villavu/Simba-Build-Archive-New"
+          files="Simba_windows_i386.exe.zip Simba_windows_x86_64.exe.zip Simba_windows_x86_64_debug.exe.zip
+                 Simba_macos_x86_64.zip Simba_macos_aarch64.zip Simba_linux_x86_64.zip Simba_linux_aarch64.zip"
+
+          for f in $files; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Artifact '$f' not found. build.yml artifact names changed?"
+              exit 1
+            fi
+          done
+
+          branch="$BRANCH"
+          sha="$SHA"
+          commit=${sha::10}
+          date=$(date -u -d "@$BUILD_TIME" +"%Y/%m-%d")
+          tag="$(date -u -d "@$BUILD_TIME" +"%Y-%m-%d")-${branch//\//-}-$commit"
+          download="https://github.com/$repo/releases/download/$tag"
+
+          export GH_TOKEN="${{ secrets.API_TOKEN_GITHUB }}"
+
+          if gh release view "$tag" --repo "$repo" > /dev/null 2>&1; then
+            gh release upload "$tag" $files --repo "$repo" --clobber
+          else
+            gh release create "$tag" $files --repo "$repo" --target main --title "$date $branch $commit" \
+              --notes "Built from https://github.com/Villavu/Simba/commit/$sha"
+          fi
+
+          row="$date | $branch | [$commit](https://github.com/Villavu/Simba/commit/$commit) | "
+          row+="[Win32]($download/Simba_windows_i386.exe.zip) - "
+          row+="[Win64]($download/Simba_windows_x86_64.exe.zip) - "
+          row+="[Win64&nbsp;Debug]($download/Simba_windows_x86_64_debug.exe.zip)<br>"
+          row+="[Mac]($download/Simba_macos_x86_64.zip) - "
+          row+="[Mac Arm]($download/Simba_macos_aarch64.zip)<br>"
+          row+="[Linux]($download/Simba_linux_x86_64.zip) - "
+          row+="[Linux Arm]($download/Simba_linux_aarch64.zip)"
+
+          git config --global user.email "villavu-bot@users.noreply.github.com"
+          git config --global user.name "villavu-bot"
+          git clone --depth 1 "https://github.com/$repo" archive-new
+          cd archive-new
+
+          # Insert new row after the 6-line header
+          sed -i "6r /dev/stdin" README.md <<< "$row"
+
+          echo "$download/Simba_windows_i386.exe.zip"   > latest.win32
+          echo "$download/Simba_windows_x86_64.exe.zip" > latest.win64
+          echo "$download/Simba_linux_x86_64.zip"       > latest.linux64
+          echo "$download/Simba_linux_aarch64.zip"      > latest.linuxarm64
+          echo "$download/Simba_macos_x86_64.zip"       > latest.macintel
+          echo "$download/Simba_macos_aarch64.zip"      > latest.macarm64
+
+          git add README.md latest.*
+          git commit --message "$commit"
+          git push "https://${{ secrets.API_TOKEN_GITHUB }}@github.com/$repo"
+
       - name: Push
         shell: bash
         env:
@@ -45,13 +111,11 @@ jobs:
           git config --global http.postBuffer 500M
           git config --global user.email "villavu-bot@users.noreply.github.com"
           git config --global user.name "villavu-bot"
-          git clone --depth 1 https://github.com/Villavu/Simba-Build-Archive
+          # only the top level files (README.md, latest.*), not the old builds' zips
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/Villavu/Simba-Build-Archive
 
-          echo "Current repo (uncompressed) size:"
-          du -sh "Simba-Build-Archive" | awk '{print $1}'
-
-          date_year=$(date +"%Y")
-          date_month_day=$(date +"%m-%d")
+          date_year=$(date -u -d "@$BUILD_TIME" +"%Y")
+          date_month_day=$(date -u -d "@$BUILD_TIME" +"%m-%d")
 
           branch="$BRANCH"
           sha="$SHA"
@@ -70,6 +134,7 @@ jobs:
 
           cd Simba-Build-Archive
           dest="$date_year/$date_month_day $branch $commit"
+          git sparse-checkout add "$dest"
           mkdir -p "$dest"
           mv ../*.zip "$dest"
 
