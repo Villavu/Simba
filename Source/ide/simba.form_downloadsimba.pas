@@ -3,9 +3,7 @@
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
   --------------------------------------------------------------------------
-
-  Very simple downloader that parses the README here `https://github.com/Villavu/Simba-Build-Archive`
-  to quickly download different version to test.
+  Lists the builds in the README of https://github.com/Villavu/Simba-Build-Archive and downloads one next to Simba.
 }
 unit simba.form_downloadsimba;
 
@@ -14,82 +12,41 @@ unit simba.form_downloadsimba;
 interface
 
 uses
-  Classes, SysUtils, Forms, ComCtrls, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls, Zipper, syncobjs,
+  Classes, SysUtils, Forms, Controls, StdCtrls, ComCtrls, Graphics,
   simba.base,
   simba.ide_events,
-  simba.httpclient,
+  simba.ide_downloader,
   simba.component_treeview,
-  simba.component_buttonpanel,
   simba.component_button;
 
 type
-  TDownloaderFormNode = class(TTreeNode)
-  public
-    Commit: String;
-    Branch: String;
-    DownloadURL: String;
-  end;
-
-  TDownloader = class
-  protected
-    FUnZipper: TUnZipper;
-    FHttpClient: TSimbaHTTPClient;
-    FData: TMemoryStream;
-    FURL: String;
-    FCommit: String;
-    FFile: String;
-    FError: String;
-
-    FStatusLock: TCriticalSection;
-    FStatusTimer: TTimer;
-    FStatusLabel: TLabel;
-    FStatus: String;
-
-    procedure DoStatusTimer(Sender: TObject);
-    procedure DoDownloadProgress(Sender: TObject; URL, ContentType: String; Pos, Size: Int64);
-    procedure DoUnZipperInput(Sender: TObject; var Stream: TStream);
-    procedure DoUnZipOutput(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-
-    procedure Execute;
-    procedure Finished(Sender: TObject);
-  public
-    constructor Create(Node: TDownloaderFormNode; StatusLabel: TLabel); // non blocking - run on another thread
-    destructor Destroy; override; // automatically called once thread is finished
-  end;
-
   TSimbaDownloadSimbaForm = class(TForm)
-    Label1: TLabel;
-    Label2: TLabel;
-    Label3: TLabel;
-    Label4: TLabel;
-    Label5: TLabel;
-    Label6: TLabel;
-    Notebook1: TNotebook;
-    MainPage: TPage;
-    ErrorPage: TPage;
-    procedure FormCreate(Sender: TObject);
-    procedure FormShow(Sender: TObject);
-    procedure Label6Click(Sender: TObject);
-    procedure Label6MouseEnter(Sender: TObject);
-    procedure Label6MouseLeave(Sender: TObject);
-  private
-    FDefaultBranch: String;
-    FData: array of record
-      Date: String;
-      Branch: String;
-      Commit: String;
-      Downloads: TStringArray;
-    end;
+  protected
     FTreeView: TSimbaTreeView;
+    FAllBranches: TSimbaLabeledCheckButton;
     FStatusLabel: TLabel;
 
-    procedure DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
-    procedure DoGetNodeColor(Node: TTreeNode; var TheColor: TColor);
-    procedure DoTreeDoubleClick(Sender: TObject);
-    procedure DoCheckClick(Sender: TObject);
+    FReadme: TSimbaDownloader;
+    FBuild: TSimbaDownloader; // one at a time
+    FBuildCommit: String;     // '' when not downloading
+    FBuildFile: String;       // where the build was extracted to
 
-    procedure DoPopulate;
-    procedure DoPopulated(Sender: TObject);
+    procedure LoadBuilds;
+    procedure ShowReadmeError(Message: String);
+
+    procedure DoReadmeDone(Sender: TObject);
+    procedure DoBuildProgress(Sender: TObject; Done, Size: Int64);
+    function ExtractBuild(ZipFile: String): String;
+    procedure DoBuildDone(Sender: TObject);
+    procedure DoTreeDoubleClick(Sender: TObject);
+    procedure DoGetNodeFontStyle(Node: TTreeNode; var Style: TFontStyles);
+    procedure DoAllBranchesClick(Sender: TObject);
+    procedure DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
+
+    procedure DoShow; override;
+  public
+    constructor Create; reintroduce;
+    destructor Destroy; override;
   end;
 
 var
@@ -98,149 +55,246 @@ var
 implementation
 
 uses
-  ATCanvasPrimitives,
+  simba.initializations,
+  simba.dialog,
   simba.component_theme,
   simba.component_images,
+  simba.component_buttonpanel,
   simba.vartype_string,
   simba.fs,
-  simba.nativeinterface;
+  simba.zip;
 
 const
-  ARCHIVE_RAW_URL    = 'https://github.com/Villavu/Simba-Build-Archive/raw/main';
+  RELEASES_URL       = 'https://github.com/Villavu/Simba/releases';
+  ARCHIVE_URL        = 'https://github.com/Villavu/Simba-Build-Archive';
   ARCHIVE_README_URL = 'https://raw.githubusercontent.com/Villavu/Simba-Build-Archive/main/README.md';
 
-procedure TDownloader.DoStatusTimer(Sender: TObject);
-begin
-  FStatusLock.Enter();
-  FStatusLabel.Caption := FStatus;
-  FStatusLock.Leave();
-end;
+  // The README's has default branch in a comment: "Simba Build Archive<!--simba2000-->".
+  DEFAULT_BRANCH_PATTERN = '<!--(.+?)-->';
+  // Then a table row per build, such as:
+  //   2026/08-22 | simba2000 | [2591bfe121](https://...) | [Win32](https://...) - [Win64](https://...)
+  BUILD_PATTERN = '(?m-s)^(\S+) \| (\S+) \| \[(\w+)\]\(.*?\) \| (.+)$';
+  // Each download is a markdown link: "[Win64&nbsp;Debug](https://...)"
+  DOWNLOAD_PATTERN = '\[(.+?)\]\((.+?)\)';
 
-procedure TDownloader.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Pos, Size: Int64);
-begin
-  FStatusLock.Enter();
-  if (Size > 0) then
-    FStatus := 'Downloading: %.2f / %.2f MB'.Format([Pos / (1024 * 1024), Size / (1024 * 1024)])
-  else
-    FStatus := 'Downloading: %.2f MB'.Format([Pos / (1024 * 1024)]);
-  FStatusLock.Leave();
-end;
+type
+  TDownloadNode = class(TTreeNode)
+  public
+    Commit: String;
+    URL: String;        // '' for a build's node
+    IsCurrent: Boolean; // the build that is running, shown in bold
+  end;
 
-procedure TDownloader.DoUnZipperInput(Sender: TObject; var Stream: TStream);
+procedure TSimbaDownloadSimbaForm.LoadBuilds;
+var
+  DefaultBranch: String;
+  Date, Branch, Commit, Downloads: String;
+  DownloadName, DownloadURL: String;
+  BranchMatch, BuildMatch, DownloadMatch: TRegExprMatch;
+  BuildNode, DownloadNode: TDownloadNode;
 begin
-  FData.Position := 0;
+  // '' shows every branch
+  DefaultBranch := '';
+  BranchMatch := FReadme.Data.RegExprFind(DEFAULT_BRANCH_PATTERN);
+  if (Length(BranchMatch.Groups) > 0) then
+    DefaultBranch := BranchMatch.Groups[0].Match;
 
-  Stream := TMemoryStream.Create();
-  Stream.CopyFrom(FData, 0);
-end;
-
-procedure TDownloader.DoUnZipOutput(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
-begin
-  // save as "Simba_<commit><ext>", not the raw per-platform build name
-  FFile := Application.Location + 'Simba_' + FCommit + TSimbaPath.PathExtractExt(AItem.ArchiveFileName);
-  if FileExists(FFile) then
-    AStream := TFileStream.Create(FFile, fmOpenReadWrite)
-  else
-    AStream := TFileStream.Create(FFile, fmCreate);
-end;
-
-procedure TDownloader.Execute;
-begin
+  FTreeView.BeginUpdate();
   try
-    if (FHttpClient.Get(FURL, FData) <= 0) then
-      FError := 'No data received'
-    else
+    FTreeView.Clear();
+
+    for BuildMatch in FReadme.Data.RegExprFindAll(BUILD_PATTERN) do
     begin
-      // zip starts with the "PK" signature; a 404 / error page does not
-      FData.Position := 0;
-      if (FData.Size >= 2) and (FData.ReadByte = Ord('P')) and (FData.ReadByte = Ord('K')) then
+      Date      := BuildMatch.Groups[0].Match;
+      Branch    := BuildMatch.Groups[1].Match;
+      Commit    := BuildMatch.Groups[2].Match;
+      Downloads := BuildMatch.Groups[3].Match;
+
+      // other branches only when asked for
+      if (not FAllBranches.CheckButton.Down) and (DefaultBranch <> '') and (Branch <> DefaultBranch) then
+        Continue;
+
+      BuildNode := TDownloadNode(FTreeView.AddNode(Date + ' | ' + Branch + ' | ' + Commit));
+      BuildNode.Commit := Commit;
+      BuildNode.IsCurrent := (SIMBA_COMMIT <> '') and Commit.StartsWith(SIMBA_COMMIT);
+
+      for DownloadMatch in Downloads.RegExprFindAll(DOWNLOAD_PATTERN) do
       begin
-        FData.Position := 0; // make sure to rewind
-        FUnZipper.UnZipAllFiles();
-      end
-      else
-        FError := 'Download had unexpected data (not a zip?)';
+        DownloadName := DownloadMatch.Groups[0].Match.Replace('&nbsp;', ' ');
+        DownloadURL  := DownloadMatch.Groups[1].Match;
+
+        DownloadNode := TDownloadNode(FTreeView.AddNode(BuildNode, DownloadName, SimbaImages.SIMBA));
+        DownloadNode.Commit := Commit;
+        DownloadNode.URL := DownloadURL;
+      end;
     end;
+  finally
+    FTreeView.EndUpdate();
+  end;
+
+  if (FTreeView.Items.Count > 0) then
+    FTreeView.Items[0].Expanded := True;
+end;
+
+// not if the form was closed while loading: it loads again when shown
+procedure TSimbaDownloadSimbaForm.ShowReadmeError(Message: String);
+begin
+  if not Visible then
+    Exit;
+
+  ShowErrorDialog('Download Simba', [
+    '%s',
+    '',
+    'You''ll have to download manually from:',
+    'Releases: %s',
+    'Development builds: %s'
+  ], [Message, RELEASES_URL, ARCHIVE_URL]);
+end;
+
+procedure TSimbaDownloadSimbaForm.DoReadmeDone(Sender: TObject);
+begin
+  if (FReadme.Error <> '') then
+    ShowReadmeError('Could not load the builds: ' + FReadme.Error)
+  else
+  begin
+    LoadBuilds();
+    if not FReadme.Data.RegExprExists(BUILD_PATTERN) then
+      ShowReadmeError('No builds found!');
+  end;
+end;
+
+procedure TSimbaDownloadSimbaForm.DoBuildProgress(Sender: TObject; Done, Size: Int64);
+begin
+  if (Size > 0) then
+    FStatusLabel.Caption := 'Downloading: %.2f / %.2f MB'.Format([Done / (1024 * 1024), Size / (1024 * 1024)])
+  else
+    FStatusLabel.Caption := 'Downloading: %.2f MB'.Format([Done / (1024 * 1024)]);
+end;
+
+// the zip's first file, next to Simba, named after FBuildCommit; deletes the zip
+function TSimbaDownloadSimbaForm.ExtractBuild(ZipFile: String): String;
+var
+  Zip: TSimbaZipFile;
+  Entry: TZipEntry;
+begin
+  Zip := TSimbaZipFile.Create();
+  try
+    Zip.Load(ZipFile);
+    for Entry in Zip.Entries do
+      if not Entry.IsDirectory then
+      begin
+        Result := Application.Location + 'Simba_' + FBuildCommit + TSimbaPath.PathExtractExt(Entry.Name);
+        Zip.ExtractFile(Entry.Name, Result);
+        Exit;
+      end;
+  finally
+    Zip.Free();
+    DeleteFile(ZipFile);
+  end;
+
+  SimbaException('Download has no file');
+end;
+
+procedure TSimbaDownloadSimbaForm.DoBuildDone(Sender: TObject);
+var
+  Error: String;
+begin
+  Error := FBuild.Error;
+  if (Error = '') then
+  try
+    FBuildFile := ExtractBuild(FBuild.FileName);
   except
     on E: Exception do
-      FError := E.Message;
+      Error := E.Message;
+  end;
+  FBuildCommit := '';
+
+  if (Error <> '') then
+  begin
+    FStatusLabel.Caption := 'Double click on an item to download it!';
+    ShowErrorDialog('Download Simba', 'Download failed: %s', [Error]);
+  end
+  else
+    FStatusLabel.Caption := 'Downloaded: ' + TSimbaPath.PathExtractRelative(Application.Location, FBuildFile);
+end;
+
+procedure TSimbaDownloadSimbaForm.DoTreeDoubleClick(Sender: TObject);
+var
+  Node: TDownloadNode;
+begin
+  Node := TDownloadNode(FTreeView.Selected);
+  if (Node = nil) or (Node.URL = '') then
+    Exit;
+  if (FBuildCommit <> '') then
+  begin
+    FStatusLabel.Caption := 'Already downloading';
+    Exit;
+  end;
+
+  FreeAndNil(FBuild);
+  FBuildCommit := Node.Commit;
+  FStatusLabel.Caption := 'Downloading';
+
+  FBuild := TSimbaDownloader.Create(Node.URL, GetTempFileName());
+  FBuild.OnProgress := @DoBuildProgress;
+  FBuild.OnFinish := @DoBuildDone;
+  FBuild.Start();
+end;
+
+procedure TSimbaDownloadSimbaForm.DoGetNodeFontStyle(Node: TTreeNode; var Style: TFontStyles);
+begin
+  if TDownloadNode(Node).IsCurrent then
+    Style := [fsBold];
+end;
+
+procedure TSimbaDownloadSimbaForm.DoAllBranchesClick(Sender: TObject);
+begin
+  if Assigned(FReadme) and FReadme.Finished and (FReadme.Error = '') then
+    LoadBuilds();
+end;
+
+procedure TSimbaDownloadSimbaForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
+begin
+  case Event of
+    ESimbaEvent.ACTION_DOWNLOAD_SIMBA:
+      ShowOnTop();
   end;
 end;
 
-procedure TDownloader.Finished(Sender: TObject);
+// reads the README once, again if that failed or found nothing
+procedure TSimbaDownloadSimbaForm.DoShow;
 begin
-  FStatusTimer.Enabled := False;
-  if (FError <> '') then
-    FStatusLabel.Caption := 'Error: ' + FError
-  else
-    FStatusLabel.Caption := 'Downloaded: ' + TSimbaPath.PathExtractRelative(Application.Location, FFile);
+  inherited DoShow();
 
-  Self.Free();
+  if Assigned(FReadme) and ((not FReadme.Finished) or (FTreeView.Items.Count > 0)) then
+    Exit;
+
+  FreeAndNil(FReadme);
+  FReadme := TSimbaDownloader.Create(ARCHIVE_README_URL);
+  FReadme.OnFinish := @DoReadmeDone;
+  FReadme.Start();
 end;
 
-constructor TDownloader.Create(Node: TDownloaderFormNode; StatusLabel: TLabel);
-begin
-  inherited Create();
-
-  FStatusLabel := StatusLabel;
-  FStatusLock := TCriticalSection.Create();
-  FStatusTimer := TTimer.Create(nil);
-  FStatusTimer.Interval := 500;
-  FStatusTimer.OnTimer := @DoStatusTimer;
-
-  FData := TMemoryStream.Create();
-  FURL := Node.DownloadURL;
-  FCommit := Node.Commit;
-
-  FHttpClient := TSimbaHTTPClient.Create();
-  FHttpClient.OnDownloadProgress := @DoDownloadProgress;
-
-  FUnZipper := TUnZipper.Create();
-  FUnZipper.OnOpenInputStream := @DoUnZipperInput;
-  FUnZipper.OnCreateStream := @DoUnZipOutput;
-
-  TThread.ExecuteInThread(@Execute, @Finished);
-end;
-
-destructor TDownloader.Destroy;
-begin
-  FStatusLock.Free();
-  FStatusTimer.Free();
-  FData.Free();
-
-  FUnZipper.Free();
-  FHttpClient.Free();
-
-  inherited Destroy();
-end;
-
-procedure TSimbaDownloadSimbaForm.FormCreate(Sender: TObject);
+constructor TSimbaDownloadSimbaForm.Create;
 var
   ButtonPanel: TSimbaButtonPanel;
-  Control: TControl;
 begin
-  Color := SimbaComponentTheme.ColorFrame;
-  Font.Color := SimbaComponentTheme.ColorFont;
+  inherited CreateNew(nil);
+
+  Caption := 'Download Simba';
+  Position := poMainFormCenter;
+  ShowInTaskBar := stAlways;
   Width := Scale96ToScreen(750);
   Height := Scale96ToScreen(450);
+  Color := SimbaComponentTheme.ColorFrame;
+  Font.Color := SimbaComponentTheme.ColorFont;
 
-  with TSimbaLabeledCheckButton.Create(Self) do
-  begin
-    Parent := Self;
-    Align := alTop;
-    Caption := 'Show all branches';
-    BorderSpacing.Around := 5;
-    CheckButton.OnClick := @DoCheckClick;
-  end;
-
-  FTreeView := TSimbaTreeView.Create(Self, TDownloaderFormNode);
-  FTreeView.Parent := Mainpage;
-  FTreeView.Align := alClient;
-  FTreeView.FilterVisible := False;
-  FTreeView.OnDoubleClick := @DoTreeDoubleClick;
-  FTreeView.Images := SimbaImages;
-  if (SIMBA_COMMIT <> '') then
-    {%H-}FTreeView.OnGetNodeColor := @DoGetNodeColor;
+  FAllBranches := TSimbaLabeledCheckButton.Create(Self);
+  FAllBranches.Parent := Self;
+  FAllBranches.Align := alTop;
+  FAllBranches.Caption := 'Show all branches';
+  FAllBranches.BorderSpacing.Around := 5;
+  FAllBranches.CheckButton.OnClick := @DoAllBranchesClick;
 
   ButtonPanel := TSimbaButtonPanel.Create(Self);
   ButtonPanel.Parent := Self;
@@ -255,174 +309,42 @@ begin
   FStatusLabel.Font.Color := SimbaComponentTheme.ColorFont;
   FStatusLabel.Caption := 'Double click on an item to download it!';
 
-  MainPage.Color := SimbaComponentTheme.ColorBackground;
-  ErrorPage.Color := SimbaComponentTheme.ColorBackground;
-  for Control in ErrorPage.GetEnumeratorControls() do
-    Control.Font.Color := SimbaComponentTheme.ColorFont;
-  Label5.Font.Color := $FFE385;
-  Label6.Font.Color := $FFE385;
-
-  Notebook1.PageIndex := 0;
+  FTreeView := TSimbaTreeView.Create(Self, TDownloadNode);
+  FTreeView.Parent := Self;
+  FTreeView.Align := alClient;
+  FTreeView.FilterVisible := False;
+  FTreeView.Images := SimbaImages;
+  FTreeView.OnDoubleClick := @DoTreeDoubleClick;
+  FTreeView.OnGetNodeFontStyle := @DoGetNodeFontStyle;
 
   SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_DOWNLOAD_SIMBA]);
 end;
 
-procedure TSimbaDownloadSimbaForm.DoGetNodeColor(Node: TTreeNode; var TheColor: TColor);
+// both terminated first, so neither runs its events while the other is waited for
+destructor TSimbaDownloadSimbaForm.Destroy;
 begin
-  if (TDownloaderFormNode(Node).Commit.StartsWith(SIMBA_COMMIT)) then
-    TheColor := ColorBlend(TheColor, clPurple, 200);
+  if Assigned(FReadme) then
+    FReadme.Terminate();
+  if Assigned(FBuild) then
+    FBuild.Terminate();
+  FreeAndNil(FReadme);
+  FreeAndNil(FBuild);
+
+  inherited Destroy();
 end;
 
-procedure TSimbaDownloadSimbaForm.FormShow(Sender: TObject);
+procedure DoCreate;
 begin
-  TThread.ExecuteInThread(@DoPopulate, @DoPopulated);
+  SimbaDownloadSimbaForm := TSimbaDownloadSimbaForm.Create();
 end;
 
-procedure TSimbaDownloadSimbaForm.Label6Click(Sender: TObject);
+procedure DoDestroy;
 begin
-  SimbaNativeInterface.OpenURL(TLabel(Sender).Caption);
+  FreeAndNil(SimbaDownloadSimbaForm);
 end;
 
-procedure TSimbaDownloadSimbaForm.Label6MouseEnter(Sender: TObject);
-begin
-  TLabel(Sender).Font.Underline := True;
-end;
-
-procedure TSimbaDownloadSimbaForm.Label6MouseLeave(Sender: TObject);
-begin
-  TLabel(Sender).Font.Underline := False;
-end;
-
-procedure TSimbaDownloadSimbaForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
-
-  procedure DoViewDownloadSimba;
-  begin
-    ShowOnTop();
-  end;
-
-begin
-  case Event of
-    ESimbaEvent.ACTION_DOWNLOAD_SIMBA: DoViewDownloadSimba();
-  end;
-end;
-
-procedure TSimbaDownloadSimbaForm.DoTreeDoubleClick(Sender: TObject);
-var
-  Node: TDownloaderFormNode;
-begin
-  Node := TDownloaderFormNode(FTreeView.Selected);
-  if (Node <> nil) and (Node.DownloadURL <> '') then
-    TDownloader.Create(Node, FStatusLabel);
-end;
-
-procedure TSimbaDownloadSimbaForm.DoCheckClick(Sender: TObject);
-
-  procedure HideOrShowOtherBranches(Node: TTreeNode);
-  begin
-    if TSimbaCheckButton(Sender).Down then
-      Node.Visible := True
-    else
-      Node.Visible := TDownloaderFormNode(Node).Branch = FDefaultBranch;
-  end;
-
-begin
-  if (FDefaultBranch = '') then
-    Exit;
-
-  FTreeView.ForEachTopLevel(@HideOrShowOtherBranches);
-end;
-
-procedure TSimbaDownloadSimbaForm.DoPopulate;
-var
-  Count: Integer = 0;
-
-  function Valid(Index: Integer): Boolean;
-  begin
-    with FData[Index] do
-      Result := (Date <> '') and (Branch <> '') and (Length(Commit) >= 8) and (Length(Downloads) > 0);
-  end;
-
-  procedure Add(Date, Branch, Commit, Downloads: String);
-  begin
-    FData[Count].Date := Date;
-    FData[Count].Branch := Branch;
-    FData[Count].Commit := Commit.Between('[', ']');
-    FData[Count].Downloads := Downloads.BetweenAll('(', ')');
-    if Valid(Count) then
-      Inc(Count);
-  end;
-
-var
-  Lines, Args: TStringArray;
-  I: Integer;
-begin
-  Lines := URLFetch(ARCHIVE_README_URL).SplitLines();
-
-  if (Length(Lines) > 0) then
-  begin
-    FDefaultBranch := Lines[0].Between('<!--', '-->');
-
-    SetLength(FData, Length(Lines));
-    // rows begin at line 7
-    for I := 6 to High(Lines) do
-    begin
-      Args := Lines[I].Split(' | ');
-      if (Length(Args) = 4) then
-        Add(Args[0], Args[1], Args[2], Args[3]);
-    end;
-    SetLength(FData, Count);
-  end;
-end;
-
-procedure TSimbaDownloadSimbaForm.DoPopulated(Sender: TObject);
-
-  function AddDownloadNode(ParentNode: TTreeNode; Download, Commit: String): TDownloaderFormNode;
-  var
-    Name: String;
-  begin
-    // "Simba_windows_x86_64.exe.zip" -> "Windows (64bit)"; "Simba_linux_aarch64.zip" -> "Linux (aarch64)"
-    Name := TSimbaPath.PathExtractName(Download).Before('.').After('Simba_');
-    Name := Name.Replace('_x86_64', ' (64bit)').Replace('_i386', ' (32bit)').Replace('_aarch64', ' (aarch64)').Replace('_debug', ' debug');
-    Name := Name.Replace('windows', 'Windows').Replace('linux', 'Linux').Replace('macos', 'macOS');
-
-    Result := TDownloaderFormNode(FTreeView.AddNode(ParentNode, Name, SimbaImages.SIMBA));
-    if Download.StartsWith('http') then
-      Result.DownloadURL := Download
-    else
-      Result.DownloadURL := ARCHIVE_RAW_URL + Download;
-    Result.Commit := Commit;
-  end;
-
-var
-  I: Integer;
-  Download: String;
-  Node: TDownloaderFormNode;
-begin
-  if (Length(FData) = 0) then
-  begin
-    Notebook1.PageIndex := 1;
-    Exit;
-  end;
-
-  FTreeView.BeginUpdate();
-  FTreeView.Clear();
-  for I := 0 to High(FData) do
-  begin
-    Node := TDownloaderFormNode(FTreeView.AddNode(FData[I].Date + ' | ' + FData[I].Branch + ' | ' + FData[I].Commit));
-    Node.Commit := FData[I].Commit;
-    Node.Branch := FData[I].Branch;
-    for Download in FData[i].Downloads do
-      AddDownloadNode(Node, Download, FData[I].Commit);
-
-    // by default other branches are not visible
-    Node.Visible := (FDefaultBranch = '') or (Node.Branch = FDefaultBranch);
-  end;
-  FTreeView.EndUpdate();
-  if (FTreeView.Items.Count > 0) then
-    FTreeView.Items[0].Expanded := True;
-end;
-
-{$R *.lfm}
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_BEFORE_SHOW, @DoCreate, 'SimbaDownloadSimbaForm');
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaDownloadSimbaForm');
 
 end.
-
