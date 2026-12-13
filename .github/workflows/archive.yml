@@ -7,91 +7,79 @@ on:
     types:
       - completed
 
+concurrency:
+  group: archive
+
 jobs:
   deploy:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == 'Villavu/Simba' && !startsWith(github.event.workflow_run.head_branch, 'dev/')
     runs-on: ubuntu-latest
     permissions:
       actions: read
-      contents: read
     steps:
       - name: Download artifacts
-        uses: actions/github-script@v7
+        uses: actions/download-artifact@v8.0.2
         with:
-          script: |
-            let allArtifacts = await github.rest.actions.listWorkflowRunArtifacts({
-               owner: context.repo.owner,
-               repo: context.repo.repo,
-               run_id: context.payload.workflow_run.id,
-            });
-            for (artifact of allArtifacts.data.artifacts) {
-              let download = await github.rest.actions.downloadArtifact({
-                 owner: context.repo.owner,
-                 repo: context.repo.repo,
-                 artifact_id: artifact.id,
-                 archive_format: 'zip',
-              });
-              let fs = require('fs');
-              fs.writeFileSync(artifact.name + '.zip', Buffer.from(download.data));
-              console.log('Downloaded: ' + artifact.name);
-            }
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: release
+          merge-multiple: true
 
-      - name: Push
-        shell: bash
+      - name: Release
+        working-directory: release
         env:
+          REPO: Villavu/Simba-Build-Archive-New
+          GH_TOKEN: ${{ secrets.API_TOKEN_GITHUB }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          CREATED_AT: ${{ github.event.workflow_run.created_at }}
         run: |
-          git config --global http.postBuffer 500M
-          git config --global user.email "villavu-bot@users.noreply.github.com"
-          git config --global user.name "villavu-bot"
-          git clone --depth 1 https://github.com/Villavu/Simba-Build-Archive
+          files="Simba_windows_i386.exe Simba_windows_x86_64.exe Simba_windows_x86_64_debug.exe
+                 Simba_macos_x86_64.dmg Simba_macos_aarch64.dmg Simba_linux_x86_64 Simba_linux_aarch64"
 
-          echo "Current repo (uncompressed) size:"
-          du -sh "Simba-Build-Archive" | awk '{print $1}'
-
-          date_year=$(date +"%Y")
-          date_month_day=$(date +"%m-%d")
-
-          branch="$BRANCH"
-          sha="$SHA"
-          commit=${sha::10}
-          url="$date_year/$date_month_day%20$branch%20$commit"
-          raw="https://github.com/Villavu/Simba-Build-Archive/raw/main/$url"
-
-          row="$date_year/$date_month_day | $branch | [$commit](https://github.com/Villavu/Simba/commit/$commit) | "
-          row+="[Win32]($raw/Simba_windows_i386.exe.zip) - "
-          row+="[Win64]($raw/Simba_windows_x86_64.exe.zip) - "
-          row+="[Win64&nbsp;Debug]($raw/Simba_windows_x86_64_debug.exe.zip)<br>"
-          row+="[Mac]($raw/Simba_macos_x86_64.zip) - "
-          row+="[Mac Arm]($raw/Simba_macos_aarch64.zip)<br>"
-          row+="[Linux]($raw/Simba_linux_x86_64.zip) - "
-          row+="[Linux Arm]($raw/Simba_linux_aarch64.zip)"
-
-          cd Simba-Build-Archive
-          dest="$date_year/$date_month_day $branch $commit"
-          mkdir -p "$dest"
-          mv ../*.zip "$dest"
-
-          # fail (rather than ship dead links) if one is missing.
-          for f in Simba_windows_i386.exe.zip Simba_windows_x86_64.exe.zip Simba_windows_x86_64_debug.exe.zip \
-                   Simba_macos_x86_64.zip Simba_macos_aarch64.zip Simba_linux_x86_64.zip Simba_linux_aarch64.zip; do
-            if [ ! -f "$dest/$f" ]; then
+          for f in $files; do
+            if [ ! -f "$f" ]; then
               echo "::error::Artifact '$f' not found. build.yml artifact names changed?"
               exit 1
             fi
           done
 
-          # Insert new row after the 6-line header
+          commit=${SHA::10}
+          date=$(date -u -d "$CREATED_AT" +"%Y/%m-%d")
+          tag="$(date -u -d "$CREATED_AT" +"%Y-%m-%d-%H%M")-${BRANCH//\//-}-$commit"
+          download="https://github.com/$REPO/releases/download/$tag"
+
+          # a re-run replaces the files; its README row is already there
+          if gh release view "$tag" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$tag" $files --repo "$REPO" --clobber
+            exit 0
+          fi
+
+          gh release create "$tag" $files --repo "$REPO" --target main --title "$date $BRANCH $commit" \
+            --notes "Built from https://github.com/Villavu/Simba/commit/$SHA"
+
+          row="$date | $BRANCH | [$commit](https://github.com/Villavu/Simba/commit/$commit) | "
+          row+="[Win32]($download/Simba_windows_i386.exe) - "
+          row+="[Win64]($download/Simba_windows_x86_64.exe) - "
+          row+="[Win64&nbsp;Debug]($download/Simba_windows_x86_64_debug.exe)<br>"
+          row+="[Mac]($download/Simba_macos_x86_64.dmg) - "
+          row+="[Mac Arm]($download/Simba_macos_aarch64.dmg)<br>"
+          row+="[Linux]($download/Simba_linux_x86_64) - "
+          row+="[Linux Arm]($download/Simba_linux_aarch64)"
+
+          git clone --depth 1 "https://github.com/$REPO" archive
+          cd archive
+
+          # after the 6 line header
           sed -i "6r /dev/stdin" README.md <<< "$row"
 
-          echo "$raw/Simba_windows_i386.exe.zip"   > latest.win32
-          echo "$raw/Simba_windows_x86_64.exe.zip" > latest.win64
-          echo "$raw/Simba_linux_x86_64.zip"       > latest.linux64
-          echo "$raw/Simba_linux_aarch64.zip"      > latest.linuxarm64
-          echo "$raw/Simba_macos_x86_64.zip"      > latest.macintel
-          echo "$raw/Simba_macos_aarch64.zip"     > latest.macarm64
+          echo "$download/Simba_windows_i386.exe"   > latest.win32
+          echo "$download/Simba_windows_x86_64.exe" > latest.win64
+          echo "$download/Simba_linux_x86_64"       > latest.linux64
+          echo "$download/Simba_linux_aarch64"      > latest.linuxarm64
+          echo "$download/Simba_macos_x86_64.dmg"   > latest.macintel
+          echo "$download/Simba_macos_aarch64.dmg"  > latest.macarm64
 
-          git add .
-          git commit --message "$commit"
-          git push "https://${{ secrets.API_TOKEN_GITHUB }}@github.com/villavu/simba-build-archive"
+          git add README.md latest.*
+          git -c user.name="villavu-bot" -c user.email="villavu-bot@users.noreply.github.com" commit --message "$commit"
+          git push "https://$GH_TOKEN@github.com/$REPO"

@@ -59,6 +59,7 @@
 
 // GITHUB_XXX env variables are available when building in github actions
 {$DEFINE SIMBA_COMMIT     := {$INCLUDE %GITHUB_SHORT_SHA%}}
+{$DEFINE SIMBA_BRANCH     := {$INCLUDE %GITHUB_BRANCH%}}
 {$DEFINE SIMBA_COMMIT_URL := {$INCLUDE %GITHUB_SERVER_URL%} + '/' + {$INCLUDE %GITHUB_REPOSITORY%} + '/commit/' + {$INCLUDE %GITHUB_SHORT_SHA%}}
 
 // Use mORMot2 memory manager. This should be better than default FPC (until FPC 3.3 releases!)

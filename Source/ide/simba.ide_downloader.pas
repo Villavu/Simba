@@ -5,6 +5,7 @@
   --------------------------------------------------------------------------
   Download a URL on another thread, either into `FileName` or `Data` if filename is empty.
   TSimbaDownloaderGit, apart from it, gets a git repository's tag or branch, writing only what changed.
+  TSimbaDownloaderGitRefs lists a git repository's tags and branches.
 }
 unit simba.ide_downloader;
 
@@ -15,7 +16,8 @@ interface
 uses
   Classes, SysUtils,
   simba.base,
-  simba.httpclient;
+  simba.httpclient,
+  simba.git;
 
 type
   TSimbaDownloaderProgressEvent = procedure(Sender: TObject; Done, Size: Int64) of object;
@@ -49,13 +51,11 @@ type
     property Error: String read FError; // '' if it succeeded
 
     property OnProgress: TSimbaDownloaderProgressEvent read FOnProgress write FOnProgress;
-    // on the main thread, unless terminated; check Error
     property OnFinish: TNotifyEvent read FOnFinish write FOnFinish;
   end;
 
-  // The files of a tag or branch of the git repository at URL, written into OutputDir, only those
-  // that differ. Leaves other files there. OnProgress is per request (the ref list, then the
-  // files), so Done starts again, and Size is the request's, often unknown.
+  // The files of a tag or branch of the git repository at URL, written into OutputDir.
+  // only files that differ (or dont exist are copied in)
   TSimbaDownloaderGit = class(TThread)
   protected
     FClient: TSimbaHTTPClient;
@@ -84,19 +84,39 @@ type
 
     property Error: String read FError; // '' if it succeeded
 
-    // on the main thread, in bytes
     property OnProgress: TSimbaDownloaderProgressEvent read FOnProgress write FOnProgress;
     property OnWriteProgress: TSimbaDownloaderProgressEvent read FOnWriteProgress write FOnWriteProgress;
-    // on the main thread, unless terminated; check Error
+    property OnFinish: TNotifyEvent read FOnFinish write FOnFinish;
+  end;
+
+  // The tags and branches of the git repository at URL.
+  TSimbaDownloaderGitRefs = class(TThread)
+  protected
+    FClient: TSimbaHTTPClient;
+    FURL: String;
+    FRefs: TGitRefs;
+    FError: String;
+
+    FOnFinish: TNotifyEvent;
+
+    procedure DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
+    procedure DoFinished;
+
+    procedure Execute; override;
+  public
+    constructor Create(AURL: String); reintroduce;
+    destructor Destroy; override;
+
+    property Refs: TGitRefs read FRefs;
+    property Error: String read FError; // '' if it succeeded
     property OnFinish: TNotifyEvent read FOnFinish write FOnFinish;
   end;
 
 implementation
 
 uses
-  simba.fs, simba.git;
+  simba.fs;
 
-// On the thread, inside the client's read loop: raising is the only way to stop it from here.
 procedure TSimbaDownloader.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
 var
   Time: UInt64;
@@ -115,7 +135,6 @@ begin
   end;
 end;
 
-// on the thread: a request's end, which the throttle may have held back
 procedure TSimbaDownloader.DoDownloadFinished(Sender: TObject);
 begin
   if Assigned(FOnProgress) then
@@ -141,6 +160,7 @@ begin
       FClient.GetFile(FURL, FFileName)
     else
       FData := FClient.Get(FURL);
+
     if (FClient.ResponseStatus <> EHTTPStatus.OK) then
       SimbaException('Server replied %d', [FClient.ResponseStatus.AsInteger]);
   except
@@ -170,7 +190,6 @@ begin
   FClient.OnDownloadingFinished := @DoDownloadFinished;
 end;
 
-// terminates, and waits for the thread
 destructor TSimbaDownloader.Destroy;
 begin
   inherited Destroy();
@@ -178,7 +197,6 @@ begin
   FreeAndNil(FClient);
 end;
 
-// On the thread, inside the client's read loop: raising is the only way to stop it from here.
 procedure TSimbaDownloaderGit.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
 var
   Time: UInt64;
@@ -197,7 +215,6 @@ begin
   end;
 end;
 
-// on the thread: a request's end, which the throttle may have held back
 procedure TSimbaDownloaderGit.DoDownloadFinished(Sender: TObject);
 begin
   if Assigned(FOnProgress) then
@@ -222,7 +239,6 @@ begin
     FOnFinish(Self);
 end;
 
-// every path is checked before any is written
 procedure TSimbaDownloaderGit.Execute;
 var
   Files: TGitFileArray;
@@ -243,7 +259,6 @@ begin
       FSize += Length(Files[I].Data);
     end;
 
-    // made even with no files: an install's directory must exist, or it counts as uninstalled
     if not TSimbaDir.DirCreate(FOutputDir) then
       SimbaException('Cannot create "%s"', [FOutputDir]);
 
@@ -290,8 +305,48 @@ begin
   FClient.OnDownloadingFinished := @DoDownloadFinished;
 end;
 
-// terminates, and waits for the thread
 destructor TSimbaDownloaderGit.Destroy;
+begin
+  inherited Destroy();
+
+  FreeAndNil(FClient);
+end;
+
+procedure TSimbaDownloaderGitRefs.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
+begin
+  if Terminated then
+    SimbaException('Cancelled');
+end;
+
+procedure TSimbaDownloaderGitRefs.DoFinished;
+begin
+  if Assigned(FOnFinish) and not Terminated then
+    FOnFinish(Self);
+end;
+
+procedure TSimbaDownloaderGitRefs.Execute;
+begin
+  try
+    FRefs := GitGetRefs(FClient, FURL);
+  except
+    on E: Exception do
+      FError := E.Message;
+  end;
+
+  if not Terminated then
+    Synchronize(@DoFinished);
+end;
+
+constructor TSimbaDownloaderGitRefs.Create(AURL: String);
+begin
+  inherited Create(True);
+
+  FURL := AURL;
+  FClient := TSimbaHTTPClient.Create();
+  FClient.OnDownloadProgress := @DoDownloadProgress;
+end;
+
+destructor TSimbaDownloaderGitRefs.Destroy;
 begin
   inherited Destroy();
 

@@ -24,52 +24,58 @@ jobs:
           - name: Win64
             runs-on: windows-latest
             build-mode: Windows (64bit)
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-x86_64-win64.exe
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: d3a5f442eeff766a60cd7177536a9db7cc54875c # 3.2.4
+            exe: Simba_windows_x86_64.exe
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-win64.exe
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
           - name: Win64 (Debug)
             runs-on: windows-latest
-            build-mode: Default
-            output: "Simba_windows_x86_64_debug"
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-x86_64-win64.exe
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: d3a5f442eeff766a60cd7177536a9db7cc54875c # 3.2.4
+            build-mode: Windows (64bit debug)
+            exe: Simba_windows_x86_64_debug.exe
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-win64.exe
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
           - name: Win32
             runs-on: windows-latest
             build-mode: Windows (32bit)
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-x86_64-win64.exe
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: d3a5f442eeff766a60cd7177536a9db7cc54875c # 3.2.4
+            exe: Simba_windows_i386.exe
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-win64.exe
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
           - name: Linux64
             runs-on: ubuntu-24.04
             build-mode: Linux (64bit)
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-x86_64-linux
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: d3a5f442eeff766a60cd7177536a9db7cc54875c # 3.2.4
+            exe: Simba_linux_x86_64
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-linux
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
           - name: Linux arm64
             runs-on: ubuntu-24.04-arm
             build-mode: Linux (aarch64)
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-aarch64-linux
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: d3a5f442eeff766a60cd7177536a9db7cc54875c # 3.2.4
+            exe: Simba_linux_aarch64
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-aarch64-linux
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
           - name: Mac arm64
             runs-on: macos-26
             build-mode: macOS (aarch64)
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-aarch64-darwin
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: aa8050f30ce7a23f8881de844c07c0f17033409e # trunk (~3.3)
+            exe: Simba_macos_aarch64
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-aarch64-darwin
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: fd643096c53675b374b83a706197a8ddf00bbcdd # trunk (~3.3)
 
           - name: Mac intel
             runs-on: macos-26-intel
             build-mode: macOS (64bit)
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v2.4.0g/fpclazup-x86_64-darwin
-            fpclazup-lazcommit: 98f9c7a7a102139e43b39050ebbb5c48d805f59f # 4.4
-            fpclazup-fpccommit: aa8050f30ce7a23f8881de844c07c0f17033409e # trunk (~3.3)
+            exe: Simba_macos_x86_64
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-darwin
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: fd643096c53675b374b83a706197a8ddf00bbcdd # trunk (~3.3)
 
     steps:
       - uses: actions/checkout@v6.0.1
@@ -80,7 +86,7 @@ jobs:
         run: |
           echo "OS=$RUNNER_OS" >> "$GITHUB_ENV"
           echo "BUILD_MODE=${{ matrix.config.build-mode }}" >> "$GITHUB_ENV"
-          echo "OUTPUT=${{ matrix.config.output }}" >> "$GITHUB_ENV"
+          echo "EXE=${{ matrix.config.exe }}" >> "$GITHUB_ENV"
 
       - name: Install Custom Lazarus
         uses: ollydev/setup-lazarus@v4.2
@@ -92,18 +98,8 @@ jobs:
       - name: Build Simba
         run: |
           export GITHUB_SHORT_SHA=$(git rev-parse --short HEAD)
+          export GITHUB_BRANCH=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
           lazbuild --build-mode="$BUILD_MODE" "Source/Simba.lpi"
-
-          EXE=$(find . -maxdepth 1 -type f -name 'Simba*'); EXE=${EXE#./}
-          if [ -n "$OUTPUT" ]; then
-            case "$EXE" in *.*) NEW="$OUTPUT.${EXE##*.}";; *) NEW="$OUTPUT";; esac
-            mv "$EXE" "$NEW"; EXE="$NEW"
-          fi
-          echo "EXE=$EXE" >> "$GITHUB_ENV"
-
-      - name: macOS debug symbols
-        if: env.OS == 'macOS' && env.OUTPUT != ''
-        run: dsymutil "$EXE"
 
       - name: Linux display
         if: env.OS == 'Linux'
