@@ -21,8 +21,9 @@ const
 type
   TSimbaFile = class
   private
-    class function DoFileRead(const FileName: String; Len, Offset: Int64; out Bytes: TByteArray): Boolean;
-    class function DoFileWrite(const FileName: String; const Bytes: TByteArray; Seek: TSeekOrigin; Offset: Integer): Boolean;
+    // Count -1 reads to the end. Empty if the file can't be read or Offset is past the end.
+    class function DoFileRead(const FileName: String; Offset, Count: Int64): TByteArray;
+    class function DoFileWrite(const FileName: String; const Bytes: TByteArray; Append: Boolean): Boolean;
   public
     // Read/Write String
     class function FileRead(FileName: String): String;
@@ -48,9 +49,6 @@ type
     class function FileSizeInMegaBytes(FileName: String): Single;
     class function FileHash(FileName: String; Algo: EDigest = EDigest.SHA1): String;
     class function FileIsText(FileName: String): Boolean;
-
-    class function FileLock(FileName: String): Pointer;
-    class procedure FileUnlock(Lock: Pointer);
   end;
 
   TSimbaPath = class
@@ -93,7 +91,7 @@ type
   end;
 
   function INIFileWrite(FileName: String; Section, Key, Value: String): Boolean;
-  function INIFileRead(FileName: String; Section, Key, Value: String): String;
+  function INIFileRead(FileName: String; Section, Key, DefaultValue: String): String;
   function INIFileDelete(FileName: String; Section, Key: String): Boolean;
   function INIFileKeys(FileName: String; Section: String): TStringArray;
   function INIFileSections(FileName: String): TStringArray;
@@ -105,39 +103,54 @@ uses
   Windows,
   {$ENDIF}
   {$IFDEF UNIX}
-  BaseUnix,
+  BaseUnix, Unix,
   {$ENDIF}
-  Forms, FileUtil, LazFileUtils, IniFiles,
+  Math, FileUtil, LazFileUtils, IniFiles,
   simba.containers,
   simba.vartype_string,
   simba.vartype_ordarray;
 
+procedure ListDir(Path: String; Recursive, Files, Dirs: Boolean; var Buffer: TSimbaStringBuffer);
+var
+  SearchRec: TSearchRec;
+  IsDir: Boolean;
+begin
+  Path := CleanAndExpandDirectory(Path);
+
+  if (FindFirst(Path + AllFilesMask, faDirectory, SearchRec) = 0) then
+  try
+    repeat
+      if (SearchRec.Name = '') or (SearchRec.Name = '.') or (SearchRec.Name = '..') then
+        Continue;
+
+      IsDir := (SearchRec.Attr and faDirectory) <> 0;
+      if IsDir and Recursive and ((SearchRec.Attr and faSymLink) = 0) then
+        ListDir(Path + SearchRec.Name, Recursive, Files, Dirs, Buffer);
+      if (IsDir and Dirs) or ((not IsDir) and Files) then
+        Buffer.Add(Path + SearchRec.Name);
+    until (FindNext(SearchRec) <> 0);
+  finally
+    SysUtils.FindClose(SearchRec);
+  end;
+end;
+
+{$IFDEF WINDOWS}
+// in the time zone rules of that date, as Unix does
+function FileTimeToLocalDateTime(const Time: TFileTime): TDateTime;
+var
+  UTC, Local: TSystemTime;
+begin
+  Result := 0;
+  if FileTimeToSystemTime(Time, UTC) and SystemTimeToTzSpecificLocalTime(nil, UTC, Local) then
+    Result := SystemTimeToDateTime(Local);
+end;
+{$ENDIF}
+
 class function TSimbaDir.DirList(Path: String; Recursive: Boolean): TStringArray;
 var
   Buffer: TSimbaStringBuffer;
-
-  procedure Get(Path: String);
-  var
-    SearchRec: TSearchRec;
-  begin
-    Path := CleanAndExpandDirectory(Path);
-
-    if (FindFirst(Path + '*', faAnyFile and faDirectory, SearchRec) = 0) then
-    repeat
-      if (SearchRec.Name <> '.') and (SearchRec.Name <> '..') then
-      begin
-        if (SearchRec.Attr = faDirectory) and Recursive then
-          Get(Path + SearchRec.Name);
-
-        Buffer.Add(Path + SearchRec.Name);
-      end;
-    until (FindNext(SearchRec) <> 0);
-
-    SysUtils.FindClose(SearchRec);
-  end;
-
 begin
-  Get(Path);
+  ListDir(Path, Recursive, True, True, Buffer);
 
   Result := Buffer.ToArray(False);
 end;
@@ -145,32 +158,8 @@ end;
 class function TSimbaDir.DirListFiles(Path: String; Recursive: Boolean): TStringArray;
 var
   Buffer: TSimbaStringBuffer;
-
-  procedure Get(Path: String);
-  var
-    SearchRec: TSearchRec;
-  begin
-    Path := CleanAndExpandDirectory(Path);
-
-    if (FindFirst(Path + AllFilesMask, faAnyFile and faDirectory, SearchRec) = 0) then
-    try
-      repeat
-        if (SearchRec.Name <> '') and (SearchRec.Name <> '.') and (SearchRec.Name <> '..') then
-        begin
-          if (SearchRec.Attr and faDirectory <> 0) and Recursive then // is directory
-            Get(Path + SearchRec.Name);
-
-          if (SearchRec.Attr and faDirectory = 0) then // is file
-            Buffer.Add(Path + SearchRec.Name);
-        end;
-      until (FindNext(SearchRec) <> 0);
-    finally
-      SysUtils.FindClose(SearchRec);
-    end;
-  end;
-
 begin
-  Get(Path);
+  ListDir(Path, Recursive, True, False, Buffer);
 
   Result := Buffer.ToArray(False);
 end;
@@ -178,32 +167,8 @@ end;
 class function TSimbaDir.DirListDirectories(Path: String; Recursive: Boolean): TStringArray;
 var
   Buffer: TSimbaStringBuffer;
-
-  procedure Get(Path: String);
-  var
-    SearchRec: TSearchRec;
-  begin
-    Path := CleanAndExpandDirectory(Path);
-
-    if (FindFirst(Path + AllDirectoryEntriesMask, faDirectory, SearchRec) = 0) then
-    try
-      repeat
-        if (SearchRec.Name <> '') and (SearchRec.Name <> '.') and (SearchRec.Name <> '..') and
-           (SearchRec.Attr and faDirectory <> 0) then // is directory
-        begin
-          if Recursive then
-            Get(Path + SearchRec.Name);
-
-          Buffer.Add(Path + SearchRec.Name);
-        end;
-      until (FindNext(SearchRec) <> 0);
-    finally
-      SysUtils.FindClose(SearchRec);
-    end;
-  end;
-
 begin
-  Get(Path);
+  ListDir(Path, Recursive, False, True, Buffer);
 
   Result := Buffer.ToArray(False);
 end;
@@ -260,10 +225,15 @@ end;
 class function TSimbaDir.DirSize(Path: String): Int64;
 var
   FileName: String;
+  Size: Int64;
 begin
   Result := 0;
-  for FileName in DirList(Path, True) do
-    Result := Result + TSimbaFile.FileSize(FileName);
+  for FileName in DirListFiles(Path, True) do
+  begin
+    Size := TSimbaFile.FileSize(FileName);
+    if (Size > 0) then
+      Result := Result + Size;
+  end;
 end;
 
 class function TSimbaDir.DirSizeInMegaBytes(Path: String): Single;
@@ -303,9 +273,7 @@ end;
 
 class function TSimbaPath.PathExtractNameWithoutExt(Path: String): String;
 begin
-  Result := ExtractFileName(Path);
-  if '.' in Result then
-    Result := Result.Before(ExtractFileExt(Path));
+  Result := ExtractFileNameOnly(Path);
 end;
 
 class function TSimbaPath.PathExtractExt(Path: String): String;
@@ -355,7 +323,7 @@ end;
 
 class function TSimbaPath.PathExtractRelative(DestPath: String): String;
 begin
-  Result := ExtractRelativePath(Application.Location, DestPath);
+  Result := ExtractRelativePath(ProgramDirectory(), DestPath);
 end;
 
 class function TSimbaPath.PathChangeExt(Path, NewExt: String): String;
@@ -375,91 +343,86 @@ var
 begin
   Ext := PathExtractExt(Path);
   for I := 0 to High(Extensions) do
-    if (Ext = Extensions[I]) then
+    if SameText(Ext, Extensions[I]) then
       Exit(True);
 
   Result := False;
 end;
 
-class function TSimbaFile.DoFileRead(const FileName: String; Len, Offset: Int64; out Bytes: TByteArray): Boolean;
+class function TSimbaFile.DoFileRead(const FileName: String; Offset, Count: Int64): TByteArray;
 var
   Stream: TFileStream;
-  BytesToRead: SizeInt;
+  Done, Chunk: Int64;
 begin
-  Result := False;
+  Result := [];
+  if (Offset < 0) then
+    Exit;
 
-  Bytes := [];
-  Stream := nil;
   try
     Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
-    if (Offset >= 0) and (Offset < Stream.Size) then
-    begin
-      BytesToRead := Stream.Size - Offset;
-      if (Len >= 0) and (Len < BytesToRead) then
-        BytesToRead := Len;
-      SetLength(Bytes, BytesToRead);
+    try
+      if (Count < 0) or (Count > Stream.Size - Offset) then
+        Count := Stream.Size - Offset;
+      if (Count <= 0) then
+        Exit;
 
-      if (Length(Bytes) > 0) then
+      SetLength(Result, Count);
+      Stream.Position := Offset;
+      Done := 0;
+      while (Done < Count) do
       begin
-        Stream.Seek(Offset, soBeginning);
-        Stream.ReadBuffer(Bytes[0], Length(Bytes));
-
-        Result := True;
+        Chunk := Min(Count - Done, $FFFFFF);
+        Stream.ReadBuffer(Result[Done], Chunk);
+        Inc(Done, Chunk);
       end;
+    finally
+      Stream.Free();
     end;
   except
+    Result := [];
   end;
-  if (Stream <> nil) then
-    Stream.Free();
 end;
 
-class function TSimbaFile.DoFileWrite(const FileName: String; const Bytes: TByteArray; Seek: TSeekOrigin; Offset: Integer): Boolean;
+class function TSimbaFile.DoFileWrite(const FileName: String; const Bytes: TByteArray; Append: Boolean): Boolean;
 var
   Stream: TFileStream;
-  Written: Int64;
+  Done, Chunk: Int64;
 begin
-  Result := False;
-
-  Stream := nil;
   try
     if FileExists(FileName) then
       Stream := TFileStream.Create(FileName, fmOpenReadWrite or fmShareDenyNone)
     else
       Stream := TFileStream.Create(FileName, fmCreate);
-    Stream.Seek(Offset, Seek);
-    if (Seek = soBeginning) then
-      Stream.Size := 0;
+    try
+      if Append then
+        Stream.Seek(0, soEnd)
+      else
+        Stream.Size := 0;
 
-    Written := 0;
-    if (Length(Bytes) > 0) then
-      Written := Stream.Write(Bytes[0], Length(Bytes));
-
-    Result := (Written = Length(Bytes));
+      Done := 0;
+      while (Done < Length(Bytes)) do
+      begin
+        Chunk := Min(Length(Bytes) - Done, $FFFFFF);
+        Stream.WriteBuffer(Bytes[Done], Chunk);
+        Inc(Done, Chunk);
+      end;
+    finally
+      Stream.Free();
+    end;
+    Result := True;
   except
+    Result := False;
   end;
-
-  if (Stream <> nil) then
-    Stream.Free();
 end;
 
 class function TSimbaFile.FileRead(FileName: String): String;
-var
-  Bytes: TByteArray;
 begin
-  if DoFileRead(FileName, -1, 0, Bytes) then
-    Result := Bytes.ToString()
-  else
-    Result := '';
+  Result := DoFileRead(FileName, 0, -1).ToString();
 end;
 
 class function TSimbaFile.FileReadEx(FileName: String; Start, Stop: Integer): String;
-var
-  Bytes: TByteArray;
 begin
-  if DoFileRead(FileName, (Stop-Start)+1, Start, Bytes) then
-    Result := Bytes.ToString()
-  else
-    Result := '';
+  Result := FileReadBytesEx(FileName, Start, Stop).ToString();
 end;
 
 class function TSimbaFile.FileReadLines(FileName: String): TStringArray;
@@ -469,50 +432,46 @@ end;
 
 class function TSimbaFile.FileWrite(FileName: String; Text: String): Boolean;
 begin
-  Result := DoFileWrite(FileName, Text.ToBytes, soBeginning, 0);
+  Result := DoFileWrite(FileName, Text.ToBytes(), False);
 end;
 
 class function TSimbaFile.FileAppend(FileName: String; Text: String): Boolean;
 begin
-  Result := DoFileWrite(FileName, Text.ToBytes, soEnd, 0);
+  Result := DoFileWrite(FileName, Text.ToBytes(), True);
 end;
 
 class function TSimbaFile.FileReadBytes(FileName: String): TByteArray;
-var
-  Bytes: TByteArray;
 begin
-  if DoFileRead(FileName, -1, 0, Bytes) then
-    Result := Bytes
-  else
-    Result := [];
+  Result := DoFileRead(FileName, 0, -1);
 end;
 
 class function TSimbaFile.FileReadBytesEx(FileName: String; Start, Stop: Integer): TByteArray;
-var
-  Bytes: TByteArray;
 begin
-  if DoFileRead(FileName, (Stop-Start)+1, Start, Bytes) then
-    Result := Bytes
+  if (Stop < Start) then
+    Result := []
   else
-    Result := [];
+    Result := DoFileRead(FileName, Start, Int64(Stop) - Start + 1);
 end;
 
 class function TSimbaFile.FileWriteBytes(FileName: String; Bytes: TByteArray): Boolean;
 begin
-  Result := DoFileWrite(FileName, Bytes, soBeginning, 0);
+  Result := DoFileWrite(FileName, Bytes, False);
 end;
 
 class function TSimbaFile.FileAppendBytes(FileName: String; Bytes: TByteArray): Boolean;
 begin
-  Result := DoFileWrite(FileName, Bytes, soEnd, 0);
+  Result := DoFileWrite(FileName, Bytes, True);
 end;
 
 class function TSimbaFile.FileCopy(SourceFileName, DestFileName: String; OverwriteIfExists: Boolean): Boolean;
+var
+  Flags: TCopyFileFlags;
 begin
+  Flags := [cffCreateDestDirectory];
   if OverwriteIfExists then
-    Result := FileUtil.CopyFile(ExpandFileName(SourceFileName), ExpandFileName(DestFileName), [cffOverwriteFile, cffCreateDestDirectory])
-  else
-    Result := FileUtil.CopyFile(ExpandFileName(SourceFileName), ExpandFileName(DestFileName), [cffCreateDestDirectory])
+    Include(Flags, cffOverwriteFile);
+
+  Result := FileUtil.CopyFile(ExpandFileName(SourceFileName), ExpandFileName(DestFileName), Flags);
 end;
 
 class function TSimbaFile.FileRename(SourceFileName, DestFileName: String): Boolean;
@@ -556,15 +515,11 @@ end;
 {$ENDIF}
 {$IFDEF WINDOWS}
 var
-  FileAttribute: TWin32FileAttributeData;
-  SystemTime: TSystemTime;
-  FileTime: TFileTime;
+  Data: TWin32FileAttributeData;
 begin
   Result := 0;
-
-  if GetFileAttributesEx(PChar(FileName), GetFileExInfoStandard, @FileAttribute) then
-    if FileTimeToLocalFileTime(FileAttribute.ftCreationTime, FileTime) and FileTimeToSystemTime(FileTime, SystemTime) then
-      Result := SystemTimeToDateTime(SystemTime);
+  if GetFileAttributesExW(PWideChar(UTF8Decode(FileName)), GetFileExInfoStandard, @Data) then
+    Result := FileTimeToLocalDateTime(Data.ftCreationTime);
 end;
 {$ENDIF}
 
@@ -581,15 +536,11 @@ end;
 {$ENDIF}
 {$IFDEF WINDOWS}
 var
-  FileAttribute: TWin32FileAttributeData;
-  SystemTime: TSystemTime;
-  FileTime: TFileTime;
+  Data: TWin32FileAttributeData;
 begin
   Result := 0;
-
-  if GetFileAttributesEx(PChar(FileName), GetFileExInfoStandard, @FileAttribute) then
-    if FileTimeToLocalFileTime(FileAttribute.ftLastWriteTime, FileTime) and FileTimeToSystemTime(FileTime, SystemTime) then
-      Result := SystemTimeToDateTime(SystemTime);
+  if GetFileAttributesExW(PWideChar(UTF8Decode(FileName)), GetFileExInfoStandard, @Data) then
+    Result := FileTimeToLocalDateTime(Data.ftLastWriteTime);
 end;
 {$ENDIF}
 
@@ -613,66 +564,55 @@ begin
   Result := LazFileUtils.FileIsText(FileName);
 end;
 
-class function TSimbaFile.FileLock(FileName: String): Pointer;
-begin
-  try
-    Result := TFileStream.Create(FileName, fmShareExclusive);
-  except
-    Result := nil;
-  end;
-end;
-
-class procedure TSimbaFile.FileUnlock(Lock: Pointer);
-begin
-  if (Lock <> nil) then
-    TFileStream(Lock).Free();
-end;
-
 function INIFileWrite(FileName: String; Section, Key, Value: String): Boolean;
+var
+  INI: TIniFile;
 begin
-  Result := True;
-
   try
-    with TINIFile.Create(FileName) do
+    INI := TIniFile.Create(FileName);
     try
-	    WriteString(Section, Key, Value);
+      INI.WriteString(Section, Key, Value);
     finally
-	    Free();
+      INI.Free();
     end;
+    Result := True;
   except
     Result := False;
   end;
 end;
 
-function INIFileRead(FileName: String; Section, Key, Value: String): String;
+function INIFileRead(FileName: String; Section, Key, DefaultValue: String): String;
+var
+  INI: TIniFile;
 begin
-  Result := '';
-
   try
-    with TINIFile.Create(FileName) do
+    INI := TIniFile.Create(FileName);
     try
-	    Result := ReadString(Section, Key, Value);
+      Result := INI.ReadString(Section, Key, DefaultValue);
     finally
-	    Free();
+      INI.Free();
     end;
   except
+    Result := DefaultValue;
   end;
 end;
 
+// Key '' deletes the whole section
 function INIFileDelete(FileName: String; Section, Key: String): Boolean;
+var
+  INI: TIniFile;
 begin
-  Result := True;
-
   try
-    with TIniFile.Create(FileName) do
+    INI := TIniFile.Create(FileName);
     try
       if (Key = '') then
-	      EraseSection(Section)
-	    else
-	      DeleteKey(Section, Key);
+        INI.EraseSection(Section)
+      else
+        INI.DeleteKey(Section, Key);
     finally
-      Free();
+      INI.Free();
     end;
+    Result := True;
   except
     Result := False;
   end;
@@ -680,48 +620,50 @@ end;
 
 function INIFileKeys(FileName: String; Section: String): TStringArray;
 var
+  INI: TIniFile;
   List: TStringList;
 begin
   Result := [];
 
-  List := nil;
+  List := TStringList.Create();
   try
-    with TIniFile.Create(FileName) do
     try
-      List := TStringList.Create();
-      ReadSection(Section, List);
-
+      INI := TIniFile.Create(FileName);
+      try
+        INI.ReadSection(Section, List);
+      finally
+        INI.Free();
+      end;
       Result := List.ToStringArray();
-    finally
-      Free();
+    except
     end;
-  except
-  end;
-  if Assigned(List) then
+  finally
     List.Free();
+  end;
 end;
 
 function INIFileSections(FileName: String): TStringArray;
 var
+  INI: TIniFile;
   List: TStringList;
 begin
   Result := [];
 
-  List := nil;
+  List := TStringList.Create();
   try
-    with TIniFile.Create(FileName) do
     try
-      List := TStringList.Create();
-      ReadSections(List);
-
+      INI := TIniFile.Create(FileName);
+      try
+        INI.ReadSections(List);
+      finally
+        INI.Free();
+      end;
       Result := List.ToStringArray();
-    finally
-      Free();
+    except
     end;
-  except
-  end;
-  if Assigned(List) then
+  finally
     List.Free();
+  end;
 end;
 
 end.
