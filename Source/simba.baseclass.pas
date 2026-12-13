@@ -44,6 +44,9 @@ type
     constructor Create; reintroduce; virtual;
     destructor Destroy; override;
 
+    // At script end: Terminate, and whatever else ends the thread sooner
+    procedure Stop; virtual;
+
     property Terminated;
   end;
 
@@ -52,6 +55,8 @@ type
   procedure PrintUnfreedThreads;
 
   function GetSimbaObjectsOfClass(ClassType: TSimbaBaseClassType): TSimbaBaseClassArray;
+  // Stops running threads, waiting up to Timeout ms. True if all finished.
+  function StopThreads(Timeout: Int32): Boolean;
 
 implementation
 
@@ -154,6 +159,44 @@ begin
   end;
 end;
 
+function StopThreads(Timeout: Int32): Boolean;
+
+  function AnyRunning: Boolean;
+  var
+    I: Integer;
+  begin
+    TrackedThreads.Lock();
+    try
+      for I := 0 to TrackedThreads.Count - 1 do
+        if not TrackedThreads[I].Finished then
+          Exit(True);
+      Result := False;
+    finally
+      TrackedThreads.Unlock();
+    end;
+  end;
+
+var
+  I: Integer;
+  Deadline: UInt64;
+begin
+  TrackedThreads.Lock();
+  try
+    for I := 0 to TrackedThreads.Count - 1 do
+      if not TrackedThreads[I].Finished then
+        TrackedThreads[I].Stop();
+  finally
+    TrackedThreads.Unlock();
+  end;
+
+  // unlocked: a finishing thread needs the lock to leave the list
+  Deadline := GetTickCount64() + Timeout;
+  while AnyRunning() and (GetTickCount64() < Deadline) do
+    Sleep(5);
+
+  Result := not AnyRunning();
+end;
+
 procedure TSimbaBaseClass.NotifyUnfreed;
 begin
   DebugLn(DEBUG_YELLOW + '  ' + ClassName + ' (' + HexStr(Self) + ')' + IfThen(Name <> '', ' "' + Name + '"', '') + DEBUG_RESET);
@@ -209,6 +252,11 @@ begin
 
   if (TrackedThreads <> nil) then
     TrackedThreads.Delete(Self);
+end;
+
+procedure TSimbaBaseThread.Stop;
+begin
+  Terminate();
 end;
 
 initialization

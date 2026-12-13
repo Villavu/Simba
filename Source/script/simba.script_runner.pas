@@ -43,6 +43,9 @@ uses
   simba.threading,
   simba.script_communication;
 
+const
+  STOP_THREADS_TIMEOUT = 5000; // ms
+
 procedure TSimbaScriptRunner.DoFreeForms;
 begin
   while (Screen.FormCount > 0) do
@@ -118,6 +121,8 @@ begin
         DoError(E);
     end;
 
+    // before the script's objects are freed: threads may still use them
+    StopThreads(STOP_THREADS_TIMEOUT);
     PrintUnfinishedThreads();
     PrintUnfreedThreads();
 

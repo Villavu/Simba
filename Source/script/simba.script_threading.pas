@@ -51,6 +51,8 @@ type
     destructor Destroy; override;
 
     function WaitForTerminate(Timeout: Int32): Boolean;
+    // also stops the script method it runs
+    procedure Stop; override;
 
     property Name: String read GetName write SetName;
     property Terminated;
@@ -270,6 +272,13 @@ end;
 function TSimbaThread.WaitForTerminate(Timeout: Int32): Boolean;
 begin
   Result := WaitForThreadTerminate(ThreadID, Timeout) = 0;
+end;
+
+procedure TSimbaThread.Stop;
+begin
+  inherited Stop();
+
+  FCodeRunner.Stop();
 end;
 
 end.
