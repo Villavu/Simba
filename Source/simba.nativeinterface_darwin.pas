@@ -315,7 +315,7 @@ begin
   begin
     CGRectMakeWithDictionaryRepresentation(CFDictionaryGetValue(CFDictionaryRef(CFArrayGetValueAtIndex(windows, 0)), kCGWindowBounds), Rect);
 
-    with CGRectToRect(Rect) do
+    with TCocoaTypeUtil.toRect(Rect) do
     begin
       Bounds.X1 := Left;
       Bounds.Y1 := Top;
@@ -355,9 +355,9 @@ begin
   R.Bottom := WindowBounds.Y1 + Y + Height;
 
   if Window = GetDesktopWindow() then
-    Image := CGWindowListCreateImage(RectToCGRect(R), kCGWindowListOptionOnScreenOnly, kCGNullWindowID, kCGWindowImageBoundsIgnoreFraming or kCGWindowImageNominalResolution)
+    Image := CGWindowListCreateImage(TCocoaTypeUtil.toRect(R), kCGWindowListOptionOnScreenOnly, kCGNullWindowID, kCGWindowImageBoundsIgnoreFraming or kCGWindowImageNominalResolution)
   else
-    Image := CGWindowListCreateImage(RectToCGRect(R), kCGWindowListOptionIncludingWindow, Window, kCGWindowImageBoundsIgnoreFraming or kCGWindowImageNominalResolution);
+    Image := CGWindowListCreateImage(TCocoaTypeUtil.toRect(R), kCGWindowListOptionIncludingWindow, Window, kCGWindowImageBoundsIgnoreFraming or kCGWindowImageNominalResolution);
 
   Result := (Image <> nil) and (CGImageGetWidth(Image) = Width) and (CGImageGetHeight(Image) = Height);
 

@@ -102,7 +102,7 @@ constructor TWindowHighlighter.Create;
 
     {$IFDEF DARWIN}
     with TCocoaWSCustomForm.GetWindowContentFromHandle(Result) do
-      window.setBackgroundColor(ColorToNSColor(Result.Color));
+      window.setBackgroundColor(TCocoaColorUtil.toColor(Result.Color));
     {$ENDIF}
 
     {$IFDEF WINDOWS}
