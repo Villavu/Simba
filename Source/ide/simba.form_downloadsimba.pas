@@ -69,7 +69,6 @@ const
     'Simba_windows_i386.exe',
     'Simba_windows_x86_64.exe',
     'Simba_windows_x86_64_debug.exe',
-    'Simba_macos_x86_64.dmg',
     'Simba_macos_aarch64.dmg',
     'Simba_linux_x86_64',
     'Simba_linux_aarch64'

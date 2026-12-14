@@ -35,7 +35,7 @@ jobs:
           CREATED_AT: ${{ github.event.workflow_run.created_at }}
         run: |
           files="Simba_windows_i386.exe Simba_windows_x86_64.exe Simba_windows_x86_64_debug.exe
-                 Simba_macos_x86_64.dmg Simba_macos_aarch64.dmg Simba_linux_x86_64 Simba_linux_aarch64"
+                 Simba_macos_aarch64.dmg Simba_linux_x86_64 Simba_linux_aarch64"
 
           for f in $files; do
             if [ ! -f "$f" ]; then
@@ -62,8 +62,7 @@ jobs:
           row+="[Win32]($download/Simba_windows_i386.exe) - "
           row+="[Win64]($download/Simba_windows_x86_64.exe) - "
           row+="[Win64&nbsp;Debug]($download/Simba_windows_x86_64_debug.exe)<br>"
-          row+="[Mac]($download/Simba_macos_x86_64.dmg) - "
-          row+="[Mac Arm]($download/Simba_macos_aarch64.dmg)<br>"
+          row+="[Mac]($download/Simba_macos_aarch64.dmg)<br>"
           row+="[Linux]($download/Simba_linux_x86_64) - "
           row+="[Linux Arm]($download/Simba_linux_aarch64)"
 
@@ -77,7 +76,6 @@ jobs:
           echo "$download/Simba_windows_x86_64.exe" > latest.win64
           echo "$download/Simba_linux_x86_64"       > latest.linux64
           echo "$download/Simba_linux_aarch64"      > latest.linuxarm64
-          echo "$download/Simba_macos_x86_64.dmg"   > latest.macintel
           echo "$download/Simba_macos_aarch64.dmg"  > latest.macarm64
 
           git add README.md latest.*

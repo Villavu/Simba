@@ -69,14 +69,6 @@ jobs:
             fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
             fpclazup-fpccommit: fd643096c53675b374b83a706197a8ddf00bbcdd # trunk (~3.3)
 
-          - name: Mac intel
-            runs-on: macos-26-intel
-            build-mode: macOS (64bit)
-            exe: Simba_macos_x86_64
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-darwin
-            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
-            fpclazup-fpccommit: fd643096c53675b374b83a706197a8ddf00bbcdd # trunk (~3.3)
-
     steps:
       - uses: actions/checkout@v6.0.1
         with:
