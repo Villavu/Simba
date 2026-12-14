@@ -12,7 +12,7 @@ unit simba.form_package;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, ExtCtrls, StdCtrls,
+  Classes, SysUtils, Forms, Controls, ExtCtrls, StdCtrls, Menus,
   simba.base,
   simba.git,
   simba.ide_events,
@@ -34,6 +34,10 @@ type
     FInstallButton: TSimbaButton;
     FUninstallButton: TSimbaButton;
     FNotesLink: TSimbaLinkLabel;  // the picked version's page on GitHub; empty elsewhere
+    FListPopup: TPopupMenu;
+    FListPopupInstall: TMenuItem;
+    FListPopupUninstall: TMenuItem;
+    FListPopupRemove: TMenuItem;
 
     FRefs: TGitRefArray;  // the selected package's tags then branches
     FBusy: Boolean;
@@ -56,6 +60,8 @@ type
     procedure DoVersionSelectionChange(Sender: TObject);
     procedure DoInstallClick(Sender: TObject);
     procedure DoUninstallClick(Sender: TObject);
+    procedure DoRemoveClick(Sender: TObject);
+    procedure DoListPopup(Sender: TObject);
     procedure DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
 
     procedure DoShow; override;
@@ -104,13 +110,8 @@ begin
   FRefs := [];
   Installed := -1;
 
-  if (Package = nil) then
-  begin
-    FNameLabel.Caption := 'No package';
-    FNameLabel.URL := '';
-    FInfoLabel.Caption := '';
-    FUninstallButton.Visible := False;
-  end else
+  FDetails.Visible := Package <> nil;
+  if (Package <> nil) then
   begin
     FRefs := Package.Tags + Package.Branches;
 
@@ -283,16 +284,42 @@ end;
 procedure TSimbaPackageForm.DoUninstallClick(Sender: TObject);
 var
   Info: TSimbaPackage;
+  Path: String;
 begin
   Info := FList.SelectedPackage;
   if (Info = nil) or (Info.InstalledVersion = '') then
     Exit;
 
-  if ShowDialog(ESimbaDialogIcon.WARNING, [ESimbaDialogButton.YES, ESimbaDialogButton.NO], 'Uninstall Package', 'Uninstall %s?%sThe directory will be deleted, which cannot be undone:%s%s'.Format([Info.Name, LineEnding + LineEnding, LineEnding, TSimbaPath.PathExcludeTrailingSep(Info.InstalledPath)])) <> ESimbaDialogButton.YES then
+  Path := TSimbaPath.PathExcludeTrailingSep(TSimbaPath.PathExtractRelative(SimbaEnv.SimbaPath, Info.InstalledPath)).Replace('\', '/');
+  if ShowDialog(ESimbaDialogIcon.WARNING, [ESimbaDialogButton.YES, ESimbaDialogButton.NO], 'Uninstall Package', 'Uninstall %s?%sThis permanently deletes the "%s" directory.'.Format([Info.Name, LineEnding + LineEnding, Path])) <> ESimbaDialogButton.YES then
     Exit;
 
   SimbaPackageManager.Uninstall(Info);
   PackagesChanged();
+end;
+
+procedure TSimbaPackageForm.DoRemoveClick(Sender: TObject);
+var
+  Package: TSimbaPackage;
+begin
+  Package := FList.SelectedPackage;
+  if (Package = nil) or (Package.InstalledVersion <> '') then
+    Exit;
+
+  SimbaPackageManager.Remove(Package);
+  PackagesChanged();
+end;
+
+// right-clicking a row selects it first
+procedure TSimbaPackageForm.DoListPopup(Sender: TObject);
+var
+  Package: TSimbaPackage;
+begin
+  Package := FList.SelectedPackage;
+
+  FListPopupInstall.Enabled := (Package <> nil) and (Package.InstalledVersion = '') and (FVersions.ItemIndex > -1);
+  FListPopupUninstall.Enabled := (Package <> nil) and (Package.InstalledVersion <> '');
+  FListPopupRemove.Enabled :=(Package <> nil) and (Package.InstalledVersion = '');
 end;
 
 procedure TSimbaPackageForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
@@ -340,6 +367,14 @@ constructor TSimbaPackageForm.Create;
     Result.OnClick := OnClick;
   end;
 
+  function AddMenuItem(const ACaption: String; OnClick: TNotifyEvent): TMenuItem;
+  begin
+    Result := TMenuItem.Create(FListPopup);
+    Result.Caption := ACaption;
+    Result.OnClick := OnClick;
+    FListPopup.Items.Add(Result);
+  end;
+
 var
   LeftPane, LeftBar, Actions: TPanel;
   Splitter: TSimbaSplitter;
@@ -382,6 +417,13 @@ begin
   FList.Align := alClient;
   FList.EmptyMessage := 'No packages: Add a git repository';
   FList.OnSelectionChange := @DoListSelectionChange;
+
+  FListPopup := TPopupMenu.Create(Self);
+  FListPopup.OnPopup := @DoListPopup;
+  FListPopupInstall := AddMenuItem('Install', @DoInstallClick);
+  FListPopupUninstall := AddMenuItem('Uninstall', @DoUninstallClick);
+  FListPopupRemove := AddMenuItem('Remove From List', @DoRemoveClick);
+  FList.PopupMenu := FListPopup;
 
   Splitter := TSimbaSplitter.Create(Self);
   Splitter.Parent := FContent;

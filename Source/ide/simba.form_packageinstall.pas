@@ -172,7 +172,8 @@ begin
 
   Caption := 'Install Package';
   Position := poMainFormCenter;
-  BorderStyle := bsDialog;
+  BorderStyle := bsSingle;
+  BorderIcons := [biSystemMenu];
   Width := Scale96ToScreen(500);
   Color := SimbaComponentTheme.ColorFrame;
   Font.Color := SimbaComponentTheme.ColorFont;

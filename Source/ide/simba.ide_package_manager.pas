@@ -86,6 +86,8 @@ type
                       OnLog: TSimbaPackageInstallLogEvent; OnDone: TSimbaPackageInstallDoneEvent);
     // deletes its directory, unless one Install would refuse; it stays listed
     procedure Uninstall(Package: TSimbaPackage);
+    // unlists and frees it, unless installed
+    procedure Remove(Package: TSimbaPackage);
 
     property Packages: TSimbaPackageArray read FPackages;
   end;
@@ -438,6 +440,29 @@ begin
   Package.InstalledVersion := '';
   Package.InstalledPath := '';
   SaveConfig(Package);
+end;
+
+procedure TSimbaPackageManager.Remove(Package: TSimbaPackage);
+var
+  I: Integer;
+begin
+  if (Package.InstalledVersion <> '') then
+    Exit;
+
+  with TIniFile.Create(ConfigFileName()) do
+  try
+    EraseSection(Package.URL);
+  finally
+    Free();
+  end;
+
+  for I := 0 to High(FPackages) do
+    if (FPackages[I] = Package) then
+    begin
+      Delete(FPackages, I, 1);
+      Package.Free();
+      Exit;
+    end;
 end;
 
 procedure DoCreate;
