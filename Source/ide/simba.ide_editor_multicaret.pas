@@ -3,7 +3,10 @@
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
   --------------------------------------------------------------------------
-  Tweaks TSynPluginMultiCaret a little
+  SynEdit's multi caret plugin, tweaked a little:
+    - Ctrl + click with a selection makes carets of the selection
+    - Middle mouse drag selects in column mode, not pastes
+    - Escape clears the carets
 }
 unit simba.ide_editor_multicaret;
 
@@ -13,68 +16,87 @@ interface
 
 uses
   Classes, SysUtils,
-  SynEdit, SynEditKeyCmds, SynEditMouseCmds, SynPluginMultiCaret, LCLType;
+  SynEdit, SynEditKeyCmds, SynEditMouseCmds, SynPluginMultiCaret, LCLType,
+  simba.ide_editor;
 
 type
-  TSimbaEditorPlugin_MultiCaret = class(TSynPluginMultiCaret)
+  TSimbaEditorPlugin_MultiCaret = class(TSimbaEditorPlugin)
   protected
-    function DoSimbaHandleMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
-    procedure DoEditorRemoving(Value: TCustomSynEdit); override;
-    procedure DoCommand(Sender: TObject; AfterProcessing: boolean; var Handled: boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: pointer; HandlerData: pointer);
+    FMultiCaret: TSynPluginMultiCaret;
+
+    procedure DoCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
+  public
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
 
-function TSimbaEditorPlugin_MultiCaret.DoSimbaHandleMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
+type
+  // replaces the plugin's mouse handler, which is protected
+  TMultiCaret = class(TSynPluginMultiCaret)
+  protected
+    function DoSimbaHandleMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
+    procedure DoEditorAdded(Value: TCustomSynEdit); override;
+    procedure DoEditorRemoving(Value: TCustomSynEdit); override;
+  end;
+
+function TMultiCaret.DoSimbaHandleMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
 begin
-  // always default to adding in selection if available
   if (AnAction.Command = emcPluginMultiCaretToggleCaret) and Editor.SelAvail then
     AnAction.Command := emcPluginMultiCaretSelectionToCarets;
 
   Result := DoHandleMouseAction(AnAction, AnInfo);
 end;
 
-procedure TSimbaEditorPlugin_MultiCaret.DoEditorAdded(Value: TCustomSynEdit);
-var
-  I: Integer;
+procedure TMultiCaret.DoEditorAdded(Value: TCustomSynEdit);
 begin
   inherited DoEditorAdded(Value);
 
-  if (Value <> nil) then
-  begin
-    Value.UnRegisterMouseActionExecHandler(@DoHandleMouseAction);
-    Value.RegisterMouseActionExecHandler(@DoSimbaHandleMouseAction);
-    Value.RegisterCommandHandler(@DoCommand, nil);
-
-    // middle mouse click and selection does multi caret in column mode
-    for I := 0 to Value.MouseTextActions.Count - 1 do
-      if (Value.MouseTextActions[I].Command = emcPasteSelection) then
-      begin
-        Value.MouseTextActions.Delete(I);
-        Break;
-      end;
-    Value.MouseTextActions.AddCommand(emcStartColumnSelections, True, mbXMiddle, ccSingle, cdDown, [], []);
-  end;
+  Value.UnRegisterMouseActionExecHandler(@DoHandleMouseAction);
+  Value.RegisterMouseActionExecHandler(@DoSimbaHandleMouseAction);
 end;
 
-procedure TSimbaEditorPlugin_MultiCaret.DoEditorRemoving(Value: TCustomSynEdit);
+procedure TMultiCaret.DoEditorRemoving(Value: TCustomSynEdit);
 begin
-  if (Value <> nil) then
-  begin
-    Value.UnRegisterMouseActionExecHandler(@DoSimbaHandleMouseAction);
-    Value.UnRegisterCommandHandler(@DoCommand);
-  end;
+  Value.UnRegisterMouseActionExecHandler(@DoSimbaHandleMouseAction);
 
   inherited DoEditorRemoving(Value);
 end;
 
-procedure TSimbaEditorPlugin_MultiCaret.DoCommand(Sender: TObject; AfterProcessing: boolean; var Handled: boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: pointer; HandlerData: pointer);
+procedure TSimbaEditorPlugin_MultiCaret.DoCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 begin
-  Handled := (Command = ecChar) and (AChar = Char(VK_ESCAPE)) and (CaretsCount > 0);
+  Handled := (Command = ecChar) and (AChar = Char(VK_ESCAPE)) and (FMultiCaret.CaretsCount > 0);
   if Handled then
     Editor.CommandProcessor(ecPluginMultiCaretClearAll, #0, nil);
 end;
 
-end.
+constructor TSimbaEditorPlugin_MultiCaret.Create(AEditor: TSimbaEditor);
+var
+  I: Integer;
+begin
+  inherited Create(AEditor);
 
+  FMultiCaret := TMultiCaret.Create(nil);
+  FMultiCaret.Editor := Editor;
+
+  Editor.RegisterCommandHandler(@DoCommand, nil);
+
+  for I := 0 to Editor.MouseTextActions.Count - 1 do
+    if (Editor.MouseTextActions[I].Command = emcPasteSelection) then
+    begin
+      Editor.MouseTextActions.Delete(I);
+      Break;
+    end;
+  Editor.MouseTextActions.AddCommand(emcStartColumnSelections, True, mbXMiddle, ccSingle, cdDown, [], []);
+end;
+
+destructor TSimbaEditorPlugin_MultiCaret.Destroy;
+begin
+  Editor.UnRegisterCommandHandler(@DoCommand);
+  FreeAndNil(FMultiCaret); // detaches it from the editor
+
+  inherited Destroy();
+end;
+
+end.

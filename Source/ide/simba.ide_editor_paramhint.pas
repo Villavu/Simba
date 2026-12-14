@@ -18,7 +18,8 @@ uses
   simba.base,
   simba.settings,
   simba.ide_codetools_insight,
-  simba.ide_codetools_parser;
+  simba.ide_codetools_parser,
+  simba.ide_editor;
 
 type
   TSimbaParamHintForm = class(THintWindow)
@@ -53,7 +54,7 @@ type
     property BoldIndex: Integer read FBoldIndex write SetBoldIndex;
   end;
 
-  TSimbaParamHint = class(TLazSynEditPlugin)
+  TSimbaParamHint = class(TSimbaEditorPlugin)
   protected
     FHintForm: TSimbaParamHintForm;
     FParenthesesPoint: TPoint;
@@ -67,15 +68,13 @@ type
     procedure DoEditorCaretMove(Sender: TObject);
     procedure DoEditorCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUTF8Char; Data: Pointer; HandlerData: Pointer);
     procedure DoEditorKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
-    procedure DoEditorRemoving(Value: TCustomSynEdit); override;
-  public
-    constructor Create(AOwner: TComponent); override;
-    destructor Destroy; override;
-
-    property Form: TSimbaParamHintForm read FHintForm;
   public
     class function IsParamHintCommand(Command: TSynEditorCommand; AChar: TUTF8Char): Boolean;
+
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
+
+    procedure HidePopups; override;
   end;
 
 implementation
@@ -85,7 +84,6 @@ uses
 
   simba.ide_codetools_setup,
   simba.ide_codetools_paslexer,
-  simba.ide_editor,
   simba.ide_editor_commands,
   simba.component_theme,
   simba.misc;
@@ -458,7 +456,7 @@ var
   P: TPoint;
 begin
   if IsParamHintCommand(Command, AChar) and CodetoolsSetup then
-    with TSimbaEditor(Editor) do
+    with Editor do
     begin
       Handled := True;
       if IsHighlighterAttribute(['Number', 'Comment']) then
@@ -549,53 +547,40 @@ begin
     Self.FHintForm.Hide();
 end;
 
-procedure TSimbaParamHint.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Assert(Value is TSimbaEditor);
-  with TSimbaEditor(Value) do
-  begin
-    RegisterCaretMoveHandler(@DoEditorCaretMove);
-    RegisterBeforeKeyDownHandler(@DoEditorKeyDown);
-    RegisterCommandHandler(@DoEditorCommand, nil, [hcfPostExec]);
-    RegisterStatusChangedHandler(@DoEditorTopLineChanged, [scTopLine]);
-  end;
-end;
-
-procedure TSimbaParamHint.DoEditorRemoving(Value: TCustomSynEdit);
-begin
-  Assert(Value is TSimbaEditor);
-  with TSimbaEditor(Value) do
-  begin
-    UnRegisterCaretMoveHandler(@DoEditorCaretMove);
-    UnRegisterBeforeKeyDownHandler(@DoEditorKeyDown);
-    UnRegisterCommandHandler(@DoEditorCommand);
-    UnRegisterStatusChangedHandler(@DoEditorTopLineChanged);
-  end;
-
-  inherited DoEditorRemoving(Value);
-end;
-
-destructor TSimbaParamHint.Destroy;
-begin
-  if (FCodeinsight <> nil) then
-    FreeAndNil(FCodeinsight);
-
-  inherited Destroy();
-end;
-
 class function TSimbaParamHint.IsParamHintCommand(Command: TSynEditorCommand; AChar: TUTF8Char): Boolean;
 begin
   Result := (SimbaSettings.CodeTools.ParamHintOpenAutomatically.Value and (Command = ecChar) and ((AChar = '(') or (AChar = '['))) or (Command = ecParamHint);
 end;
 
-constructor TSimbaParamHint.Create(AOwner: TComponent);
+constructor TSimbaParamHint.Create(AEditor: TSimbaEditor);
 begin
-  inherited Create(AOwner);
+  inherited Create(AEditor);
 
   FCodeinsight := TCodeinsight.Create();
-  FHintForm := TSimbaParamHintForm.Create(Self);
+  FHintForm := TSimbaParamHintForm.Create(nil);
+
+  Editor.RegisterCaretMoveHandler(@DoEditorCaretMove);
+  Editor.RegisterBeforeKeyDownHandler(@DoEditorKeyDown);
+  Editor.RegisterCommandHandler(@DoEditorCommand, nil, [hcfPostExec]);
+  Editor.RegisterStatusChangedHandler(@DoEditorTopLineChanged, [scTopLine]);
+end;
+
+destructor TSimbaParamHint.Destroy;
+begin
+  Editor.UnRegisterCaretMoveHandler(@DoEditorCaretMove);
+  Editor.UnRegisterBeforeKeyDownHandler(@DoEditorKeyDown);
+  Editor.UnRegisterCommandHandler(@DoEditorCommand);
+  Editor.UnRegisterStatusChangedHandler(@DoEditorTopLineChanged);
+
+  FreeAndNil(FHintForm);
+  FreeAndNil(FCodeinsight);
+
+  inherited Destroy();
+end;
+
+procedure TSimbaParamHint.HidePopups;
+begin
+  FHintForm.Hide();
 end;
 
 end.

@@ -306,7 +306,7 @@ procedure TSimbaScriptTabsForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
 
   procedure DoFindDecl(Tab: TSimbaScriptTab);
   begin
-    Tab.Editor.DeclFinder.FindDeclAt(Tab.Editor.CaretX, Tab.Editor.CaretY);
+    Tab.Editor.Codetools.FindDeclAt(Tab.Editor.CaretX, Tab.Editor.CaretY);
   end;
 
   procedure DoCopyFileName(Tab: TSimbaScriptTab);

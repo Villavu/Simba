@@ -11,28 +11,24 @@ interface
 
 uses
   Classes, SysUtils, LCLType,
-  SynEdit, SynEditTypes, SynEditKeyCmds, SynEditHighlighterFoldBase, SynHighlighterPas;
+  SynEdit, SynEditTypes, SynEditKeyCmds, SynEditHighlighterFoldBase, SynHighlighterPas,
+  simba.ide_editor;
 
 type
-  TSimbaEditorPlugin_BlockCompletion = class(TLazSynEditPlugin)
+  TSimbaEditorPlugin_BlockCompletion = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
     procedure DoBeforeCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 
     function BeginHasEnd(LogCaret: TPoint): Boolean;
+  public
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
 
 uses
-  simba.ide_editor, simba.settings;
-
-procedure TSimbaEditorPlugin_BlockCompletion.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Value.RegisterCommandHandler(@DoBeforeCommand, Pointer(nil), [hcfPreExec]);
-end;
+  simba.settings;
 
 procedure TSimbaEditorPlugin_BlockCompletion.DoBeforeCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 var
@@ -40,7 +36,7 @@ var
   Caret: TPoint;
   InsertText: String;
 begin
-  with Editor as TSimbaEditor do
+  with Editor do
   begin
     if ReadOnly or SelAvail then
       Exit;
@@ -185,6 +181,20 @@ begin
   finally
     NodeList.ReleaseReference; // pairs AddReference: else the list is orphaned on every call
   end;
+end;
+
+constructor TSimbaEditorPlugin_BlockCompletion.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  Editor.RegisterCommandHandler(@DoBeforeCommand, nil, [hcfPreExec]);
+end;
+
+destructor TSimbaEditorPlugin_BlockCompletion.Destroy;
+begin
+  Editor.UnregisterCommandHandler(@DoBeforeCommand);
+
+  inherited Destroy();
 end;
 
 end.

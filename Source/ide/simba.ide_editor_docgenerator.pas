@@ -11,7 +11,8 @@ interface
 
 uses
   Classes, SysUtils, LCLType,
-  SynEdit, SynEditTypes, SynEditKeyCmds;
+  SynEdit, SynEditTypes, SynEditKeyCmds,
+  simba.ide_editor;
 
 const
   DEFAULT_DOCUMENTATION_COMMENT =
@@ -24,12 +25,14 @@ const
     '*)'   + LineEnding;
 
 type
-  TSimbaEditorPlugin_DocGenerator = class(TLazSynEditPlugin)
+  TSimbaEditorPlugin_DocGenerator = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
     procedure DoCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 
     procedure InsertDocumentation;
+  public
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
@@ -37,20 +40,6 @@ implementation
 uses
   simba.ide_codetools_parser, simba.settings,
   simba.dialog, simba.ide_editor_commands;
-
-procedure TSimbaEditorPlugin_DocGenerator.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  with Value.Keystrokes.Add() do
-  begin
-    Key := VK_D;
-    Shift := [ssCtrl];
-    Command := ecDocumentation;
-  end;
-
-  Value.RegisterCommandHandler(@DoCommand, Pointer(nil), [hcfPostExec]);
-end;
 
 procedure TSimbaEditorPlugin_DocGenerator.DoCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 begin
@@ -102,6 +91,27 @@ begin
   end;
   if (Parser <> nil) then
     Parser.Free();
+end;
+
+constructor TSimbaEditorPlugin_DocGenerator.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  with Editor.Keystrokes.Add() do
+  begin
+    Key := VK_D;
+    Shift := [ssCtrl];
+    Command := ecDocumentation;
+  end;
+
+  Editor.RegisterCommandHandler(@DoCommand, nil, [hcfPostExec]);
+end;
+
+destructor TSimbaEditorPlugin_DocGenerator.Destroy;
+begin
+  Editor.UnregisterCommandHandler(@DoCommand);
+
+  inherited Destroy();
 end;
 
 end.

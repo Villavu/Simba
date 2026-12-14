@@ -31,12 +31,16 @@ type
     function GetExpressionAt(CaretX, CaretY: Integer): String;
     function GetExpressionAtCaret: String;
     function GetAndRunParser: TCodeinsight;
+    // shows the declaration of the expression at X,Y, or a choice of overloads
+    procedure FindDeclAt(X, Y: Integer);
   end;
 
 implementation
 
 uses
   simba.ide_editor,
+  simba.ide_controller,
+  simba.ide_codetools_parser,
   simba.ide_codetools_paslexer;
 
 type
@@ -208,6 +212,44 @@ begin
   Result := TCodeinsight.Create();
   Result.SetScript(Editor.Text, Editor.FileName, Editor.RowColToCharIndex(Editor.CaretXY));
   Result.Run();
+end;
+
+procedure TSimbaEditor_Codetools.FindDeclAt(X, Y: Integer);
+var
+  Decl: TDeclaration;
+  Decls: TDeclarationArray;
+  Codeinsight: TCodeinsight;
+  Expr: String;
+begin
+  Expr := GetExpressionAt(X, Y);
+  Codeinsight := GetAndRunParser();
+  try
+    Decl := Codeinsight.ParseExpr(Expr);
+
+    if (Decl is TDeclaration_Method) then
+    begin
+      if (Decl is TDeclaration_MethodOfType) then
+        Decls := Codeinsight.Get(TDeclaration_MethodOfType(Decl).ObjectName).GetByClass(TDeclaration_Type)
+      else
+        Decls := [];
+
+      if (Length(Decls) > 0) then
+        Decls := Codeinsight.GetTypeMembers(Decls[0] as TDeclaration_Type).GetByClassAndName(Decl.Name, TDeclaration_MethodOfType)
+      else
+        Decls := Codeinsight.Get(Decl.Name).GetByClassAndName(Decl.Name, TDeclaration_Method, True);
+
+      if (Length(Decls) > 1) then
+        SimbaController.SelectAndShowDecl(Decls)
+      else if (Length(Decls) = 1) then
+        SimbaController.ShowDecl(Decls[0]);
+
+      Exit;
+    end;
+
+    SimbaController.ShowDecl(Decl);
+  finally
+    Codeinsight.Free();
+  end;
 end;
 
 end.

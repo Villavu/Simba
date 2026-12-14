@@ -11,35 +11,23 @@ interface
 
 uses
   Classes, SysUtils, LCLType,
-  SynEdit, SynEditTypes, SynEditKeyCmds, SynEditHighlighterFoldBase;
+  SynEdit, SynEditTypes, SynEditKeyCmds, SynEditHighlighterFoldBase,
+  simba.ide_editor;
 
 type
-  TSimbaCodeComplete = class(TLazSynEditPlugin)
+  TSimbaCodeComplete = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
-    procedure DoEditorRemoving(Value: TCustomSynEdit); override;
     procedure DoEditorCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUTF8Char; Data: Pointer; HandlerData: Pointer);
+  public
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
 
 uses
-  simba.ide_editor, simba.ide_codetools_insight, simba.ide_codetools_parser, simba.vartype_string,
+  simba.ide_codetools_insight, simba.ide_codetools_parser, simba.vartype_string,
   simba.ide_editor_commands;
-
-procedure TSimbaCodeComplete.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Value.RegisterCommandHandler(@DoEditorCommand, nil, [hcfPostExec]);
-end;
-
-procedure TSimbaCodeComplete.DoEditorRemoving(Value: TCustomSynEdit);
-begin
-  Value.UnregisterCommandHandler(@DoEditorCommand);
-
-  inherited DoEditorRemoving(Value);
-end;
 
 procedure TSimbaCodeComplete.DoEditorCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUTF8Char; Data: Pointer; HandlerData: Pointer);
 var
@@ -56,7 +44,7 @@ begin
 
     ci := TCodeinsight.Create();
     try
-      ci.SetScript(Editor.Text, TSimbaEditor(Editor).FileName);
+      ci.SetScript(Editor.Text, Editor.FileName);
       ci.Run();
 
       Decls := ci.Get(Editor.GetWordAtRowCol(Editor.CaretXY));
@@ -88,6 +76,20 @@ begin
       ci.Free();
     end;
   end;
+end;
+
+constructor TSimbaCodeComplete.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  Editor.RegisterCommandHandler(@DoEditorCommand, nil, [hcfPostExec]);
+end;
+
+destructor TSimbaCodeComplete.Destroy;
+begin
+  Editor.UnregisterCommandHandler(@DoEditorCommand);
+
+  inherited Destroy();
 end;
 
 end.

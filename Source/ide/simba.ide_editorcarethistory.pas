@@ -14,6 +14,7 @@ uses
   simba.base,
   simba.containers,
   simba.ide_tab,
+  simba.ide_editor,
   simba.ide_events;
 
 type
@@ -47,10 +48,12 @@ type
     destructor  Destroy; override;
   end;
 
-  TSimbaEditorPlugin_History = class(TLazSynEditPlugin)
+  TSimbaEditorPlugin_History = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
     function DoMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
+  public
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 var
@@ -260,18 +263,6 @@ begin
   inherited Destroy();
 end;
 
-procedure TSimbaEditorPlugin_History.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  if (Value <> nil) then
-  begin
-    Value.MouseActions.AddCommand(emcMouseButtonForward, False, LazSynEditMouseCmdsTypes.mbExtra2, ccSingle, cdDown, [], []);
-    Value.MouseActions.AddCommand(emcMouseButtonBack,    False, LazSynEditMouseCmdsTypes.mbExtra1, ccSingle, cdDown, [], []);
-    Value.RegisterMouseActionExecHandler(@DoMouseAction);
-  end;
-end;
-
 function TSimbaEditorPlugin_History.DoMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
 begin
   Result := (AnAction.Command = emcMouseButtonForward) or (AnAction.Command = emcMouseButtonBack);
@@ -281,6 +272,22 @@ begin
       QueueOnMainThread(@SimbaEditorCaretHistory.GoForward)
     else if (AnAction.Command = emcMouseButtonBack) then
       QueueOnMainThread(@SimbaEditorCaretHistory.GoBack);
+end;
+
+constructor TSimbaEditorPlugin_History.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  Editor.MouseActions.AddCommand(emcMouseButtonForward, False, LazSynEditMouseCmdsTypes.mbExtra2, ccSingle, cdDown, [], []);
+  Editor.MouseActions.AddCommand(emcMouseButtonBack,    False, LazSynEditMouseCmdsTypes.mbExtra1, ccSingle, cdDown, [], []);
+  Editor.RegisterMouseActionExecHandler(@DoMouseAction);
+end;
+
+destructor TSimbaEditorPlugin_History.Destroy;
+begin
+  Editor.UnregisterMouseActionExecHandler(@DoMouseAction);
+
+  inherited Destroy();
 end;
 
 procedure DoCreate;

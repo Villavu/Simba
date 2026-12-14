@@ -23,14 +23,27 @@ uses
   SynHighlighterPas,
   simba.base,
   simba.settings,
-  simba.ide_editor_completionbox,
-  simba.ide_editor_paramhint,
   simba.ide_editor_modifiedlinegutter,
   simba.ide_editor_codetools,
-  simba.ide_editor_finddecl,
   simba.component_synedit;
 
 type
+  TSimbaEditor = class;
+
+  // Lives as long as its editor, which creates it and frees it before itself: registers with the
+  // editor in Create, unregisters in Destroy.
+  TSimbaEditorPlugin = class
+  protected
+    FEditor: TSimbaEditor;
+  public
+    constructor Create(AEditor: TSimbaEditor); virtual;
+
+    // hides any popup it shows
+    procedure HidePopups; virtual;
+
+    property Editor: TSimbaEditor read FEditor;
+  end;
+
   TSimbaEditorFileNameEvent = function(Sender: TObject): String of object;
 
   ESimbaEditorOptions = set of (
@@ -43,8 +56,7 @@ type
     FMarkupHighlightAllCaret: TSynEditMarkupHighlightAllCaret;
     FMarkupCtrlMouse: TSynEditMarkupCtrlMouseLink;
 
-    FCompletionBox: TSimbaCompletionBox;
-    FParamHint: TSimbaParamHint;
+    FPlugins: array of TSimbaEditorPlugin;
 
     FModifiedLinesGutter: TSimbaEditorModifiedLinesGutter;
 
@@ -63,7 +75,8 @@ type
 
     FReadOnlyNotice: TPanel;
     FCodetools: TSimbaEditor_Codetools;
-    FDeclFinder: TSimbaEditor_FindDecl;
+
+    procedure AddPlugin(APlugin: TSimbaEditorPlugin);
 
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure FontChanged(Sender: TObject); override;
@@ -88,11 +101,8 @@ type
     function GetFileName: String;
   public
     property Codetools: TSimbaEditor_Codetools read FCodetools;
-    property DeclFinder: TSimbaEditor_FindDecl read FDeclFinder;
 
     property TextView;
-    property CompletionBox: TSimbaCompletionBox read FCompletionBox;
-    property ParamHint: TSimbaParamHint read FParamHint;
     property ModifiedLinesGutter: TSimbaEditorModifiedLinesGutter read FModifiedLinesGutter;
 
     property OnModified: TNotifyEvent read FModifiedEvent write FModifiedEvent;
@@ -128,7 +138,10 @@ type
     procedure ClearFocusedLines;
     procedure FocusLine(Line, Column: Integer; AColor: TColor);
 
+    procedure HidePopups;
+
     constructor Create(AOwner: TComponent; SimbaOptions: ESimbaEditorOptions); reintroduce;
+    destructor Destroy; override;
   end;
 
 implementation
@@ -140,6 +153,9 @@ uses
   SynGutter,
   simba.misc,
   simba.vartype_string,
+  simba.ide_editor_completionbox,
+  simba.ide_editor_paramhint,
+  simba.ide_editor_finddecl,
   simba.ide_editor_blockcompletion,
   simba.ide_editor_docgenerator,
   simba.ide_editor_commentblock,
@@ -149,6 +165,23 @@ uses
   simba.ide_editor_commands,
   simba.ide_editorcarethistory,
   simba.editor_highlighter;
+
+constructor TSimbaEditorPlugin.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create();
+
+  FEditor := AEditor;
+end;
+
+procedure TSimbaEditorPlugin.HidePopups;
+begin
+end;
+
+procedure TSimbaEditor.AddPlugin(APlugin: TSimbaEditorPlugin);
+begin
+  SetLength(FPlugins, Length(FPlugins) + 1);
+  FPlugins[High(FPlugins)] := APlugin;
+end;
 
 function TSimbaEditor.IsHighlighterAttribute(Values: TStringArray): Boolean;
 var
@@ -247,6 +280,14 @@ begin
   end;
 end;
 
+procedure TSimbaEditor.HidePopups;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FPlugins) do
+    FPlugins[I].HidePopups();
+end;
+
 procedure TSimbaEditor.SetUpdateState(NewUpdating: Boolean; Sender: TObject);
 begin
   inherited SetUpdateState(NewUpdating, Sender);
@@ -294,10 +335,7 @@ procedure TSimbaEditor.FontChanged(Sender: TObject);
 begin
   inherited FontChanged(Sender);
 
-  if (FCompletionBox <> nil) then
-    FCompletionBox.Form.Hide();
-  if (FParamHint <> nil) then
-    FParamHint.Form.Hide();
+  HidePopups();
 end;
 
 procedure TSimbaEditor.DoSettingChanged_Colors(Setting: TSimbaSetting);
@@ -533,14 +571,8 @@ begin
   if (FScreenCaret.Painter.ClassType <> TSynEditScreenCaretPainterInternal) then
     FScreenCaret.ChangePainter(TSynEditScreenCaretPainterInternal);
 
-  FParamHint := TSimbaParamHint.Create(nil);
-  FParamHint.Editor := Self;
-
-  FCompletionBox := TSimbaCompletionBox.Create(nil);
-  FCompletionBox.Editor := Self;
-  FCompletionBox.AutoUseSingleIdent := False;
-  FCompletionBox.ExecCommandID := ecNone;
-  FCompletionBox.ShowSizeDrag := True;
+  AddPlugin(TSimbaParamHint.Create(Self));
+  AddPlugin(TSimbaCompletionBox.Create(Self));
 
   with TSynEditMarkupHighlightAllCaret(MarkupByClass[TSynEditMarkupHighlightAllCaret]) do
   begin
@@ -563,14 +595,14 @@ begin
     //TSynGutterLOvProviderCurrentPage.Create(Providers);
   end;
 
-  TSimbaEditorPlugin_MultiCaret.Create(Self);
-  TSimbaEditorPlugin_BlockCompletion.Create(Self);
-  TSimbaEditorPlugin_DocGenerator.Create(Self);
-  TSimbaEditorPlugin_CommentBlock.Create(Self);
-  TSimbaEditorPlugin_MouseWheelZoom.Create(Self);
-  TSimbaEditorPlugin_History.Create(Self);
-  FDeclFinder := TSimbaEditor_FindDecl.Create(Self);
-  TSimbaCodeComplete.Create(Self);
+  AddPlugin(TSimbaEditorPlugin_MultiCaret.Create(Self));
+  AddPlugin(TSimbaEditorPlugin_BlockCompletion.Create(Self));
+  AddPlugin(TSimbaEditorPlugin_DocGenerator.Create(Self));
+  AddPlugin(TSimbaEditorPlugin_CommentBlock.Create(Self));
+  AddPlugin(TSimbaEditorPlugin_MouseWheelZoom.Create(Self));
+  AddPlugin(TSimbaEditorPlugin_History.Create(Self));
+  AddPlugin(TSimbaEditor_FindDecl.Create(Self));
+  AddPlugin(TSimbaCodeComplete.Create(Self));
   FCodetools := TSimbaEditor_Codetools.Create(Self);
 
   Gutter.LeftOffset := Scale96ToScreen(12);
@@ -599,6 +631,18 @@ begin
   end;
 
   FStyler.Changed();
+end;
+
+// plugins first, newest first, while the editor is whole to unregister from
+destructor TSimbaEditor.Destroy;
+var
+  I: Integer;
+begin
+  for I := High(FPlugins) downto 0 do
+    FPlugins[I].Free();
+  FPlugins := nil;
+
+  inherited Destroy();
 end;
 
 end.

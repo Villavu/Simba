@@ -11,29 +11,25 @@ interface
 
 uses
   Classes, SysUtils, lcltype,
-  SynEdit, SynEditTypes, SynEditKeyCmds;
+  SynEdit, SynEditTypes, SynEditKeyCmds,
+  simba.ide_editor;
 
 type
-  TSimbaEditorPlugin_CommentBlock = class(TLazSynEditPlugin)
+  TSimbaEditorPlugin_CommentBlock = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
     procedure DoCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 
     procedure CommentBlock;
+  public
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
 
 uses
   math,
-  simba.ide_editor, simba.ide_editor_commands;
-
-procedure TSimbaEditorPlugin_CommentBlock.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Value.RegisterCommandHandler(@DoCommand, Pointer(nil), [hcfPostExec]);
-end;
+  simba.ide_editor_commands;
 
 procedure TSimbaEditorPlugin_CommentBlock.DoCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUtf8Char; Data: Pointer; HandlerData: Pointer);
 begin
@@ -119,7 +115,7 @@ var
   NonBlankStart: Integer;
   CommentOn: Boolean;
 begin
-  with Editor as TSimbaEditor do
+  with Editor do
   begin
     if ReadOnly then
       Exit;
@@ -183,6 +179,20 @@ begin
     BlockEnd := OldBlockEnd;
     SelectionMode := WasSelMode;
   end;
+end;
+
+constructor TSimbaEditorPlugin_CommentBlock.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  Editor.RegisterCommandHandler(@DoCommand, nil, [hcfPostExec]);
+end;
+
+destructor TSimbaEditorPlugin_CommentBlock.Destroy;
+begin
+  Editor.UnregisterCommandHandler(@DoCommand);
+
+  inherited Destroy();
 end;
 
 end.

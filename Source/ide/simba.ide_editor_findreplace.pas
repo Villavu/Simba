@@ -310,8 +310,7 @@ begin
 
   with TSimbaEditor(FEditor) do
   begin
-    if (CompletionBox <> nil) and CompletionBox.Form.Visible then
-      CompletionBox.Form.Hide();
+    HidePopups();
 
     SearchOptions := [ssoEntireScope];
     if (frMatchCase in FDialog.Options) then
@@ -336,8 +335,7 @@ begin
 
   with TSimbaEditor(FEditor) do
   begin
-    if (CompletionBox <> nil) and CompletionBox.Form.Visible then
-      CompletionBox.Form.Hide();
+    HidePopups();
 
     MaxCaret.Y := TextView.Count;
     MaxCaret.X := Length(TextView[TextView.Count - 1]) + 1;
@@ -364,8 +362,7 @@ begin
 
   with TSimbaEditor(FEditor) do
   begin
-    if (CompletionBox <> nil) and CompletionBox.Form.Visible then
-      CompletionBox.Form.Hide();
+    HidePopups();
 
     SearchOptions := [ssoFindContinue];
 

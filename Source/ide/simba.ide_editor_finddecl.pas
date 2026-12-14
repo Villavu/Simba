@@ -3,8 +3,7 @@
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
   --------------------------------------------------------------------------
-  Jumps to the declaration of a identifier/expression.
-  Automatically happens on link click, or can manually be called
+  Jumps to the declaration of the identifier/expression on a link click.
 }
 unit simba.ide_editor_finddecl;
 
@@ -13,82 +12,43 @@ unit simba.ide_editor_finddecl;
 interface
 
 uses
-  Classes, SysUtils, SynEdit, SynEditMouseCmds,
-  simba.base;
+  Classes, SysUtils, SynEditMouseCmds,
+  simba.base,
+  simba.ide_editor;
 
 type
-  TSimbaEditor_FindDecl = class(TLazSynEditPlugin)
+  TSimbaEditor_FindDecl = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
-    function DoSimbaHandleMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
+    function DoMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
   public
-    procedure FindDeclAt(X, Y: Integer);
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
 
-uses
-  simba.ide_controller,
-  simba.ide_codetools_parser,
-  simba.ide_codetools_insight,
-  simba.ide_editor,
-  simba.ide_editor_codetools;
-
-procedure TSimbaEditor_FindDecl.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Value.RegisterMouseActionExecHandler(@DoSimbaHandleMouseAction);
-end;
-
-function TSimbaEditor_FindDecl.DoSimbaHandleMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
+function TSimbaEditor_FindDecl.DoMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
 begin
   Result := False;
   if (AnAction.Command = emcMouseLink) then
   begin
-    FindDeclAt(Editor.CaretX, Editor.CaretY);
+    Editor.Codetools.FindDeclAt(Editor.CaretX, Editor.CaretY);
     Result := True;
   end;
 end;
 
-procedure TSimbaEditor_FindDecl.FindDeclAt(X, Y: Integer);
-var
-  Decl: TDeclaration;
-  Decls: TDeclarationArray;
-  Codeinsight: TCodeinsight;
-  Expr: String;
+constructor TSimbaEditor_FindDecl.Create(AEditor: TSimbaEditor);
 begin
-  Expr := TSimbaEditor(Editor).Codetools.GetExpressionAt(X,Y);
-  Codeinsight := TSimbaEditor(Editor).Codetools.GetAndRunParser();
-  try
-    Decl := Codeinsight.ParseExpr(Expr);
+  inherited Create(AEditor);
 
-    // need to need to check for overloads
-    if (Decl is TDeclaration_Method) then
-    begin
-      if (Decl is TDeclaration_MethodOfType) then
-        Decls := Codeinsight.Get(TDeclaration_MethodOfType(Decl).ObjectName).GetByClass(TDeclaration_Type)
-      else
-        Decls := [];
+  Editor.RegisterMouseActionExecHandler(@DoMouseAction);
+end;
 
-      if (Length(Decls) > 0) then
-        Decls := Codeinsight.GetTypeMembers(Decls[0] as TDeclaration_Type).GetByClassAndName(Decl.Name, TDeclaration_MethodOfType)
-      else
-        Decls := Codeinsight.Get(Decl.Name).GetByClassAndName(Decl.Name, TDeclaration_Method, True);
+destructor TSimbaEditor_FindDecl.Destroy;
+begin
+  Editor.UnregisterMouseActionExecHandler(@DoMouseAction);
 
-      if (Length(Decls) > 1) then
-        SimbaController.SelectAndShowDecl(Decls)
-      else if (Length(Decls) = 1) then
-        SimbaController.ShowDecl(Decls[0]);
-
-      Exit;
-    end;
-
-    SimbaController.ShowDecl(Decl);
-  finally
-    Codeinsight.Free();
-  end;
+  inherited Destroy();
 end;
 
 end.
-

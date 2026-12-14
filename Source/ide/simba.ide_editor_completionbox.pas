@@ -2,466 +2,237 @@
   Author: Raymond van Venetië and Merlijn Wajer
   Project: Simba (https://github.com/MerlijnWajer/Simba)
   License: GNU General Public License (https://www.gnu.org/licenses/gpl-3.0)
+  --------------------------------------------------------------------------
 
-  Auto complete form (Ctrl + Space)
+  Auto complete (Ctrl + Space, or typing "."): the declarations in scope, filtered by the word at
+  the caret.
 }
 unit simba.ide_editor_completionbox;
 
 {$i simba.inc}
-{$WARN 4046 OFF} // stop compiling on creating a class with an abstract method
 
 interface
 
 uses
-  Classes, SysUtils, Graphics, Controls, Forms, LCLType,
-  SynEdit, SynEditTypes, SynEditKeyCmds, SynEditHighlighter,
-  SynCompletion_Simba,
-  simba.base, simba.settings,
-  simba.ide_codetools_parser, simba.ide_codetools_insight;
+  Classes, SysUtils, Graphics, Forms, LCLType,
+  SynEdit, SynEditTypes, SynEditKeyCmds,
+  simba.base,
+  simba.ide_completionboxform,
+  simba.ide_codetools_parser,
+  simba.ide_codetools_insight,
+  simba.ide_editor;
 
 type
-  TSimbaCompletionBox_Form = class(TSynCompletionForm)
+  // The declarations to pick from, and the ones that match a filter.
+  TSimbaCompletionList = class
   protected
-    procedure FontChanged(Sender: TObject); override;
+    FDecls: TDeclarationArray;   // locals then the rest, each part by name
+    FNames: TStringArray;        // FDecls' names in upper case
+    FLocalCount: Int32;
+    FMatches: TIntegerArray;     // FDecls indices, in the order shown
+    FFilter: String;             // what FMatches matched, in upper case
 
-    procedure Paint; override;
-    procedure DoShow; override;
-    procedure DoHide; override;
-    procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
-    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
-    procedure KeyDown(var Key: Word; Shift: TShiftState); override;
-  end;
-
-  TSimbaCompletionBox_Hint = class(TSynCompletionHint)
-  protected
-    function UseBGThemes: Boolean; override;
-    function UseFGThemes: Boolean; override;
-    procedure Paint; override;
+    function GetCount: Integer;
+    function GetItem(Index: Integer): TDeclaration;
   public
-    function CalcHintRect: TRect; override;
+    procedure SetDecls(LocalDecls, GlobalDecls: TDeclarationArray);
+    // Ranked by the first match's position and how much of the name it is, earlier and fuller
+    // first, ties by name; locals before the rest. A filter that only grew searches the last matches.
+    procedure Match(const Filter: String);
+
+    property Count: Integer read GetCount;
+    // nil if out of range
+    property Items[Index: Integer]: TDeclaration read GetItem; default;
   end;
 
-  TSimbaCompletionBox = class(TSynCompletion)
+  TSimbaCompletionBox = class(TSimbaEditorPlugin)
   protected
+    FForm: TSimbaCompletionBoxForm;
     FCodeinsight: TCodeinsight;
-    FDecls: TDeclarationArray;
-    FLocalDecls: TDeclarationArray;
+    FList: TSimbaCompletionList;
+    FStart: TPoint;              // where the word being completed starts, logical
+    FFilter: String;             // the word, up to the caret
+    FTextColor: TColor;
 
-    FFilteredDecls: TDeclarationArray;
-    FFilteredWeights: TIntegerArray; // cache
+    // what follows the name; IsHint adds a variable's default value
+    function GetDeclText(Decl: TDeclaration; IsHint: Boolean): String;
+    // Each draws from R.Left, unless Measure, and returns the width it takes.
+    function PaintColumn(Canvas: TCanvas; R: TRect; Decl: TDeclaration; Measure: Boolean): Integer;
+    function PaintName(Canvas: TCanvas; R: TRect; const AName: String; Measure: Boolean): Integer;
+    function PaintText(Canvas: TCanvas; R: TRect; const AText: String; Measure: Boolean): Integer;
+    function PaintRow(Canvas: TCanvas; Index: Integer; R: TRect; IsHint, Measure: Boolean): Integer;
 
-    FColumnWidth: Integer;
-
-    function GetHintText(Decl: TDeclaration; IsHint: Boolean): String;
-
-    function GetDecl(Index: Integer): TDeclaration;
-    function GetCompletionFormClass: TSynCompletionFormClass; override;
-    function GetCompletionHintClass: TSynCompletionHintClass; override;
-
+    // what to offer at the caret, and the part of the word before it; False if nothing
+    function GetDecls(out LocalDecls, GlobalDecls: TDeclarationArray; out Filter: String): Boolean;
+    procedure Open;
+    // re-reads the word up to the caret; closes if the caret left it or nothing matches
+    procedure Refilter;
+    // closes, and replaces the word at the caret with the selection, then KeyChar
+    procedure Accept(KeyChar: TUTF8Char);
+    procedure Close;
     procedure ContinueCompletion(Data: PtrInt);
 
-    procedure PaintColumn(Canvas: TCanvas; var R: TRect; Decl: TDeclaration);
-    procedure PaintName(Canvas: TCanvas; var R: TRect; AName: String);
-    procedure PaintText(Canvas: TCanvas; var R: TRect; AText: String);
-
-    procedure DoPaintSizeDrag(Sender: TObject);
-    procedure DoCodeCompletion(var Value: String; SourceValue: String; var SourceStart, SourceEnd: TPoint; KeyChar: TUTF8Char; Shift: TShiftState);
-    procedure DoFiltering(var NewPosition: Integer);
-    procedure DoTabPressed(Sender: TObject);
-    procedure DoExecute(Sender: TObject);
-
+    procedure DoPaintRow(Canvas: TCanvas; Index: Integer; R: TRect; InHint: Boolean);
+    function DoRowWidth(Canvas: TCanvas; Index: Integer): Integer;
+    procedure DoFormPick(Sender: TObject);
+    procedure DoFormCancel(Sender: TObject);
+    procedure DoFormHide(Sender: TObject);
+    // from the box, or from the editor before the box took focus
+    procedure DoKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure DoKeyPress(Sender: TObject; var UTF8Key: TUTF8Char);
+    procedure DoEditorKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure DoEditorStatusChange(Sender: TObject; Changes: TSynStatusChanges);
     procedure DoEditorCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUTF8Char; Data: Pointer; HandlerData: Pointer);
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
-    procedure DoEditorRemoving(Value: TCustomSynEdit); override;
   public
-    constructor Create(AOwner: TComponent); override;
+    constructor Create(AEditor: TSimbaEditor); override;
     destructor Destroy; override;
-  public
-    class function IsAutoCompleteCommand(Command: TSynEditorCommand; AChar: TUTF8Char): Boolean;
+
+    procedure HidePopups; override;
   end;
 
 implementation
 
 uses
-  ATCanvasPrimitives,
-  simba.array_algorithm, simba.ide_editor, simba.component_theme, simba.misc,
-  simba.ide_codetools_setup, simba.vartype_string,
-  simba.ide_editor_commands;
+  Character, LazUTF8, ATCanvasPrimitives,
+  simba.array_algorithm, simba.vartype_string, simba.settings,
+  simba.component_theme,
+  simba.ide_editor_commands, simba.ide_codetools_setup;
 
-{$IFDEF WINDOWS}
-function SetClassLong(Handle: HWND; Index: Integer = -26; Value: Integer = 0): UInt32; stdcall; external 'user32' name 'SetClassLongA';
-{$ENDIF}
-
-procedure TSimbaCompletionBox_Hint.Paint;
-var
-  AutoComplete: TSimbaCompletionBox;
-  Decl: TDeclaration;
-  R: TRect;
-begin
-  AutoComplete := Completion as TSimbaCompletionBox;
-
-  Decl := AutoComplete.GetDecl(Index);
-  if (Decl = nil) then
-    Exit;
-
-  R := ClientRect;
-  with Canvas, Canvas.TextStyle do
-  begin
-    Layout := tlCenter;
-    if (AutoComplete.Position = Index) then
-    begin
-      Brush.Color := AutoComplete.SelectedColor;
-      FillRect(R);
-    end;
-
-    AutoComplete.PaintName(Canvas, R, Decl.Name);
-    AutoComplete.PaintText(Canvas, R, AutoComplete.GetHintText(Decl, True));
-  end;
-end;
-
-function TSimbaCompletionBox_Hint.UseBGThemes: Boolean;
-begin
-  Result := False;
-end;
-
-function TSimbaCompletionBox_Hint.UseFGThemes: Boolean;
-begin
-  Result := False;
-end;
-
-function TSimbaCompletionBox_Hint.CalcHintRect: TRect;
-var
-  AutoComplete: TSimbaCompletionBox;
-  Decl: TDeclaration;
-  HintWidth: Integer;
-begin
-  AutoComplete := Completion as TSimbaCompletionBox;
-
-  Decl := AutoComplete.GetDecl(Index);
-  if (Decl = nil) then
-    Exit(TRect.Empty);
-
-  Canvas.Font.Bold := True;
-  HintWidth := Canvas.TextWidth(Decl.Name);
-  Canvas.Font.Bold := False;
-  HintWidth := HintWidth + Canvas.TextWidth(AutoComplete.GetHintText(Decl, True));
-
-  with AutoComplete do
-    Result.TopLeft := Form.ClientToScreen(
-      TPoint.Create(
-        Form.DrawBorderWidth + FColumnWidth,
-        Form.DrawBorderWidth + FontHeight * (Index - Form.ScrollBar.Position)
-      )
-    );
-  Result.Height := AutoComplete.FontHeight;
-  Result.Width := HintWidth;
-end;
-
-procedure TSimbaCompletionBox_Form.FontChanged(Sender: TObject);
-begin
-  inherited FontChanged(Sender);
-
-  if (FHint <> nil) then
-    FHint.Font := Self.Font;
-
-  if (Completion is TSimbaCompletionBox) then
-    TSimbaCompletionBox(Completion).FColumnWidth := Canvas.TextWidth('procedure ');
-
-  with TBitmap.Create() do
-  try
-    Canvas.Font := Self.Font;
-    Canvas.Font.Size := GetFontSize(Self, 3);
-
-    FFontHeight := Canvas.TextHeight('Tay');
-  finally
-    Free();
-  end;
-end;
-
-procedure TSimbaCompletionBox_Form.Paint;
-var
-  AutoComplete: TSimbaCompletionBox;
-  I: Integer;
-  ItemIndex: Integer;
-  ItemRect: TRect;
-  Decl: TDeclaration;
-begin
-  AutoComplete := Completion as TSimbaCompletionBox;
-
-  // update ScrollBar bar
-  ScrollBar.Enabled := FItemCount > NbLinesInWindow;
-  ScrollBar.Visible := (FItemCount > NbLinesInWindow) or ShowSizeDrag;
-
-  if ScrollBar.Visible and ScrollBar.Enabled then
-  begin
-    ScrollBar.Max := FItemCount - 1;
-    ScrollBar.LargeChange := NbLinesInWindow;
-    ScrollBar.PageSize := NbLinesInWindow;
-  end else
-  begin
-    ScrollBar.PageSize := 1;
-    ScrollBar.Max := 0;
-  end;
-
-  Canvas.Brush.Color := BackgroundColor;
-  Canvas.FillRect(ClientRect);
-
-  for i := 0 to Min(NbLinesInWindow - 1, FItemCount - ScrollBar.Position - 1) do
-  begin
-    ItemIndex := i + ScrollBar.Position;
-    Decl := AutoComplete.GetDecl(ItemIndex);
-    if (Decl = nil) then
-      Continue;
-
-    ItemRect.Left   := DrawBorderWidth;
-    ItemRect.Right  := ScrollBar.Left;
-    ItemRect.Top    := DrawBorderWidth + FFontHeight * i;
-    ItemRect.Bottom := ItemRect.Top + FontHeight;
-
-    with Canvas, Canvas.TextStyle do
-    begin
-      Layout := tlCenter;
-
-      // Selected highlight
-      if (AutoComplete.Position = ItemIndex) then
-      begin
-        Brush.Color := AutoComplete.Form.SelectedColor;
-        FillRect(ItemRect);
-      end;
-
-      AutoComplete.PaintColumn(Canvas, ItemRect, Decl);
-      AutoComplete.PaintName(Canvas, ItemRect, Decl.Name);
-      AutoComplete.PaintText(Canvas, ItemRect, AutoComplete.GetHintText(Decl, False));
-    end;
-  end;
-
-  // draw a rectangle around the window
-  if (DrawBorderWidth > 0) then
-  begin
-    Canvas.Brush.Color := DrawBorderColor;
-    Canvas.FillRect(0, 0, Width, DrawBorderWidth);
-    Canvas.FillRect(Width-DrawBorderWidth, 0, Width, Height);
-    Canvas.FillRect(0, Height-DrawBorderWidth, Width, Height);
-    Canvas.FillRect(0, 0, DrawBorderWidth, Height);
-  end;
-end;
-
-procedure TSimbaCompletionBox_Form.DoShow;
-begin
-  Width           := SimbaSettings.Editor.AutoCompleteWidth.Value;
-  NbLinesInWindow := SimbaSettings.Editor.AutoCompleteLines.Value;
-
-  inherited DoShow();
-end;
-
-procedure TSimbaCompletionBox_Form.DoHide;
-begin
-  inherited DoHide();
-
-  SimbaSettings.Editor.AutoCompleteWidth.Value := Width;
-  SimbaSettings.Editor.AutoCompleteLines.Value := NbLinesInWindow;
-end;
-
-procedure TSimbaCompletionBox_Form.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-var
-  OldPosition: Integer;
-begin
-  OldPosition := Position;
-
-  Position := ScrollBar.Position + ((Y - DrawBorderWidth) div FFontHeight);
-  if DoubleClickSelects and (ssDouble in Shift) and (Position = OldPosition) and Assigned(OnValidate) then
-    OnValidate(Self, '', Shift);
-end;
-
-procedure TSimbaCompletionBox_Form.MouseMove(Shift: TShiftState; X, Y: Integer);
-begin
-  if ((ScrollBar.Visible) and (X > ScrollBar.Left)) or (Y < DrawBorderWidth) or (Y >= ClientHeight - DrawBorderWidth) then
-    Exit;
-  if (ScrollBar.Position + (Y - DrawBorderWidth) div FFontHeight) = FHint.Index then
-    Exit;
-
-  inherited MouseMove(Shift, X, Y);
-end;
-
-procedure TSimbaCompletionBox_Form.KeyDown(var Key: Word; Shift: TShiftState);
-begin
-  if (Key = VK_OEM_COMMA) then
-  begin
-    OnValidate(Self, ',', Shift);
-    Key := 0;
-  end;
-
-  inherited KeyDown(Key, Shift);
-end;
-
-procedure TSimbaCompletionBox.ContinueCompletion(Data: PtrInt);
-begin
-  Editor.CommandProcessor(TSynEditorCommand(Data), #0, nil);
-end;
-
-procedure TSimbaCompletionBox.DoCodeCompletion(var Value: String; SourceValue: String; var SourceStart, SourceEnd: TPoint; KeyChar: TUTF8Char; Shift: TShiftState);
-
-  function isObjectConstructor(Decl: TDeclaration): Boolean;
-  var
-    Decls: TDeclarationArray;
-  begin
-    if (Decl <> nil) and Decl.IsName('Construct') and (Decl is TDeclaration_MethodOfType) then
-    begin
-      Decls := FCodeinsight.Get(TDeclaration_MethodOfType(Decl).ObjectName);
-      Result := (Length(Decls) > 0) and (FCodeinsight.ResolveVarType(Decls[0]) is TDeclaration_TypeObject);
-    end else
-      Result := False;
-  end;
-
-var
-  Decl: TDeclaration;
-begin
-  if Editor.ReadOnly then
-    Exit;
-
-  Decl := GetDecl(Position);
-
-  // special handling for object constructor insert new statement
-  if isObjectConstructor(Decl) then
-  begin
-    Value := '';
-
-    if Length(Editor.LineText) > 0 then
-    begin
-      // go back until white space
-      while (SourceStart.X-1 > 1) and (SourceStart.X-1 <= Length(Editor.LineText)) and (Editor.LineText[SourceStart.X - 1] <> ' ') do
-        Dec(SourceStart.X);
-
-      // ensure we dont duplicate new keyword
-      if not Copy(Editor.LineText, 1, SourceStart.X-2).EndsWith('new', False) then
-        Value := 'new ';
-    end;
-    Value := Value + TDeclaration_MethodOfType(Decl).ObjectName;
-  end else
-  begin
-    if (Decl <> nil) then
-      if Decl.IsName(SourceValue) then
-        Value := SourceValue
-      else
-        Value := Decl.Name
-    else
-      Value := SourceValue;
-  end;
-
-  Value := Value + KeyChar;
-  case KeyChar of
-    '.':      Application.QueueAsyncCall(@ContinueCompletion, ecCompletionBox);
-    ',', '(': Application.QueueAsyncCall(@ContinueCompletion, ecParamHint);
-  end;
-end;
+const
+  IDENT_CHARS = ['A'..'Z', 'a'..'z', '0'..'9', '_'];
 
 function CompareDeclarations(const A, B: TDeclaration): Integer;
 begin
   Result := CompareText(A.Name, B.Name);
 end;
 
-procedure TSimbaCompletionBox.DoFiltering(var NewPosition: Integer);
+function IsIdentifierChar(P: PChar): Boolean;
 var
-  Filter: String;
-  Count: Integer;
+  U: UnicodeString;
+  I: Integer;
+  L: SizeUInt;
+begin
+  Result := P^ in IDENT_CHARS;
+  if Result then
+    Exit;
+  I := UTF8CodepointSize(P);
+  if (I <= 1) then
+    Exit;
+  SetLength(U, 3); // a surrogate pair and the trailing #0
+  if (ConvertUTF8ToUTF16(PWideChar(U), 3, P, I, [toInvalidCharToSymbol], L) = trNoError) then
+    Result := TCharacter.IsLetterOrDigit(U, 1);
+end;
 
-  function IgnoreDeclaration(Decls: TDeclarationArray; Index: Integer): Boolean; inline;
+function IsIdentifier(const Str: String): Boolean;
+var
+  P: PChar;
+begin
+  P := PChar(Str);
+  while (P^ <> #0) do
+  begin
+    if not IsIdentifierChar(P) then
+      Exit(False);
+    Inc(P, UTF8CodepointSize(P));
+  end;
+  Result := True;
+end;
+
+function TSimbaCompletionList.GetCount: Integer;
+begin
+  Result := Length(FMatches);
+end;
+
+function TSimbaCompletionList.GetItem(Index: Integer): TDeclaration;
+begin
+  if (Index >= 0) and (Index < Length(FMatches)) then
+    Result := FDecls[FMatches[Index]]
+  else
+    Result := nil;
+end;
+
+procedure TSimbaCompletionList.SetDecls(LocalDecls, GlobalDecls: TDeclarationArray);
+var
+  Total: Int32;
+
+  procedure Add(Decls: TDeclarationArray);
   var
     Decl: TDeclaration;
+    StartIndex: Int32;
   begin
-    Decl := Decls[Index];
-
-    Result := (Decl.Name = '') or ((Decl is TDeclaration_Method) and (TDeclaration_Method(Decl).isOverride or TDeclaration_Method(Decl).isOperator));
-  end;
-
-  procedure AddSorted(Decls: TDeclarationArray; StartIndex: Integer);
-  var
-    I: Integer;
-  begin
-    for I := 0 to High(Decls) do
-    begin
-      if IgnoreDeclaration(Decls, I) then
-        Continue;
-      FFilteredDecls[Count] := Decls[I];
-      Inc(Count);
-    end;
-
-    specialize TArraySortFunc<TDeclaration>.QuickSort(FFilteredDecls, StartIndex, Count - 1, @CompareDeclarations);
-  end;
-
-  procedure AddFiltered(Decls: TDeclarationArray; StartIndex: Integer);
-  var
-    I: Integer;
-    DeclName: String;
-  begin
-    for I := 0 to High(Decls) do
-    begin
-      if IgnoreDeclaration(Decls, I) then
-        Continue;
-
-      DeclName := Decls[I].Name.ToUpper();
-      if (DeclName.IndexOf(Filter) > 0) then
+    StartIndex := Total;
+    for Decl in Decls do
+      if (Decl.Name <> '') and not ((Decl is TDeclaration_Method) and (TDeclaration_Method(Decl).isOverride or TDeclaration_Method(Decl).isOperator)) then
       begin
-        FFilteredDecls[Count] := Decls[I];
-        FFilteredWeights[Count] := (100 - Round(Length(Filter) / Length(DeclName) * 100)) + (DeclName.IndexOf(Filter) * 100);
-
-        Inc(Count);
+        FDecls[Total] := Decl;
+        Inc(Total);
       end;
-    end;
 
-    specialize TArraySortWeighted<TDeclaration, Integer>.QuickSort(FFilteredDecls, FFilteredWeights, StartIndex, Count - 1, True);
+    specialize TArraySortFunc<TDeclaration>.QuickSort(FDecls, StartIndex, Total - 1, @CompareDeclarations);
   end;
 
 var
-  NeededLength: Integer;
+  I: Int32;
 begin
-  NeededLength := Length(FDecls) + Length(FLocalDecls);
-  if (Length(FFilteredDecls) < NeededLength) then
-    SetLength(FFilteredDecls, NeededLength);
-  if (Length(FFilteredWeights) < NeededLength) then
-    SetLength(FFilteredWeights, NeededLength);
+  SetLength(FDecls, Length(LocalDecls) + Length(GlobalDecls));
+  Total := 0;
+  Add(LocalDecls);
+  FLocalCount := Total;
+  Add(GlobalDecls);
+  SetLength(FDecls, Total);
 
-  Count := 0;
-  Filter := CurrentString.ToUpper();
-  if (Filter = '') then
+  SetLength(FNames, Total);
+  for I := 0 to Total - 1 do
+    FNames[I] := FDecls[I].Name.ToUpper();
+
+  SetLength(FMatches, Total);
+  for I := 0 to Total - 1 do
+    FMatches[I] := I;
+  FFilter := '';
+end;
+
+procedure TSimbaCompletionList.Match(const Filter: String);
+var
+  Upper: String;
+  Weights: TInt64Array;
+  I, Index, MatchPos, MatchCount, LocalCount: Int32;
+begin
+  Upper := Filter.ToUpper();
+
+  if (Upper = '') or (Copy(Upper, 1, Length(FFilter)) <> FFilter) then
   begin
-    AddSorted(FLocalDecls, 0);
-    AddSorted(FDecls, Count);
-  end else
-  begin
-    AddFiltered(FLocalDecls, 0);
-    AddFiltered(FDecls, Count);
+    SetLength(FMatches, Length(FDecls));
+    for I := 0 to High(FMatches) do
+      FMatches[I] := I;
   end;
 
-  if (Count > 0) then
-    NewPosition := 0
-  else
-    NewPosition := -1;
-
-  ItemCount := Count;
-end;
-
-procedure TSimbaCompletionBox.DoTabPressed(Sender: TObject);
-begin
-  if (OnValidate <> nil) then
-    OnValidate(Form, '', []);
-end;
-
-procedure TSimbaCompletionBox.DoExecute(Sender: TObject);
-begin
-  if (Editor <> nil) then
+  if (Upper <> '') then
   begin
-    Form.TextColor := Editor.Highlighter.IdentifierAttribute.Foreground;
-    Form.TextSelectedColor := Editor.Highlighter.IdentifierAttribute.Foreground;
-    Form.DrawBorderColor := SimbaComponentTheme.ColorRaised;
-    Form.BackgroundColor := SimbaComponentTheme.ColorRaised;
-    Form.SelectedColor := Editor.SelectedColor.Background;
-    Form.Font := Editor.Font;
-    Form.ScrollBar.Position := 0;
+    SetLength(Weights, Length(FMatches));
+    MatchCount := 0;
+    LocalCount := 0;
+    for I := 0 to High(FMatches) do
+    begin
+      Index := FMatches[I];
+      MatchPos := Pos(Upper, FNames[Index]);
+      if (MatchPos > 0) then
+      begin
+        FMatches[MatchCount] := Index;
+        Weights[MatchCount] := Int64((100 - Round(Length(Upper) / Length(FNames[Index]) * 100)) + MatchPos * 100) * Length(FDecls) + Index;
+        if (Index < FLocalCount) then
+          Inc(LocalCount);
+        Inc(MatchCount);
+      end;
+    end;
+    SetLength(FMatches, MatchCount);
+
+    specialize TArraySortWeighted<Integer, Int64>.QuickSort(FMatches, Weights, 0, LocalCount - 1, True);
+    specialize TArraySortWeighted<Integer, Int64>.QuickSort(FMatches, Weights, LocalCount, MatchCount - 1, True);
   end;
+
+  FFilter := Upper;
 end;
 
-function TSimbaCompletionBox.GetHintText(Decl: TDeclaration; IsHint: Boolean): String;
+function TSimbaCompletionBox.GetDeclText(Decl: TDeclaration; IsHint: Boolean): String;
 
   function GetMethodText(Decl: TDeclaration_Method): String;
   begin
@@ -485,7 +256,6 @@ function TSimbaCompletionBox.GetHintText(Decl: TDeclaration; IsHint: Boolean): S
   begin
     Result := '';
 
-    ParentDecl := nil;
     ParentDecl := Decl.ParentByClass[TDeclaration_TypeSet];
     if (ParentDecl = nil) then
       ParentDecl := Decl.Parent;
@@ -516,105 +286,9 @@ begin
   else
   if (Decl is TDeclaration_Type) then
     Result := GetTypeText(Decl as TDeclaration_Type);
-
-  if (Result = '') then
-    Result := #0;
 end;
 
-function TSimbaCompletionBox.GetDecl(Index: Integer): TDeclaration;
-begin
-  if (Index >= 0) and (Index < ItemCount) then
-    Result := FFilteredDecls[Index]
-  else
-    Result := nil;
-end;
-
-function TSimbaCompletionBox.GetCompletionFormClass: TSynCompletionFormClass;
-begin
-  Result := TSimbaCompletionBox_Form;
-end;
-
-function TSimbaCompletionBox.GetCompletionHintClass: TSynCompletionHintClass;
-begin
-  Result := TSimbaCompletionBox_Hint;
-end;
-
-procedure TSimbaCompletionBox.DoEditorCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUTF8Char; Data: Pointer; HandlerData: Pointer);
-var
-  Expression, Filter: String;
-  LastDot: Integer;
-  d: TDeclaration;
-  StartPoint: TPoint;
-begin
-  if IsAutoCompleteCommand(Command, AChar) and CodetoolsSetup then
-    with TSimbaEditor(Editor) do
-    begin
-      Handled := True;
-      if IsHighlighterAttribute(['Number', 'Comment']) then
-        Exit;
-
-      FDecls := [];
-      FLocalDecls := [];
-      FCodeinsight.SetScript(Text, FileName, GetCaretPos(True));
-      FCodeinsight.Run();
-
-      Expression := GetExpression(CaretX - 1, CaretY);
-      if Expression.Contains('.') then
-      begin
-        if (Expression[Length(Expression)] <> '.') then
-        begin
-          LastDot := Expression.LastIndexOf('.');
-
-          Filter     := Copy(Expression, LastDot + 1);
-          Expression := Copy(Expression, 1, LastDot - 1);
-        end else
-          Filter := '';
-
-        d := FCodeinsight.ParseExpr(Expression);
-        if (d is TDeclaration_Method) then
-          d := FCodeinsight.ResolveVarType(TDeclaration_Method(d).ResultType);
-
-        if (d is TDeclaration_Var) then
-          d := FCodeinsight.ResolveVarType(TDeclaration_Var(d).VarType);
-        if (d is TDeclaration_Type) then
-          FDecls := FCodeinsight.GetTypeMembers(d as TDeclaration_Type, True);
-
-        FDecls := RemoveDuplicateProperties(FDecls);
-      end else
-      begin
-        Filter := Expression;
-
-        if SimbaSettings.CodeTools.CompletionAddKeywords.Value then
-          FDecls := FCodeinsight.GetGlobals() + CodetoolsKeywords
-        else
-          FDecls := FCodeinsight.GetGlobals();
-
-        FLocalDecls := FCodeinsight.GetLocals();
-      end;
-
-      StartPoint := CaretXY;
-      StartPoint.X := StartPoint.X - Length(Filter);
-
-      with ClientToScreen(RowColumnToPixels(StartPoint)) do
-        Execute(Filter, X, Y + LineHeight);
-    end;
-end;
-
-procedure TSimbaCompletionBox.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Value.RegisterCommandHandler(@DoEditorCommand, nil, [hcfPostExec]);
-end;
-
-procedure TSimbaCompletionBox.DoEditorRemoving(Value: TCustomSynEdit);
-begin
-  Value.UnRegisterCommandHandler(@DoEditorCommand);
-
-  inherited DoEditorRemoving(Value);
-end;
-
-procedure TSimbaCompletionBox.PaintColumn(Canvas: TCanvas; var R: TRect; Decl: TDeclaration);
+function TSimbaCompletionBox.PaintColumn(Canvas: TCanvas; R: TRect; Decl: TDeclaration; Measure: Boolean): Integer;
 type
   TColumnFormat = record
     Text: String;
@@ -634,166 +308,485 @@ const
 var
   Column: TColumnFormat;
 begin
-  case DeclarationKind(Decl) of
-    'property':    Column := COLUMN_PROP;
-    'function':    Column := COLUMN_FUNC;
-    'procedure':   Column := COLUMN_PROC;
-    'type':        Column := COLUMN_TYPE;
-    'const':       Column := COLUMN_CONST;
-    'var':         Column := COLUMN_VAR;
-    'enumelement': Column := COLUMN_ENUM;
-    'keyword':     Column := COLUMN_KEYWORD;
-    'marker':      Column := COLUMN_MARK;
-    else
-      Column := COLUMN_UNKNOWN;
+  if not Measure then
+  begin
+    case DeclarationKind(Decl) of
+      'property':    Column := COLUMN_PROP;
+      'function':    Column := COLUMN_FUNC;
+      'procedure':   Column := COLUMN_PROC;
+      'type':        Column := COLUMN_TYPE;
+      'const':       Column := COLUMN_CONST;
+      'var':         Column := COLUMN_VAR;
+      'enumelement': Column := COLUMN_ENUM;
+      'keyword':     Column := COLUMN_KEYWORD;
+      'marker':      Column := COLUMN_MARK;
+      else
+        Column := COLUMN_UNKNOWN;
+    end;
+
+    Canvas.Font.Color := Column.Color;
+    Canvas.TextRect(R, R.Left, R.Top, Column.Text);
   end;
 
-  Canvas.Font.Color := Column.Color;
-  Canvas.TextRect(R, R.Left, R.Top, Column.Text);
-
-  R.Left += FColumnWidth;
+  Result := Canvas.TextWidth('procedure ');
 end;
 
-procedure TSimbaCompletionBox.PaintName(Canvas: TCanvas; var R: TRect; AName: String);
+// bold, the typed part underlined
+function TSimbaCompletionBox.PaintName(Canvas: TCanvas; R: TRect; const AName: String; Measure: Boolean): Integer;
 
   procedure DrawText(const Str: String);
   begin
-    Canvas.Font.Color := Form.TextColor;
-    Canvas.TextRect(R, R.Left, R.Top, Str);
+    if not Measure then
+    begin
+      Canvas.Font.Color := FTextColor;
+      Canvas.TextRect(R, R.Left, R.Top, Str);
+    end;
 
     R.Left := R.Left + Canvas.TextWidth(Str);
   end;
 
 var
   Strings: TStringArray;
+  Left, Y, MatchWidth: Integer;
 begin
+  Left := R.Left;
   Canvas.Font.Bold := True;
 
-  if (CurrentString <> '') then
+  if Measure or (FFilter = '') then
+    DrawText(AName)
+  else
   begin
-    Strings := AName.Partition(CurrentString, False);
+    Strings := AName.Partition(FFilter, False);
 
     DrawText(Strings[0]);
 
-    // Underline matching part
+    MatchWidth := Canvas.TextWidth(Strings[1]);
+    Y := R.Top + (R.Height + Canvas.TextHeight('Tay')) div 2 - 4;
     Canvas.Pen.EndCap := pecFlat;
-    Canvas.Pen.Color := Form.TextColor;
-    Canvas.Line(
-      R.Left + 1,
-      R.Top  + FontHeight - 4,
-      R.Left + Canvas.TextWidth(Strings[1]) - 1,
-      R.Top  + FontHeight - 4
-    );
-
-    Canvas.Pen.Color := ColorBlendHalf(Form.BackgroundColor, Form.TextColor);
-    Canvas.Line(
-      R.Left + 1,
-      R.Top  + FontHeight - 3,
-      R.Left + Canvas.TextWidth(Strings[1]) - 1,
-      R.Top  + FontHeight - 3
-    );
+    Canvas.Pen.Color := FTextColor;
+    Canvas.Line(R.Left + 1, Y, R.Left + MatchWidth - 1, Y);
+    Canvas.Pen.Color := ColorBlendHalf(FForm.Color, FTextColor);
+    Canvas.Line(R.Left + 1, Y + 1, R.Left + MatchWidth - 1, Y + 1);
 
     DrawText(Strings[1]);
     DrawText(Strings[2]);
-  end else
-    DrawText(AName);
+  end;
 
   Canvas.Font.Bold := False;
+  Result := R.Left - Left;
 end;
 
-procedure TSimbaCompletionBox.PaintText(Canvas: TCanvas; var R: TRect; AText: String);
+// highlighted as the editor would
+function TSimbaCompletionBox.PaintText(Canvas: TCanvas; R: TRect; const AText: String; Measure: Boolean): Integer;
 var
-  Highlighter: TSynCustomHighlighter;
   TokStart: PChar;
-  TokLen: Integer;
-  TokString: String;
+  TokLen, Left: Integer;
+  Token: String;
 begin
-  SetLength(TokString, Length(AText));
+  Left := R.Left;
 
-  Highlighter := Editor.Highlighter;
-  Highlighter.ResetRange();
-  Highlighter.SetLine(AText, 0);
+  Editor.Highlighter.ResetRange();
+  Editor.Highlighter.SetLine(AText, 0);
 
-  while (not Highlighter.GetEol()) do
+  Canvas.Font.Style := [];
+  while (not Editor.Highlighter.GetEol()) do
   begin
-    Highlighter.GetTokenEx(TokStart, TokLen);
-
+    Editor.Highlighter.GetTokenEx(TokStart, TokLen);
     if (TokLen > 0) then
     begin
-      Move(TokStart^, TokString[1], TokLen);
-
-      with Highlighter.GetTokenAttribute() do
+      SetString(Token, TokStart, TokLen);
+      if not Measure then
       begin
-        if (Foreground = clNone) then
-          Canvas.Font.Color := clBlack
+        if (Editor.Highlighter.GetTokenAttribute().Foreground = clNone) then
+          Canvas.Font.Color := FTextColor
         else
-          Canvas.Font.Color := ColorToRGB(Foreground);
+          Canvas.Font.Color := Editor.Highlighter.GetTokenAttribute().Foreground;
 
-        Canvas.Font.Style := [];
-        Canvas.TextRect(R, R.Left, R.Top, TokString.CopyRange(1, TokLen));
-
-        R.Left := R.Left + Canvas.TextWidth(TokString.CopyRange(1, TokLen));
+        Canvas.TextRect(R, R.Left, R.Top, Token);
       end;
+      R.Left := R.Left + Canvas.TextWidth(Token);
     end;
 
-    Highlighter.Next();
+    Editor.Highlighter.Next();
   end;
+
+  Result := R.Left - Left;
 end;
 
-procedure TSimbaCompletionBox.DoPaintSizeDrag(Sender: TObject);
+function TSimbaCompletionBox.PaintRow(Canvas: TCanvas; Index: Integer; R: TRect; IsHint, Measure: Boolean): Integer;
 var
-  I: Integer;
+  Decl: TDeclaration;
+  Left: Integer;
 begin
-  with TSynBaseCompletionFormSizeDrag(Sender) do
+  Decl := FList[Index];
+  if (Decl = nil) then
+    Exit(0);
+
+  Left := R.Left;
+  R.Left := R.Left + PaintColumn(Canvas, R, Decl, Measure);
+  R.Left := R.Left + PaintName(Canvas, R, Decl.Name, Measure);
+  R.Left := R.Left + PaintText(Canvas, R, GetDeclText(Decl, IsHint), Measure);
+
+  Result := R.Left - Left;
+end;
+
+// After a dot, the members of what is before it; else the locals and globals.
+function TSimbaCompletionBox.GetDecls(out LocalDecls, GlobalDecls: TDeclarationArray; out Filter: String): Boolean;
+var
+  Expression: String;
+  LastDot: Integer;
+  Decl: TDeclaration;
+begin
+  LocalDecls := [];
+  GlobalDecls := [];
+  Filter := '';
+
+  if Editor.ReadOnly or Editor.IsHighlighterAttribute(['Number', 'Comment', 'String']) then
+    Exit(False);
+
+  FCodeinsight.SetScript(Editor.Text, Editor.FileName, Editor.GetCaretPos(True));
+  FCodeinsight.Run();
+
+  // in bytes, as the line is
+  Expression := Editor.GetExpression(Editor.LogicalCaretXY.X - 1, Editor.CaretY);
+  if Expression.Contains('.') then
   begin
-    Canvas.Brush.Color := SimbaComponentTheme.ColorRaised;
-    Canvas.Pen.Color := SimbaComponentTheme.ColorFontHint;
+    LastDot := Expression.LastIndexOf('.');
+    Filter := Copy(Expression, LastDot + 1);
+    Expression := Copy(Expression, 1, LastDot - 1);
 
-    Canvas.FillRect(ClientRect);
+    Decl := FCodeinsight.ParseExpr(Expression);
+    if (Decl is TDeclaration_Method) then
+      Decl := FCodeinsight.ResolveVarType(TDeclaration_Method(Decl).ResultType);
+    if (Decl is TDeclaration_Var) then
+      Decl := FCodeinsight.ResolveVarType(TDeclaration_Var(Decl).VarType);
+    if (Decl is TDeclaration_Type) then
+      GlobalDecls := RemoveDuplicateProperties(FCodeinsight.GetTypeMembers(Decl as TDeclaration_Type, True));
+  end else
+  begin
+    Filter := Expression;
 
-    I := 2;
-    while (I < Height - 3) do
+    LocalDecls := FCodeinsight.GetLocals();
+    GlobalDecls := FCodeinsight.GetGlobals();
+    if SimbaSettings.CodeTools.CompletionAddKeywords.Value then
+      GlobalDecls := GlobalDecls + CodetoolsKeywords;
+  end;
+
+  Result := (Length(LocalDecls) > 0) or (Length(GlobalDecls) > 0);
+end;
+
+procedure TSimbaCompletionBox.Open;
+var
+  P: TPoint;
+begin
+  FTextColor := Editor.Highlighter.IdentifierAttribute.Foreground;
+  if (FTextColor = clNone) then
+    FTextColor := SimbaComponentTheme.ColorFont;
+  FForm.Font := Editor.Font;
+  FForm.SelectedColor := Editor.SelectedColor.Background;
+  FForm.Width := SimbaSettings.Editor.AutoCompleteWidth.Value;
+  FForm.Rows := SimbaSettings.Editor.AutoCompleteLines.Value;
+  FForm.Count := FList.Count;
+  FForm.Index := 0;
+
+  // the caret stays where typing goes while the box has focus
+  Editor.Options := Editor.Options + [eoPersistentCaret];
+  Editor.RegisterStatusChangedHandler(@DoEditorStatusChange, [scTopLine, scCaretX, scCaretY]);
+  Editor.RegisterBeforeKeyDownHandler(@DoEditorKeyDown);
+  Editor.RegisterBeforeUtf8KeyPressHandler(@DoKeyPress);
+
+  P := Editor.ClientToScreen(Editor.RowColumnToPixels(Editor.LogicalToPhysicalPos(FStart)));
+  FForm.Execute(P.X, P.Y, P.Y + Editor.LineHeight);
+end;
+
+procedure TSimbaCompletionBox.Refilter;
+var
+  Caret: TPoint;
+  Filter: String;
+begin
+  Caret := Editor.LogicalCaretXY;
+  if (Caret.Y <> FStart.Y) or (Caret.X < FStart.X) then
+  begin
+    Close();
+    Exit;
+  end;
+
+  // short if the caret is past the line's end
+  Filter := Copy(Editor.LineText, FStart.X, Caret.X - FStart.X);
+  if (Length(Filter) <> Caret.X - FStart.X) or not IsIdentifier(Filter) then
+  begin
+    Close();
+    Exit;
+  end;
+  if (Filter = FFilter) then
+    Exit;
+
+  FFilter := Filter;
+  FList.Match(FFilter);
+  if (FList.Count = 0) then
+  begin
+    Close();
+    Exit;
+  end;
+
+  FForm.Count := FList.Count;
+  FForm.Index := 0;
+end;
+
+// "TFoo.Con" picking Construct becomes "new TFoo"
+procedure TSimbaCompletionBox.Accept(KeyChar: TUTF8Char);
+
+  function IsObjectConstructor(Decl: TDeclaration): Boolean;
+  var
+    Decls: TDeclarationArray;
+  begin
+    if (Decl <> nil) and Decl.IsName('Construct') and (Decl is TDeclaration_MethodOfType) then
     begin
-      Canvas.MoveTo(ClientRect.Right-I, ClientRect.Bottom-1-1);
-      Canvas.LineTo(ClientRect.Right-1, ClientRect.Bottom-I-1);
+      Decls := FCodeinsight.Get(TDeclaration_MethodOfType(Decl).ObjectName);
+      Result := (Length(Decls) > 0) and (FCodeinsight.ResolveVarType(Decls[0]) is TDeclaration_TypeObject);
+    end else
+      Result := False;
+  end;
 
-      Inc(I, 3);
-    end;
+var
+  Decl: TDeclaration;
+  Line, Before, Value: String;
+  StartX, EndX, Y: Integer;
+begin
+  Decl := FList[FForm.Index];
+
+  Close();
+  if (Decl = nil) or Editor.ReadOnly then
+  begin
+    if (KeyChar <> '') then
+      Editor.CommandProcessor(ecChar, KeyChar, nil);
+    Exit;
+  end;
+
+  Line := Editor.LineText;
+  Y := FStart.Y;
+  StartX := FStart.X;
+  EndX := Editor.LogicalCaretXY.X;
+  while (EndX <= Length(Line)) and IsIdentifierChar(@Line[EndX]) do
+    Inc(EndX, UTF8CodepointSize(@Line[EndX]));
+
+  if IsObjectConstructor(Decl) then
+  begin
+    while (StartX > 1) and (StartX - 1 <= Length(Line)) and (Line[StartX - 1] in IDENT_CHARS + ['.']) do
+      Dec(StartX);
+
+    Before := Copy(Line, 1, StartX - 1).TrimRight();
+    if Before.EndsWith('new', False) and ((Length(Before) = 3) or not (Before[Length(Before) - 3] in IDENT_CHARS)) then
+      Value := TDeclaration_MethodOfType(Decl).ObjectName
+    else
+      Value := 'new ' + TDeclaration_MethodOfType(Decl).ObjectName;
+  end else
+  if Decl.IsName(Copy(Line, StartX, EndX - StartX)) then
+    Value := Copy(Line, StartX, EndX - StartX) // as typed
+  else
+    Value := Decl.Name;
+
+  Editor.BeginUndoBlock();
+  try
+    Editor.TextBetweenPointsEx[TPoint.Create(StartX, Y), TPoint.Create(EndX, Y), scamEnd] := Value + KeyChar;
+  finally
+    Editor.EndUndoBlock();
+  end;
+
+  case KeyChar of
+    '.':      Application.QueueAsyncCall(@ContinueCompletion, ecCompletionBox);
+    ',', '(': Application.QueueAsyncCall(@ContinueCompletion, ecParamHint);
   end;
 end;
 
-constructor TSimbaCompletionBox.Create(AOwner: TComponent);
+procedure TSimbaCompletionBox.Close;
 begin
-  inherited Create(AOwner);
+  FForm.Hide();
+  if Editor.CanFocus then
+    Editor.SetFocus();
+end;
 
-  // On Windows remove shadows CS_DROPSHADOW
-  {$IFDEF WINDOWS}
-  SetClassLong(Form.Handle);
-  SetClassLong(Form.Hint.Handle);
-  {$ENDIF}
+procedure TSimbaCompletionBox.ContinueCompletion(Data: PtrInt);
+begin
+  Editor.CommandProcessor(TSynEditorCommand(Data), #0, nil);
+end;
 
-  Form.SizeDrag.OnPaint := @DoPaintSizeDrag;
-  Form.DrawBorderWidth := 5;
+procedure TSimbaCompletionBox.DoPaintRow(Canvas: TCanvas; Index: Integer; R: TRect; InHint: Boolean);
+begin
+  PaintRow(Canvas, Index, R, InHint, False);
+end;
+
+function TSimbaCompletionBox.DoRowWidth(Canvas: TCanvas; Index: Integer): Integer;
+begin
+  Result := PaintRow(Canvas, Index, Default(TRect), True, True) + FForm.Scale96ToScreen(4);
+end;
+
+procedure TSimbaCompletionBox.DoFormPick(Sender: TObject);
+begin
+  Accept('');
+end;
+
+procedure TSimbaCompletionBox.DoFormCancel(Sender: TObject);
+begin
+  Close();
+end;
+
+// however it closed: by us, another window taking focus, or a tab change
+procedure TSimbaCompletionBox.DoFormHide(Sender: TObject);
+begin
+  Editor.UnRegisterStatusChangedHandler(@DoEditorStatusChange);
+  Editor.UnregisterBeforeKeyDownHandler(@DoEditorKeyDown);
+  Editor.UnregisterBeforeUtf8KeyPressHandler(@DoKeyPress);
+  Editor.Options := Editor.Options - [eoPersistentCaret];
+
+  SimbaSettings.Editor.AutoCompleteWidth.Value := FForm.Width;
+  SimbaSettings.Editor.AutoCompleteLines.Value := FForm.Rows;
+end;
+
+// Editing keys go to the editor, Refilter follows the caret. The caret stays in the word: Backspace
+// and Left stop at its start, Right at its end.
+procedure TSimbaCompletionBox.DoKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+
+  function AtIdentifierChar: Boolean;
+  var
+    Line: String;
+    X: Integer;
+  begin
+    Line := Editor.LineText;
+    X := Editor.LogicalCaretXY.X;
+    Result := (X <= Length(Line)) and IsIdentifierChar(@Line[X]);
+  end;
+
+begin
+  case Key of
+    VK_TAB:
+      Accept('');
+    VK_BACK:
+      if (Shift = []) and (FFilter <> '') then
+        Editor.CommandProcessor(ecDeleteLastChar, '', nil);
+    VK_DELETE:
+      Editor.CommandProcessor(ecDeleteChar, '', nil);
+    VK_LEFT:
+      if (Shift = []) and (FFilter <> '') then
+        Editor.CommandProcessor(ecLeft, '', nil);
+    VK_RIGHT:
+      if (Shift = []) and AtIdentifierChar() then
+        Editor.CommandProcessor(ecRight, '', nil);
+    else
+      Exit;
+  end;
+
+  Key := 0;
+end;
+
+// Identifier characters are typed, other printable ones pick the selection and are typed after
+// it. Control characters close the box, or go to the editor if it has focus.
+procedure TSimbaCompletionBox.DoKeyPress(Sender: TObject; var UTF8Key: TUTF8Char);
+begin
+  if (not FForm.Visible) or (UTF8Key = '') then
+    Exit;
+
+  if IsIdentifierChar(@UTF8Key[1]) then
+  begin
+    if (Sender = FForm) then
+    begin
+      Editor.CommandProcessor(ecChar, UTF8Key, nil);
+      UTF8Key := '';
+    end;
+    Exit;
+  end;
+
+  if (Length(UTF8Key) = 1) and ((UTF8Key[1] < #32) or (UTF8Key[1] = #127)) then
+  begin
+    if (Sender = FForm) then
+    begin
+      Close();
+      UTF8Key := '';
+    end;
+    Exit;
+  end;
+
+  Accept(UTF8Key);
+  UTF8Key := '';
+end;
+
+// before the box took focus: as if it had
+procedure TSimbaCompletionBox.DoEditorKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  FForm.HandleKey(Key, Shift);
+  if (Key <> 0) then
+    DoKeyDown(Sender, Key, Shift);
+end;
+
+procedure TSimbaCompletionBox.DoEditorStatusChange(Sender: TObject; Changes: TSynStatusChanges);
+begin
+  if (scTopLine in Changes) then
+    Close()
+  else
+    Refilter();
+end;
+
+procedure TSimbaCompletionBox.DoEditorCommand(Sender: TObject; AfterProcessing: Boolean; var Handled: Boolean; var Command: TSynEditorCommand; var AChar: TUTF8Char; Data: Pointer; HandlerData: Pointer);
+var
+  LocalDecls, GlobalDecls: TDeclarationArray;
+  Filter: String;
+begin
+  if not ((Command = ecCompletionBox) or ((Command = ecChar) and (AChar = '.') and SimbaSettings.CodeTools.CompletionOpenAutomatically.Value)) then
+    Exit;
+  if not CodetoolsSetup then
+    Exit;
+
+  Handled := True;
+  FForm.Hide();
+  if not GetDecls(LocalDecls, GlobalDecls, Filter) then
+    Exit;
+
+  FList.SetDecls(LocalDecls, GlobalDecls);
+  FList.Match(Filter);
+  if (FList.Count = 0) then
+    Exit;
+
+  FFilter := Filter;
+  FStart := Editor.LogicalCaretXY;
+  FStart.X := FStart.X - Length(Filter);
+  Open();
+end;
+
+constructor TSimbaCompletionBox.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  FForm := TSimbaCompletionBoxForm.Create();
+  FForm.OnPaintRow := @DoPaintRow;
+  FForm.OnRowWidth := @DoRowWidth;
+  FForm.OnPick := @DoFormPick;
+  FForm.OnCancel := @DoFormCancel;
+  FForm.OnHide := @DoFormHide;
+  FForm.OnKeyDown := @DoKeyDown;
+  FForm.OnUTF8KeyPress := @DoKeyPress;
 
   FCodeinsight := TCodeinsight.Create();
+  FList := TSimbaCompletionList.Create();
 
-  OnCodeCompletion := @DoCodeCompletion;
-  OnSearchPosition := @DoFiltering;
-  OnKeyCompletePrefix := @DoTabPressed;
-  OnExecute := @DoExecute;
+  Editor.RegisterCommandHandler(@DoEditorCommand, nil, [hcfPostExec]);
 end;
 
 destructor TSimbaCompletionBox.Destroy;
 begin
-  if (FCodeinsight <> nil) then
-    FreeAndNil(FCodeinsight);
+  Application.RemoveAsyncCalls(Self);
+  FForm.Hide(); // DoFormHide unhooks the editor
+  Editor.UnregisterCommandHandler(@DoEditorCommand);
+
+  FreeAndNil(FForm);
+  FreeAndNil(FList);
+  FreeAndNil(FCodeinsight);
 
   inherited Destroy();
 end;
 
-class function TSimbaCompletionBox.IsAutoCompleteCommand(Command: TSynEditorCommand; AChar: TUTF8Char): Boolean;
+procedure TSimbaCompletionBox.HidePopups;
 begin
-  Result := (SimbaSettings.CodeTools.CompletionOpenAutomatically.Value and (Command = ecChar) and (AChar = '.')) or (Command = ecCompletionBox);
+  FForm.Hide();
 end;
 
 end.

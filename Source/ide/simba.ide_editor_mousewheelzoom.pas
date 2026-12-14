@@ -11,17 +11,20 @@ interface
 
 uses
   classes, sysutils, lcltype,
-  synedit, syneditkeycmds, syneditmousecmds;
+  synedit, syneditkeycmds, syneditmousecmds,
+  simba.ide_editor;
 
 type
-  TSimbaEditorPlugin_MouseWheelZoom = class(TLazSynEditPlugin)
+  TSimbaEditorPlugin_MouseWheelZoom = class(TSimbaEditorPlugin)
   protected
-    procedure DoEditorAdded(Value: TCustomSynEdit); override;
     function DoMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
     procedure DoZoom(Data: PtrInt);
   public
     class var EditorCommand: TSynEditorCommand;
     class constructor Create;
+
+    constructor Create(AEditor: TSimbaEditor); override;
+    destructor Destroy; override;
   end;
 
 implementation
@@ -29,13 +32,6 @@ implementation
 uses
   forms,
   simba.settings;
-
-procedure TSimbaEditorPlugin_MouseWheelZoom.DoEditorAdded(Value: TCustomSynEdit);
-begin
-  inherited DoEditorAdded(Value);
-
-  Value.RegisterMouseActionExecHandler(@DoMouseAction);
-end;
 
 function TSimbaEditorPlugin_MouseWheelZoom.DoMouseAction(AnAction: TSynEditMouseAction; var AnInfo: TSynEditMouseActionInfo): Boolean;
 begin
@@ -53,6 +49,21 @@ end;
 class constructor TSimbaEditorPlugin_MouseWheelZoom.Create;
 begin
   EditorCommand := AllocatePluginKeyRange(1);
+end;
+
+constructor TSimbaEditorPlugin_MouseWheelZoom.Create(AEditor: TSimbaEditor);
+begin
+  inherited Create(AEditor);
+
+  Editor.RegisterMouseActionExecHandler(@DoMouseAction);
+end;
+
+destructor TSimbaEditorPlugin_MouseWheelZoom.Destroy;
+begin
+  Application.RemoveAsyncCalls(Self);
+  Editor.UnregisterMouseActionExecHandler(@DoMouseAction);
+
+  inherited Destroy();
 end;
 
 end.
