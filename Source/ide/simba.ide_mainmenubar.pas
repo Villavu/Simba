@@ -86,7 +86,7 @@ uses
   simba.initializations,
   simba.ide_tab,
   simba.ide_editor,
-  simba.ide_editor_completionbox,
+  simba.ide_completionboxform,
   simba.ide_controller,
   simba.settings,
   simba.component_images;
@@ -190,7 +190,7 @@ procedure TSimbaMainMenuBar.DoApplicationKeyDown(Sender: TObject; var Key: Word;
       Exit;
 
     // Only check these if completion form or editor is focused and doesnt have such a keystroke
-    if (Screen.ActiveControl is TSimbaCompletionBox_Form) or
+    if (Screen.ActiveControl is TSimbaCompletionBoxForm) or
        ((Screen.ActiveControl is TSimbaEditor) and (TSimbaEditor(Screen.ActiveControl).Keystrokes.FindKeycode(Key, Shift) = -1)) then
     begin
       Msg := Default(TLMKey);
