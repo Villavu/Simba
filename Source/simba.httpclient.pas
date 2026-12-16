@@ -538,7 +538,7 @@ begin
       RequestData := NSMutableData.alloc.initWithLength(RequestBody.Size);
 
       RequestBody.Position := 0;
-      RequestBody.Write(RequestData.mutableBytes^, RequestBody.Size);
+      RequestBody.ReadBuffer(RequestData.mutableBytes^, RequestBody.Size);
 
       urlRequest.setHTTPBody(RequestData);
     end;
