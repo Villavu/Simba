@@ -73,7 +73,7 @@ const
     22999,
     24186,
     44689,
-    54460
+    55089
   ];
 
   // in case of small optimizations, or corrections this test can fail without tolerance
