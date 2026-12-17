@@ -31,8 +31,10 @@ function GetBestColor(Formula: EColorSpace; Colors: TColorArray): TBestColor;
 
 implementation
 
+uses
+  simba.vartype_ordarray;
+
 type
-  THueRange    = record Low,High: Double; end;
   TColorRange  = record A1,B1,C1, A2,B2,C2: Double; end;
 
   TSuperColor = record
@@ -88,28 +90,6 @@ begin
   Result.C := aValue.L;
 end;
 
-function DeltaAngle(DegA, DegB: Double): Double;
-begin
-  Result := DegA - DegB;
-  while Result < -180 do Result += 360;
-  while Result > 180  do Result -= 360;
-end;
-
-function MeanAngle(Arr: TDoubleArray): Double;
-var
-  i: Integer;
-  x,y: Double;
-begin
-  x := 0;
-  y := 0;
-  for i:=0 to High(Arr) do
-  begin
-    x += Cos(DegToRad(Arr[i]));
-    y += Sin(DegToRad(Arr[i]));
-  end;
-  Result := DegNormalize(RadToDeg(ArcTan2(y / Length(Arr), x / Length(Arr))));
-end;
-
 function NormalizeMods(Mods: TChannelMultipliers): TChannelMultipliers;
 var x: Double;
 begin
@@ -124,36 +104,77 @@ begin
   end;
 end;
 
-function GetHue(Formula: EColorSpace; Colors: TColorArray; var H1,H2: Double): Double;
-var
-  hue,tol: Single;
-  i: Integer;
-begin
-  Result := MeanAngle([H1, H2]);
+// Centre of the smallest arc holding every hue, Spread is its half width.
+// Grays are skipped (same thresholds as the distance functions), they have no hue.
+function HueCenter(Formula: EColorSpace; Colors: TColorArray; out Spread: Double): Double;
 
-  for i := 0 to High(Colors) do
+  function GetHue(Color: TColor; out Hue: Double): Boolean;
+  var
+    HSL: TColorHSL;
+    HSV: TColorHSV;
+    LCH: TColorLCH;
   begin
-    hue := 0;
-    tol := Max(Abs(DeltaAngle(Result, H1)), Abs(DeltaAngle(Result, H2)));
-
     case Formula of
-      EColorSpace.HSL: hue := Colors[i].ToHSL.H;
-      EColorSpace.HSV: hue := Colors[i].ToHSV.H;
-      EColorSpace.LCH, EColorSpace.DeltaE: hue := Colors[i].ToLCH.H;
-    end;
-
-    if DeltaAngle(hue, Result) < -Tol then
-    begin
-      H1 := hue;
-      //Result := MeanAngle([MeanAngle([H1,Result]), MeanAngle([Result,H2])]);
-    end;
-
-    if DeltaAngle(hue, Result) > +Tol then
-    begin
-      H2 := hue;
-      //Result := MeanAngle([MeanAngle([H1,Result]), MeanAngle([Result,H2])]);
+      EColorSpace.HSL:
+        begin
+          HSL := Color.ToHSL();
+          Hue := HSL.H;
+          Result := (HSL.S >= Single(1.0e-10));
+        end;
+      EColorSpace.HSV:
+        begin
+          HSV := Color.ToHSV();
+          Hue := HSV.H;
+          Result := (HSV.S >= Single(1.0e-10));
+        end;
+      EColorSpace.LCH, EColorSpace.DeltaE:
+        begin
+          LCH := Color.ToLCH();
+          Hue := LCH.H;
+          Result := (LCH.C >= Single(0.4));
+        end;
+      else
+        begin
+          Hue := 0;
+          Result := False;
+        end;
     end;
   end;
+
+var
+  Hues: TDoubleArray;
+  Count, i, GapIndex: Int32;
+  Gap, MaxGap: Double;
+begin
+  Result := 0;
+  Spread := 0;
+
+  SetLength(Hues, Length(Colors));
+  Count := 0;
+  for i := 0 to High(Colors) do
+    if GetHue(Colors[i], Hues[Count]) then
+      Inc(Count);
+  if (Count = 0) then
+    Exit;
+  SetLength(Hues, Count);
+  Hues.Sort();
+
+  // the arc is the circle minus the largest gap between neighbouring hues
+  // GapIndex is the hue before the gap, starting with the wrap around gap
+  GapIndex := Count - 1;
+  MaxGap := Hues[0] + 360 - Hues[Count - 1];
+  for i := 0 to Count - 2 do
+  begin
+    Gap := Hues[i + 1] - Hues[i];
+    if (Gap > MaxGap) then
+    begin
+      MaxGap := Gap;
+      GapIndex := i;
+    end;
+  end;
+
+  Spread := (360 - MaxGap) / 2;
+  Result := DegNormalize(Hues[(GapIndex + 1) mod Count] + Spread);
 end;
 
 function ColorRange(Formula: EColorSpace; Colors: TColorArray): TColorRange;
@@ -212,72 +233,6 @@ begin
   end;
 end;
 
-function ColorRangeHue(Formula: EColorSpace; Colors: TColorArray): THueRange;
-var
-  Hue1, Hue2, delta, maxDelta: Double;
-  i,j: Integer;
-begin
-  Hue1 := 0;
-  Hue2 := 0;
-  Result := Default(THueRange);
-  if not (Formula in [EColorSpace.HSL, EColorSpace.HSV, EColorSpace.LCH, EColorSpace.DeltaE]) then
-    Exit;
-
-  if (Length(Colors) = 1) then
-  begin
-    case Formula of
-      EColorSpace.HSL:
-        begin
-          Result.Low  := Colors[0].ToHSL.H;
-          Result.High := Colors[0].ToHSL.H;
-        end;
-      EColorSpace.HSV:
-        begin
-          Result.Low  := Colors[0].ToHSV.H;
-          Result.High := Colors[0].ToHSV.H;
-        end;
-      EColorSpace.LCH:
-        begin
-          Result.Low  := Colors[0].ToLCH.H;
-          Result.High := Colors[0].ToLCH.H;
-        end;
-      EColorSpace.DeltaE:
-        begin
-          Result.Low  := Colors[0].ToLCH.H;
-          Result.High := Colors[0].ToLCH.H;
-        end;
-   end;
-  end else
-  begin
-    maxDelta := -1;
-    for i:=0 to High(Colors) do
-    begin
-      case Formula of
-        EColorSpace.HSL: Hue1 := Colors[i].ToHSL.H;
-        EColorSpace.HSV: Hue1 := Colors[i].ToHSV.H;
-        EColorSpace.LCH, EColorSpace.DeltaE: Hue1 := Colors[i].ToLCH.H;
-      end;
-
-      for j:=i+1 to High(Colors) do
-      begin
-        case Formula of
-          EColorSpace.HSL: Hue2 := Colors[j].ToHSL.H;
-          EColorSpace.HSV: Hue2 := Colors[j].ToHSV.H;
-          EColorSpace.LCH, EColorSpace.DeltaE: Hue2 := Colors[j].ToLCH.H;
-        end;
-
-        delta := Abs(DeltaAngle(Hue1, Hue2));
-        if delta > maxDelta then
-        begin
-          Result.Low  := Hue1;
-          Result.High := Hue2;
-          maxDelta    := delta;
-        end;
-      end;
-    end;
-  end;
-end;
-
 function GetTolerance(Formula: EColorSpace; Color: TColor; Colors: TColorArray; Mods: TChannelMultipliers): Single;
 
   function GetDistance(Color1, Color2: TColor): Single;
@@ -319,19 +274,15 @@ var
   delA,delB,delC: Double;
   ABC: TSuperColor;
   range: TColorRange;
-  hue: THueRange;
   RGB: TColorRGB;
 begin
   Result := Default(TBestColor);
 
   range := ColorRange(Formula, Colors);
-  hue   := ColorRangeHue(Formula, Colors);
 
   if (Formula in [EColorSpace.HSL, EColorSpace.HSV]) then
-  begin
-    ABC.A := GetHue(Formula, Colors, hue.Low, hue.High);
-    delA  := Max(Abs(DeltaAngle(ABC.A, hue.Low)), Abs(DeltaAngle(ABC.A, Hue.High)));
-  end else
+    ABC.A := HueCenter(Formula, Colors, delA)
+  else
   begin
     ABC.A := (range.A1 + range.A2) / 2;
     delA  := Abs(range.A1 - range.A2) / 2;
@@ -341,10 +292,8 @@ begin
   delB  := Abs(range.B1 - range.B2) / 2;
 
   if (Formula in [EColorSpace.LCH, EColorSpace.DeltaE]) then
-  begin
-    ABC.C := GetHue(Formula, Colors, hue.Low, hue.High);
-    delC  := Max(Abs(DeltaAngle(ABC.C, hue.Low)), Abs(DeltaAngle(ABC.C, Hue.High)));
-  end else
+    ABC.C := HueCenter(Formula, Colors, delC)
+  else
   begin
     ABC.C := (range.C1 + range.C2) / 2;
     delC  := Abs(range.C1 - range.C2) / 2;
