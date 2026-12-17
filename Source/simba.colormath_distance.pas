@@ -188,18 +188,8 @@ begin
 end;
 
 function DistanceDeltaE_Max(const mul: TChannelMultipliers): Single;
-var
-  Color1,Color2: TColorLAB;
 begin
-  Color1.L := 0;
-  Color1.A := -92;
-  Color1.B := -113;
-
-  Color2.L := 100;
-  Color2.A := 92;
-  Color2.B := 92;
-
-  Result := DistanceDeltaE(Color1, Color2, mul);
+  Result := Sqrt(Sqr(100 * mul[0]) + Sqr(34 * mul[1]) + Sqr(87 * mul[2]));
 end;
 
 function ColorDistance(const Color1, Color2: TColor; const ColorSpace: EColorSpace; const Multipliers: TChannelMultipliers): Single;
