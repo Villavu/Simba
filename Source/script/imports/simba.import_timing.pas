@@ -315,7 +315,7 @@ begin
     addGlobalFunc('function FormatMilliseconds(Time: Int64; Format: String): String; overload;', @_LapeFormatMilliseconds1);
     addGlobalFunc('function FormatMilliseconds(Time: Int64; TimeSymbols: Boolean = False): String; overload;', @_LapeFormatMilliseconds2);
 
-    addDelayedCode([
+    addCode([
       'type',
       '  TStopwatch = record',
       '    {%CODETOOLS OFF}',
@@ -376,7 +376,7 @@ begin
       'end;'],
       DumpSection);
 
-    addDelayedCode([
+    addCode([
       'type',
       '  TCountDown = record',
       '    {%CODETOOLS OFF}',

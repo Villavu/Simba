@@ -15,12 +15,15 @@ implementation
 uses
   Graphics,
   lptypes,
-  simba.baseclass, simba.canvas, simba.image, simba.image_drawtext,
-  simba.script_objectutil;
+  simba.canvas, simba.image, simba.image_drawtext,
+  simba.script_classwrapper;
 
 type
   PSimbaCanvas = ^TSimbaCanvas;
   PBitmap = ^TBitmap;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Image
@@ -100,22 +103,22 @@ end;
 *)
 procedure _LapeImage_Construct1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := TSimbaImage.Create();
+  PImageWrapper(Result)^.Instance := TSimbaImage.Create();
 end;
 
 procedure _LapeImage_Construct2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := TSimbaImage.Create(PInteger(Params^[0])^, PInteger(Params^[1])^);
+  PImageWrapper(Result)^.Instance := TSimbaImage.Create(PInteger(Params^[0])^, PInteger(Params^[1])^);
 end;
 
 procedure _LapeImage_Construct3(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := TSimbaImage.Create(PString(Params^[0])^);
+  PImageWrapper(Result)^.Instance := TSimbaImage.Create(PString(Params^[0])^);
 end;
 
 procedure _LapeImage_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  LapeObjectDestroy(PLapeObject(Params^[0]));
+  PImageWrapper(Params^[0])^.Free();
 end;
 
 (*
@@ -127,7 +130,7 @@ property TImage.Data: PColorBGRA;
 *)
 procedure _LapeImage_Data_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointer(Result)^ := PLapeObjectImage(Params^[0])^^.Data;
+  PPointer(Result)^ := PImageWrapper(Params^[0])^.Instance.Data;
 end;
 
 (*
@@ -139,7 +142,7 @@ property TImage.Width: Integer;
 *)
 procedure _LapeImage_Width_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectImage(Params^[0])^^.Width;
+  PInteger(Result)^ := PImageWrapper(Params^[0])^.Instance.Width;
 end;
 
 (*
@@ -151,7 +154,7 @@ property TImage.Height: Integer;
 *)
 procedure _LapeImage_Height_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectImage(Params^[0])^^.Height;
+  PInteger(Result)^ := PImageWrapper(Params^[0])^.Instance.Height;
 end;
 
 (*
@@ -163,7 +166,7 @@ property TImage.Center: TPoint;
 *)
 procedure _LapeImage_Center_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPoint(Result)^ := PLapeObjectImage(Params^[0])^^.Center;
+  PPoint(Result)^ := PImageWrapper(Params^[0])^.Instance.Center;
 end;
 
 (*
@@ -176,12 +179,12 @@ property TImage.Alpha(X, Y: Integer; Alpha: Byte);
 *)
 procedure _LapeImage_GetAlpha(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PByte(Result)^ := PLapeObjectImage(Params^[0])^^.Alpha[PInteger(Params^[1])^, PInteger(Params^[2])^];
+  PByte(Result)^ := PImageWrapper(Params^[0])^.Instance.Alpha[PInteger(Params^[1])^, PInteger(Params^[2])^];
 end;
 
 procedure _LapeImage_SetAlpha(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Alpha[PInteger(Params^[1])^, PInteger(Params^[2])^] := PByte(Params^[3])^;
+  PImageWrapper(Params^[0])^.Instance.Alpha[PInteger(Params^[1])^, PInteger(Params^[2])^] := PByte(Params^[3])^;
 end;
 
 (*
@@ -196,12 +199,12 @@ A TColor has no alpha, so it is written opaque.
 *)
 procedure _LapeImage_GetPixel(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PColor(Result)^ := PLapeObjectImage(Params^[0])^^.Pixel[PInteger(Params^[1])^, PInteger(Params^[2])^];
+  PColor(Result)^ := PImageWrapper(Params^[0])^.Instance.Pixel[PInteger(Params^[1])^, PInteger(Params^[2])^];
 end;
 
 procedure _LapeImage_SetPixel(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Pixel[PInteger(Params^[1])^, PInteger(Params^[2])^] := PColor(Params^[3])^;
+  PImageWrapper(Params^[0])^.Instance.Pixel[PInteger(Params^[1])^, PInteger(Params^[2])^] := PColor(Params^[3])^;
 end;
 
 (*
@@ -213,7 +216,7 @@ function TImage.GetPixels(Points: TPointArray): TColorArray;
 *)
 procedure _LapeImage_GetPixels(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PColorArray(Result)^ := PLapeObjectImage(Params^[0])^^.GetPixels(PPointArray(Params^[1])^);
+  PColorArray(Result)^ := PImageWrapper(Params^[0])^.Instance.GetPixels(PPointArray(Params^[1])^);
 end;
 
 (*
@@ -227,7 +230,7 @@ A TColor has no alpha, so it is written opaque.
 *)
 procedure _LapeImage_SetPixels1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.SetPixels(PPointArray(Params^[1])^, PColor(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.SetPixels(PPointArray(Params^[1])^, PColor(Params^[2])^);
 end;
 
 (*
@@ -241,7 +244,7 @@ A TColor has no alpha, so it is written opaque.
 *)
 procedure _LapeImage_SetPixels2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.SetPixels(PPointArray(Params^[1])^, PIntegerArray(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.SetPixels(PPointArray(Params^[1])^, PIntegerArray(Params^[2])^);
 end;
 
 (*
@@ -253,7 +256,7 @@ function TImage.InImage(X, Y: Integer): Boolean;
 *)
 procedure _LapeImage_InImage(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectImage(Params^[0])^^.InImage(PInteger(Params^[1])^, PInteger(Params^[2])^);
+  PBoolean(Result)^ := PImageWrapper(Params^[0])^.Instance.InImage(PInteger(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
@@ -265,7 +268,7 @@ procedure TImage.SetSize(AWidth, AHeight: Integer);
 *)
 procedure _LapeImage_SetSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.SetSize(PInteger(Params^[1])^, PInteger(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.SetSize(PInteger(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
@@ -281,7 +284,7 @@ Point the image data to external data (ie. not data allocated by the image itsel
 *)
 procedure _LapeImage_SetExternalData(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.SetExternalData(PPointer(Params^[1])^, PInteger(Params^[2])^, PInteger(Params^[3])^);
+  PImageWrapper(Params^[0])^.Instance.SetExternalData(PPointer(Params^[1])^, PInteger(Params^[2])^, PInteger(Params^[3])^);
 end;
 
 
@@ -296,7 +299,7 @@ Fill the entire image with a color. A TColor has no alpha, so it is written opaq
 *)
 procedure _LapeImage_Fill(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Canvas.Fill(PColor(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.Canvas.Fill(PColor(Params^[1])^);
 end;
 
 (*
@@ -310,7 +313,7 @@ Set the entire images alpha value.
 *)
 procedure _LapeImage_FillWithAlpha(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Canvas.FillWithAlpha(PByte(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.Canvas.FillWithAlpha(PByte(Params^[1])^);
 end;
 
 (*
@@ -324,7 +327,7 @@ Fills the entire image with the default pixel.
 *)
 procedure _LapeImage_Clear1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Canvas.Clear();
+  PImageWrapper(Params^[0])^.Instance.Canvas.Clear();
 end;
 
 (*
@@ -338,7 +341,7 @@ Fills the given area with the default pixel.
 *)
 procedure _LapeImage_Clear2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Canvas.Clear(PBox(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.Canvas.Clear(PBox(Params^[1])^);
 end;
 
 (*
@@ -352,7 +355,7 @@ Fills everything but given area with the default pixel.
 *)
 procedure _LapeImage_ClearInverted(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Canvas.ClearInverted(PBox(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.Canvas.ClearInverted(PBox(Params^[1])^);
 end;
 
 (*
@@ -364,7 +367,7 @@ function TImage.Copy(Box: TBox): TImage;
 *)
 procedure _LapeImage_Copy1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Copy(PBox(Params^[1])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Copy(PBox(Params^[1])^);
 end;
 
 (*
@@ -376,7 +379,7 @@ function TImage.Copy: TImage;
 *)
 procedure _LapeImage_Copy2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Copy();
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Copy();
 end;
 
 (*
@@ -388,7 +391,7 @@ procedure TImage.Crop(Box: TBox);
 *)
 procedure _LapeImage_Crop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Crop(PBox(Params^[1])^)
+  PImageWrapper(Params^[0])^.Instance.Crop(PBox(Params^[1])^)
 end;
 
 (*
@@ -402,7 +405,7 @@ Pad an `Amount` pixel border around the entire image.
 *)
 procedure _LapeImage_Pad(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Pad(PInteger(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.Pad(PInteger(Params^[1])^);
 end;
 
 (*
@@ -416,7 +419,7 @@ Offset the entire images content within itself.
 *)
 procedure _LapeImage_Offset(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Offset(PInteger(Params^[1])^, PInteger(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.Offset(PInteger(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
@@ -430,7 +433,7 @@ Splits the image into one array per colour channel, each Width * Height long.
 *)
 procedure _LapeImage_ToChannels1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.ToChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^);
+  PImageWrapper(Params^[0])^.Instance.ToChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^);
 end;
 
 (*
@@ -444,7 +447,7 @@ Splits the image into one array per channel, alpha included, each Width * Height
 *)
 procedure _LapeImage_ToChannels2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.ToChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^, PByteArray(Params^[4])^);
+  PImageWrapper(Params^[0])^.Instance.ToChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^, PByteArray(Params^[4])^);
 end;
 
 (*
@@ -458,7 +461,7 @@ The image is sized W * H and built from the three channels, fully opaque.
 *)
 procedure _LapeImage_FromChannels1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^, PInteger(Params^[4])^, PInteger(Params^[5])^);
+  PImageWrapper(Params^[0])^.Instance.FromChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^, PInteger(Params^[4])^, PInteger(Params^[5])^);
 end;
 
 (*
@@ -472,7 +475,7 @@ The image is sized W * H and built from the four channels, alpha included.
 *)
 procedure _LapeImage_FromChannels2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^, PByteArray(Params^[4])^, PInteger(Params^[5])^, PInteger(Params^[6])^);
+  PImageWrapper(Params^[0])^.Instance.FromChannels(PByteArray(Params^[1])^, PByteArray(Params^[2])^, PByteArray(Params^[3])^, PByteArray(Params^[4])^, PInteger(Params^[5])^, PInteger(Params^[6])^);
 end;
 
 (*
@@ -485,12 +488,12 @@ function TImage.ToColors(Box: TBox): TColorArray;
 *)
 procedure _LapeImage_GetColors1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PColorArray(Result)^ := PLapeObjectImage(Params^[0])^^.ToColors();
+  PColorArray(Result)^ := PImageWrapper(Params^[0])^.Instance.ToColors();
 end;
 
 procedure _LapeImage_GetColors2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PColorArray(Result)^ := PLapeObjectImage(Params^[0])^^.ToColors(PBox(Params^[1])^);
+  PColorArray(Result)^ := PImageWrapper(Params^[0])^.Instance.ToColors(PBox(Params^[1])^);
 end;
 
 (*
@@ -502,7 +505,7 @@ procedure TImage.ReplaceColor(OldColor, NewColor: TColor; Tolerance: Single);
 *)
 procedure _LapeImage_ReplaceColor(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.ReplaceColor(PColor(Params^[1])^, PColor(Params^[2])^, PSingle(Params^[3])^);
+  PImageWrapper(Params^[0])^.Instance.ReplaceColor(PColor(Params^[1])^, PColor(Params^[2])^, PSingle(Params^[3])^);
 end;
 
 (*
@@ -514,7 +517,7 @@ procedure TImage.ReplaceColorBinary(Invert: Boolean; Color: TColor; Tolerance: S
 *)
 procedure _LapeImage_ReplaceColorBinary1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.ReplaceColorBinary(PBoolean(Params^[1])^, PColor(Params^[2])^, PSingle(Params^[3])^);
+  PImageWrapper(Params^[0])^.Instance.ReplaceColorBinary(PBoolean(Params^[1])^, PColor(Params^[2])^, PSingle(Params^[3])^);
 end;
 
 (*
@@ -526,7 +529,7 @@ procedure TImage.ReplaceColorBinary(Invert: Boolean; Colors: TColorArray; Tolera
 *)
 procedure _LapeImage_ReplaceColorBinary2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.ReplaceColorBinary(PBoolean(Params^[1])^, PColorArray(Params^[2])^, PSingle(Params^[3])^);
+  PImageWrapper(Params^[0])^.Instance.ReplaceColorBinary(PBoolean(Params^[1])^, PColorArray(Params^[2])^, PSingle(Params^[3])^);
 end;
 
 (*
@@ -539,7 +542,7 @@ Returns a new image resized to `NewWidth` by `NewHeight`, sampled with the given
 *)
 procedure _LapeImage_Resize1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Resize(EImageResizeAlgo(Params^[1]^), PInteger(Params^[2])^, PInteger(Params^[3])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Resize(EImageResizeAlgo(Params^[1]^), PInteger(Params^[2])^, PInteger(Params^[3])^);
 end;
 
 (*
@@ -552,7 +555,7 @@ Resizes by a `Scale` factor instead of absolute dimensions - e.g. `0.5` halves t
 *)
 procedure _LapeImage_Resize2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Resize(EImageResizeAlgo(Params^[1]^), PSingle(Params^[2])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Resize(EImageResizeAlgo(Params^[1]^), PSingle(Params^[2])^);
 end;
 
 (*
@@ -565,7 +568,7 @@ Resize, but source pixels listed in `IgnorePoints` are excluded from sampling.
 *)
 procedure _LapeImage_Resize3(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Resize(EImageResizeAlgo(Params^[1]^), PInteger(Params^[2])^, PInteger(Params^[3])^, PPointArray(Params^[4])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Resize(EImageResizeAlgo(Params^[1]^), PInteger(Params^[2])^, PInteger(Params^[3])^, PPointArray(Params^[4])^);
 end;
 
 (*
@@ -577,7 +580,7 @@ function TImage.Rotate(Algo: EImageRotateAlgo; Radians: Single; Expand: Boolean)
 *)
 procedure _LapeImage_Rotate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Rotate(EImageRotateAlgo(Params^[1]^), PSingle(Params^[2])^, PBoolean(Params^[3])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Rotate(EImageRotateAlgo(Params^[1]^), PSingle(Params^[2])^, PBoolean(Params^[3])^);
 end;
 
 (*
@@ -589,7 +592,7 @@ function TImage.Mirror(Style: EImageMirrorStyle): TImage;
 *)
 procedure _LapeImage_Mirror(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Mirror(EImageMirrorStyle(Params^[1]^));
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Mirror(EImageMirrorStyle(Params^[1]^));
 end;
 
 
@@ -604,7 +607,7 @@ Applies a sobel overator on the image, and returns it.
 *)
 procedure _LapeImage_Sobel(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Sobel();
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Sobel();
 end;
 
 (*
@@ -616,7 +619,7 @@ function TImage.GreyScale: TImage;
 *)
 procedure _LapeImage_GreyScale(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.GreyScale();
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.GreyScale();
 end;
 
 (*
@@ -628,7 +631,7 @@ function TImage.Brightness(Value: Integer): TImage;
 *)
 procedure _LapeImage_Brightness(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Brightness(PInteger(Params^[1])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Brightness(PInteger(Params^[1])^);
 end;
 
 (*
@@ -640,7 +643,7 @@ function TImage.Invert: TImage;
 *)
 procedure _LapeImage_Invert(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Invert();
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Invert();
 end;
 
 (*
@@ -657,7 +660,7 @@ Mask should not be very large, as that would be really slow to proccess.
 *)
 procedure _LapeImage_Convolute(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Convolute(PDoubleMatrix(Params^[1])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Convolute(PDoubleMatrix(Params^[1])^);
 end;
 
 (*
@@ -689,12 +692,12 @@ end;
 *)
 procedure _LapeImage_Threshold1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Threshold(EImageThresholdAlgo(Params^[1]^), PBoolean(Params^[2])^, PInteger(Params^[3])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Threshold(EImageThresholdAlgo(Params^[1]^), PBoolean(Params^[2])^, PInteger(Params^[3])^);
 end;
 
 procedure _LapeImage_Threshold2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Threshold(EImageThresholdAlgo(Params^[1]^), PBoolean(Params^[2])^, PInteger(Params^[3])^, PSingle(Params^[4])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Threshold(EImageThresholdAlgo(Params^[1]^), PBoolean(Params^[2])^, PInteger(Params^[3])^, PSingle(Params^[4])^);
 end;
 
 (*
@@ -714,7 +717,7 @@ Useful for erasing specks or blemishes by blending them into the background.
 *)
 procedure _LapeImage_Blend1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.BlendFromSurrounding(PPointArray(Params^[1])^, PInteger(Params^[2])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.BlendFromSurrounding(PPointArray(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
@@ -728,7 +731,7 @@ BlendFromSurrounding but points in `IgnorePoints` are not sampled from.
 *)
 procedure _LapeImage_Blend2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.BlendFromSurrounding(PPointArray(Params^[1])^, PInteger(Params^[2])^, PPointArray(Params^[3])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.BlendFromSurrounding(PPointArray(Params^[1])^, PInteger(Params^[2])^, PPointArray(Params^[3])^);
 end;
 
 (*
@@ -747,7 +750,7 @@ Gauss is not true gaussian blur it's an approximation (in linear time).
 *)
 procedure _LapeImage_Blur(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectImage(Params^[0])^^.Blur(EImageBlurAlgo(Params^[1]^), PSingle(Params^[2])^);
+  PImageWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Blur(EImageBlurAlgo(Params^[1]^), PSingle(Params^[2])^);
 end;
 
 (*
@@ -759,7 +762,7 @@ function TImage.ToGreyMatrix: TByteMatrix;
 *)
 procedure _LapeImage_ToGreyMatrix(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PByteMatrix(Result)^ := PLapeObjectImage(Params^[0])^^.ToGreyMatrix();
+  PByteMatrix(Result)^ := PImageWrapper(Params^[0])^.Instance.ToGreyMatrix();
 end;
 
 (*
@@ -771,7 +774,7 @@ function TImage.ToMatrix: TIntegerMatrix;
 *)
 procedure _LapeImage_ToMatrix1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PIntegerMatrix(Result)^ := PLapeObjectImage(Params^[0])^^.ToMatrix();
+  PIntegerMatrix(Result)^ := PImageWrapper(Params^[0])^.Instance.ToMatrix();
 end;
 
 (*
@@ -783,7 +786,7 @@ function TImage.ToMatrix(Box: TBox): TIntegerMatrix;
 *)
 procedure _LapeImage_ToMatrix2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PIntegerMatrix(Result)^ := PLapeObjectImage(Params^[0])^^.ToMatrix(PBox(Params^[1])^);
+  PIntegerMatrix(Result)^ := PImageWrapper(Params^[0])^.Instance.ToMatrix(PBox(Params^[1])^);
 end;
 
 (*
@@ -797,7 +800,7 @@ Resizes the image to the matrix dimensions and draws the matrix.
 *)
 procedure _LapeImage_FromMatrix1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromMatrix(PIntegerMatrix(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.FromMatrix(PIntegerMatrix(Params^[1])^);
 end;
 
 (*
@@ -825,7 +828,7 @@ ColorMapType can be:
 *)
 procedure _LapeImage_FromMatrix2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromMatrix(PSingleMatrix(Params^[1])^, PInteger(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.FromMatrix(PSingleMatrix(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
@@ -837,7 +840,7 @@ procedure TImage.FromString(Str: String);
 *)
 procedure _LapeImage_FromString(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromString(PString(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.FromString(PString(Params^[1])^);
 end;
 
 (*
@@ -849,7 +852,7 @@ procedure TImage.FromZip(ZipFile, ZipEntry: String);
 *)
 procedure _LapeImage_FromZip(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromZip(PString(Params^[1])^, PString(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.FromZip(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 (*
@@ -861,7 +864,7 @@ procedure TImage.FromData(Src: PColorBGRA; SrcWidth, NewWidth, NewHeight: Intege
 *)
 procedure _LapeImage_FromData(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromData(PPointer(Params^[1])^, PInteger(Params^[2])^, PInteger(Params^[3])^, PInteger(Params^[4])^);
+  PImageWrapper(Params^[0])^.Instance.FromData(PPointer(Params^[1])^, PInteger(Params^[2])^, PInteger(Params^[3])^, PInteger(Params^[4])^);
 end;
 
 (*
@@ -873,7 +876,7 @@ procedure TImage.Load(FileName: String);
 *)
 procedure _LapeImage_Load1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Load(PString(Params^[1])^);
+  PImageWrapper(Params^[0])^.Instance.Load(PString(Params^[1])^);
 end;
 
 (*
@@ -885,7 +888,7 @@ procedure TImage.Load(FileName: String; Area: TBox);
 *)
 procedure _LapeImage_Load2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.Load(PString(Params^[1])^, PBox(Params^[2])^);
+  PImageWrapper(Params^[0])^.Instance.Load(PString(Params^[1])^, PBox(Params^[2])^);
 end;
 
 (*
@@ -897,7 +900,7 @@ function TImage.Save(FileName: String; OverwriteIfExists: Boolean = False): Bool
 *)
 procedure _LapeImage_Save(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectImage(Params^[0])^^.Save(PString(Params^[1])^, PBoolean(Params^[2])^);
+  PBoolean(Result)^ := PImageWrapper(Params^[0])^.Instance.Save(PString(Params^[1])^, PBoolean(Params^[2])^);
 end;
 
 (*
@@ -909,7 +912,7 @@ function TImage.ToString: String;
 *)
 procedure _LapeImage_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectImage(Params^[0])^^.ToString();
+  PString(Result)^ := PImageWrapper(Params^[0])^.Instance.ToString();
 end;
 
 (*
@@ -927,7 +930,7 @@ Alpha is not taken into account.
 *)
 procedure _LapeImage_Equals(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectImage(Params^[0])^^.Equals(PLapeObjectImage(Params^[1])^^);
+  PBoolean(Result)^ := PImageWrapper(Params^[0])^.Instance.Equals(PImageWrapper(Params^[1])^.Instance);
 end;
 
 (*
@@ -939,7 +942,7 @@ function TImage.Compare(Other: TImage): Single;
 *)
 procedure _LapeImage_Compare(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSingle(Result)^ := PLapeObjectImage(Params^[0])^^.Compare(PLapeObjectImage(Params^[1])^^);
+  PSingle(Result)^ := PImageWrapper(Params^[0])^.Instance.Compare(PImageWrapper(Params^[1])^.Instance);
 end;
 
 (*
@@ -951,7 +954,7 @@ function TImage.PixelDifference(Other: TImage; Tolerance: Single = 0): TPointArr
 *)
 procedure _LapeImage_PixelDifference(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectImage(Params^[0])^^.PixelDifference(PLapeObjectImage(Params^[1])^^, PSingle(Params^[2])^);
+  PPointArray(Result)^ := PImageWrapper(Params^[0])^.Instance.PixelDifference(PImageWrapper(Params^[1])^.Instance, PSingle(Params^[2])^);
 end;
 
 (*
@@ -963,7 +966,7 @@ function TImage.ToLazBitmap: TLazBitmap;
 *)
 procedure _LapeImage_ToLazBitmap(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBitmap(Result)^ := PLapeObjectImage(Params^[0])^^.ToLazBitmap();
+  PBitmap(Result)^ := PImageWrapper(Params^[0])^.Instance.ToLazBitmap();
 end;
 
 (*
@@ -975,32 +978,7 @@ procedure TImage.FromLazBitmap(LazBitmap: TLazBitmap);
 *)
 procedure _LapeImage_FromLazBitmap(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Params^[0])^^.FromLazBitmap(PBitmap(Params^[1])^);
-end;
-
-(*
-GetLoadedImages
----------------
-```
-function GetLoadedImages: TImageArray;
-```
-
-Returns an array of all the loaded images.
-*)
-procedure _LapeImage_GetLoadedImages(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-type
-  TLapeObjectArray = array of TLapeObject;
-var
-  Imgs: TSimbaImageArray;
-  Arr: TLapeObjectArray;
-  I: Integer;
-begin
-  Imgs := TSimbaImageArray(GetSimbaObjectsOfClass(TSimbaImage));
-  SetLength(Arr, Length(Imgs));
-  for I := 0 to High(Imgs) do
-    Arr[i] := LapeObjectAlloc(Imgs[I], False);
-
-  TLapeObjectArray(Result^) := Arr;
+  PImageWrapper(Params^[0])^.Instance.FromLazBitmap(PBitmap(Params^[1])^);
 end;
 
 (*
@@ -1026,7 +1004,7 @@ procedure _LapeCanvas_DrawImage(const Params: PParamArray); LAPE_WRAPPER_CALLING
 var
   Img: TSimbaImage;
 begin
-  Img := PLapeObjectImage(Params^[1])^^;
+  Img := PImageWrapper(Params^[1])^.Instance;
   PSimbaCanvas(Params^[0])^.DrawImage(Img.Data, Img.Width, Img.Height, PPoint(Params^[2])^);
 end;
 
@@ -1051,7 +1029,7 @@ end;
 *)
 procedure _LapeImage_Canvas_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaCanvas(Result)^ := PLapeObjectImage(Params^[0])^^.Canvas;
+  PSimbaCanvas(Result)^ := PImageWrapper(Params^[0])^.Instance.Canvas;
 end;
 
 procedure ImportSimbaImage(Script: TSimbaScript);
@@ -1060,7 +1038,7 @@ begin
   begin
     DumpSection := 'Image';
 
-    LapeObjectImport(Script.Compiler, 'TImage');
+    ClassWrapperImport(Script.Compiler, 'TImage');
 
     addGlobalType('array of TImage', 'TImageArray');
     addGlobalType('enum(WIDTH, HEIGHT, LINE)', 'EImageMirrorStyle');
@@ -1080,8 +1058,6 @@ begin
     addProperty('TImage', 'Width', 'Integer', @_LapeImage_Width_Read);
     addProperty('TImage', 'Height', 'Integer', @_LapeImage_Height_Read);
     addProperty('TImage', 'Center', 'TPoint', @_LapeImage_Center_Read);
-
-
 
     addPropertyIndexed('TImage', 'Alpha', 'X, Y: Integer', 'Byte', @_LapeImage_GetAlpha, @_LapeImage_SetAlpha);
     addPropertyIndexed('TImage', 'Pixel', 'X, Y: Integer', 'TColor', @_LapeImage_GetPixel, @_LapeImage_SetPixel);
@@ -1125,17 +1101,6 @@ begin
     addGlobalFunc('function TImage.Rotate(Algo: EImageRotateAlgo; Radians: Single; Expand: Boolean): TImage;', @_LapeImage_Rotate);
     addGlobalFunc('function TImage.Mirror(Style: EImageMirrorStyle): TImage', @_LapeImage_Mirror);
 
-
-
-
-
-
-
-    
-
-
-
-
     addGlobalFunc('function TImage.Sobel: TImage', @_LapeImage_Sobel);
     addGlobalFunc('function TImage.GreyScale: TImage', @_LapeImage_GreyScale);
     addGlobalFunc('function TImage.Brightness(Value: Integer): TImage', @_LapeImage_Brightness);
@@ -1168,8 +1133,6 @@ begin
     addGlobalFunc('procedure TImage.FromLazBitmap(LazBitmap: TLazBitmap);', @_LapeImage_FromLazBitmap);
 
     DumpSection := '';
-
-    addGlobalFunc('function GetLoadedImages: TImageArray', @_LapeImage_GetLoadedImages);
   end;
 end;
 

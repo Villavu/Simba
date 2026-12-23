@@ -15,10 +15,10 @@ implementation
 uses
   clipbrd, dialogs,
   lptypes, ffi,
-  simba.script_objectutil,
+  simba.script_classwrapper,
   simba.process,
   simba.nativeinterface, simba.settings, simba.env,
-  simba.dialog, simba.threading, simba.target,
+  simba.dialog, simba.threading, simba.target, simba.image,
   simba.colormath, simba.aca, simba.multiprocessing,
   simba.toolform,
   simba.component_imagebox,
@@ -26,6 +26,9 @@ uses
 
 type
   PSimbaImageBox = ^TSimbaImageBox;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Misc
@@ -507,10 +510,10 @@ end;
 // a copy: the box owns what it is given, and the script still has its image
 procedure _LapeACAForm_Image_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  if (PLapeObjectImage(Params^[1])^ = nil) then
+  if PImageWrapper(Params^[1])^.IsNil then
     SimbaException('TACAForm.Image cannot be nil');
 
-  PACAForm(Params^[0])^.Image := PLapeObjectImage(Params^[1])^^.Copy();
+  PACAForm(Params^[0])^.Image := PImageWrapper(Params^[1])^.Instance.Copy();
 end;
 
 procedure _LapeACAForm_BestColor_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -613,12 +616,12 @@ begin
       'end;'
     ]);
 
-    addGlobalMethod('procedure PauseScript;', @_LapePauseScript, Script);
-    addGlobalMethod('function GetSimbaPID: TProcessID;', @_LapeGetSimbaPID, Script);
-    addGlobalMethod('function GetSimbaTargetPID: TProcessID;', @_LapeGetSimbaTargetPID, Script);
-    addGlobalMethod('function GetSimbaTargetWindow: TWindowHandle;', @_LapeGetSimbaTargetWindow, Script);
-    addGlobalMethod('procedure SetSimbaTitle(S: String);', @_LapeSetSimbaTitle, Script);
-    addGlobalMethod('procedure ShowTrayNotification(Title, Message: String; Timeout: Integer = 3000);', @_LapeShowTrayNotfication, Script);
+    addGlobalFunc('procedure PauseScript;', @_LapePauseScript, [Script]);
+    addGlobalFunc('function GetSimbaPID: TProcessID;', @_LapeGetSimbaPID, [Script]);
+    addGlobalFunc('function GetSimbaTargetPID: TProcessID;', @_LapeGetSimbaTargetPID, [Script]);
+    addGlobalFunc('function GetSimbaTargetWindow: TWindowHandle;', @_LapeGetSimbaTargetWindow, [Script]);
+    addGlobalFunc('procedure SetSimbaTitle(S: String);', @_LapeSetSimbaTitle, [Script]);
+    addGlobalFunc('procedure ShowTrayNotification(Title, Message: String; Timeout: Integer = 3000);', @_LapeShowTrayNotfication, [Script]);
 
     addGlobalFunc(
       'procedure TerminateScript; overload;', [
@@ -708,7 +711,7 @@ begin
       'end;'
     ]);
 
-    addDelayedCode([
+    addCode([
       'var',
       '  _TerminateEvents, _UserTerminateEvents, _PauseEvents, _ResumeEvents: array of record',
       '    Proc: procedure;',
@@ -756,7 +759,7 @@ begin
       'end;'
     ], '!Events');
 
-    addDelayedCode([
+    addCode([
       'procedure AddOnTerminate(Proc: procedure); overload;',
       'begin',
       '  _TerminateEvents += [Proc];',

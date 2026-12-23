@@ -359,13 +359,13 @@ end;
 // no image to give keeps the one shown
 procedure TSimbaToolForm.UpdateImage();
 var
-  LapeObject: TByteArray;
+  ClassWrapper: TByteArray;
 begin
   if Assigned(FImageSupplierLape) then
   begin
-    LapeObject := FImageSupplierLape();
-    if (LapeObject <> nil) then
-      SetImage(PSimbaImage(LapeObject)^.Copy());
+    ClassWrapper := FImageSupplierLape();
+    if (ClassWrapper <> nil) then
+      SetImage(PSimbaImage(ClassWrapper)^.Copy());
   end
   else if Assigned(FImageSupplier) then
     SetImage(FImageSupplier());

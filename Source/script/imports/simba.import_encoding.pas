@@ -8,7 +8,7 @@ uses
   Classes, SysUtils,
   simba.base,
   simba.script,
-  simba.script_objectutil;
+  simba.script_classwrapper;
 
 procedure ImportEncoding(Script: TSimbaScript);
 
@@ -19,7 +19,18 @@ uses
   simba.encoding,
   simba.hash,
   simba.compress,
+  simba.image,
   simba.resourcefile;
+
+type
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
+
+  TResourceWriterWrapper = specialize TClassWrapper<TSimbaResourceWriter>;
+  PResourceWriterWrapper = ^TResourceWriterWrapper;
+
+  TResourceReaderWrapper = specialize TClassWrapper<TSimbaResourceReader>;
+  PResourceReaderWrapper = ^TResourceReaderWrapper;
 
 (*
 Encoding
@@ -299,137 +310,137 @@ end;
 
 procedure _LapeResourceWriter_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Result)^^ := TSimbaResourceWriter.Create();
+  PResourceWriterWrapper(Result)^.Instance := TSimbaResourceWriter.Create();
 end;
 
 procedure _LapeResourceWriter_Destroy(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  LapeObjectDestroy(PLapeObject(Params^[0]));
+  PResourceWriterWrapper(Params^[0])^.Free();
 end;
 
 procedure _LapeResourceWriter_Add(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Params^[0])^^.Add(PString(Params^[1])^, PPByte(Params^[2])^, PInteger(Params^[3])^);
+  PResourceWriterWrapper(Params^[0])^.Instance.Add(PString(Params^[1])^, PPByte(Params^[2])^, PInteger(Params^[3])^);
 end;
 
 procedure _LapeResourceWriter_AddString(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Params^[0])^^.AddString(PString(Params^[1])^, PString(Params^[2])^);
+  PResourceWriterWrapper(Params^[0])^.Instance.AddString(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 procedure _LapeResourceWriter_AddImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Params^[0])^^.AddImage(PString(Params^[1])^, PLapeObjectImage(Params^[2])^^);
+  PResourceWriterWrapper(Params^[0])^.Instance.AddImage(PString(Params^[1])^, PImageWrapper(Params^[2])^.Instance);
 end;
 
 procedure _LapeResourceWriter_AddImages(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Params^[0])^^.AddImages(PString(Params^[1])^, PString(Params^[2])^, PBoolean(Params^[3])^);
+  PResourceWriterWrapper(Params^[0])^.Instance.AddImages(PString(Params^[1])^, PString(Params^[2])^, PBoolean(Params^[3])^);
 end;
 
 procedure _LapeResourceWriter_AddFiles(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Params^[0])^^.AddFiles(PString(Params^[1])^, PString(Params^[2])^, PBoolean(Params^[3])^);
+  PResourceWriterWrapper(Params^[0])^.Instance.AddFiles(PString(Params^[1])^, PString(Params^[2])^, PBoolean(Params^[3])^);
 end;
 
 procedure _LapeResourceWriter_Save(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceWriter(Params^[0])^^.Save(PString(Params^[1])^);
+  PResourceWriterWrapper(Params^[0])^.Instance.Save(PString(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceReader(Result)^^ := TSimbaResourceReader.Create(PString(Params^[0])^);
+  PResourceReaderWrapper(Result)^.Instance := TSimbaResourceReader.Create(PString(Params^[0])^);
 end;
 
 procedure _LapeResourceReader_Destroy(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  LapeObjectDestroy(PLapeObject(Params^[0]));
+  PResourceReaderWrapper(Params^[0])^.Free();
 end;
 
 procedure _LapeResourceReader_Names_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PStringArray(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Names;
+  PStringArray(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Names;
 end;
 
 procedure _LapeResourceReader_Count_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Count;
+  PInteger(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Count;
 end;
 
 procedure _LapeResourceReader_Name_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Name[PInteger(Params^[1])^];
+  PString(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Name[PInteger(Params^[1])^];
 end;
 
 procedure _LapeResourceReader_Hash_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PUInt32(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Hash[PInteger(Params^[1])^];
+  PUInt32(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Hash[PInteger(Params^[1])^];
 end;
 
 procedure _LapeResourceReader_UncompressedSize_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PUInt32(Result)^ := PLapeObjectResourceReader(Params^[0])^^.UncompressedSize[PInteger(Params^[1])^];
+  PUInt32(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.UncompressedSize[PInteger(Params^[1])^];
 end;
 
 procedure _LapeResourceReader_CompressAlgo_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PUInt8(Result)^ := PLapeObjectResourceReader(Params^[0])^^.CompressAlgo[PInteger(Params^[1])^];
+  PUInt8(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.CompressAlgo[PInteger(Params^[1])^];
 end;
 
 procedure _LapeResourceReader_CompressedSize_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PUInt32(Result)^ := PLapeObjectResourceReader(Params^[0])^^.CompressedSize[PInteger(Params^[1])^];
+  PUInt32(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.CompressedSize[PInteger(Params^[1])^];
 end;
 
 procedure _LapeResourceReader_Find(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Find(PString(Params^[1])^);
+  PInteger(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Find(PString(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_Load1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PByteArray(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Load(PInteger(Params^[1])^);
+  PByteArray(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Load(PInteger(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_Load2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PByteArray(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Load(PString(Params^[1])^);
+  PByteArray(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Load(PString(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_LoadString1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectResourceReader(Params^[0])^^.LoadString(PInteger(Params^[1])^);
+  PString(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.LoadString(PInteger(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_LoadString2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectResourceReader(Params^[0])^^.LoadString(PString(Params^[1])^);
+  PString(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.LoadString(PString(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_LoadImage1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectResourceReader(Params^[0])^^.LoadImage(PInteger(Params^[1])^);
+  PImageWrapper(Result)^.Instance := PResourceReaderWrapper(Params^[0])^.Instance.LoadImage(PInteger(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_LoadImage2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectResourceReader(Params^[0])^^.LoadImage(PString(Params^[1])^);
+  PImageWrapper(Result)^.Instance := PResourceReaderWrapper(Params^[0])^.Instance.LoadImage(PString(Params^[1])^);
 end;
 
 procedure _LapeResourceReader_Save1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Save(PInteger(Params^[1])^, PString(Params^[2])^);
+  PBoolean(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Save(PInteger(Params^[1])^, PString(Params^[2])^);
 end;
 
 procedure _LapeResourceReader_Save2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectResourceReader(Params^[0])^^.Save(PString(Params^[1])^, PString(Params^[2])^);
+  PBoolean(Result)^ := PResourceReaderWrapper(Params^[0])^.Instance.Save(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 procedure _LapeResourceReader_Unload(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectResourceReader(Params^[0])^^.Unload();
+  PResourceReaderWrapper(Params^[0])^.Instance.Unload();
 end;
 
 procedure ImportEncoding(Script: TSimbaScript);
@@ -471,8 +482,8 @@ begin
 
     DumpSection := '';
 
-    LapeObjectImport(Script.Compiler, 'TResourceWriter');
-    LapeObjectImport(Script.Compiler, 'TResourceReader');
+    ClassWrapperImport(Script.Compiler, 'TResourceWriter');
+    ClassWrapperImport(Script.Compiler, 'TResourceReader');
 
     addGlobalFunc('function TResourceWriter.Construct: TResourceWriter; static;', @_LapeResourceWriter_Create);
     addGlobalFunc('procedure TResourceWriter.Destroy;', @_LapeResourceWriter_Destroy);

@@ -14,8 +14,13 @@ implementation
 
 uses
   lptypes,
-  simba.script_objectutil,
+  simba.image,
+  simba.script_classwrapper,
   simba.script_communication;
+
+type
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Debug Image
@@ -152,7 +157,7 @@ procedure DebugImageUpdate(Image: TImage);
 *)
 procedure _LapeDebugImage_Update(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  Communication(Params).DebugImage_Update(PLapeObjectImage(Params^[1])^^, False, False);
+  Communication(Params).DebugImage_Update(PImageWrapper(Params^[1])^.Instance, False, False);
 end;
 
 (*
@@ -164,7 +169,7 @@ procedure DebugImageShow(Image: TImage; EnsureVisible: Boolean = True);
 *)
 procedure _LapeDebugImage_Show(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  Communication(Params).DebugImage_Update(PLapeObjectImage(Params^[1])^^, True, PBoolean(Params^[2])^);
+  Communication(Params).DebugImage_Update(PImageWrapper(Params^[1])^.Instance, True, PBoolean(Params^[2])^);
 end;
 
 (*
@@ -245,15 +250,15 @@ begin
   begin
     DumpSection := 'Debug Image';
 
-    addGlobalMethod('procedure DebugImageUpdate(Image: TImage)', @_LapeDebugImage_Update, Script);
-    addGlobalMethod('procedure DebugImageShow(Image: TImage; EnsureVisible: Boolean = True)', @_LapeDebugImage_Show, Script);
-    addGlobalMethod('procedure DebugImageDisplay(Width, Height: Integer); overload', @_LapeDebugImage_Display1, Script);
-    addGlobalMethod('procedure DebugImageDisplay(X, Y, Width, Height: Integer); overload', @_LapeDebugImage_Display2, Script);
-    addGlobalMethod('procedure DebugImageSetMaxSize(MaxWidth, MaxHeight: Integer);', @_LapeDebugImage_SetMaxSize, Script);
-    addGlobalMethod('procedure DebugImageClose', @_LapeDebugImage_Close, Script);
+    addGlobalFunc('procedure DebugImageUpdate(Image: TImage)', @_LapeDebugImage_Update, [Script]);
+    addGlobalFunc('procedure DebugImageShow(Image: TImage; EnsureVisible: Boolean = True)', @_LapeDebugImage_Show, [Script]);
+    addGlobalFunc('procedure DebugImageDisplay(Width, Height: Integer); overload', @_LapeDebugImage_Display1, [Script]);
+    addGlobalFunc('procedure DebugImageDisplay(X, Y, Width, Height: Integer); overload', @_LapeDebugImage_Display2, [Script]);
+    addGlobalFunc('procedure DebugImageSetMaxSize(MaxWidth, MaxHeight: Integer);', @_LapeDebugImage_SetMaxSize, [Script]);
+    addGlobalFunc('procedure DebugImageClose', @_LapeDebugImage_Close, [Script]);
 
-    addGlobalMethod('procedure DebugMatrixUpdate(Matrix: TSingleMatrix; ColorMapType: Integer = 0)', @_LapeDebugMatrix_Update, Script);
-    addGlobalMethod('procedure DebugMatrixShow(Matrix: TSingleMatrix; ColorMapType: Integer = 0; EnsureVisible: Boolean = True)', @_LapeDebugMatrix_Show, Script);
+    addGlobalFunc('procedure DebugMatrixUpdate(Matrix: TSingleMatrix; ColorMapType: Integer = 0)', @_LapeDebugMatrix_Update, [Script]);
+    addGlobalFunc('procedure DebugMatrixShow(Matrix: TSingleMatrix; ColorMapType: Integer = 0; EnsureVisible: Boolean = True)', @_LapeDebugMatrix_Show, [Script]);
 
     DumpSection := 'Image';
 

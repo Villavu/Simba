@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils,
-  simba.base, simba.script, simba.script_objectutil;
+  simba.base, simba.script, simba.script_classwrapper;
 
 procedure ImportJson(Script: TSimbaScript);
 
@@ -19,6 +19,9 @@ uses
 type
   PJSONItemType = ^EJSONItemType;
   PJSONFormatOptions = ^EJSONFormatOptions;
+
+  TJSONWrapper = specialize TClassWrapper<TSimbaJSONItem>;
+  PJSONWrapper = ^TJSONWrapper;
 
 (*
 JSON
@@ -54,23 +57,22 @@ end;
 *)
 procedure _LapeJSONArray_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := NewJSONArray();
+  PJSONWrapper(Result)^.Instance := NewJSONArray();
 end;
 
 procedure _LapeJSONObject_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := NewJSONObject();
+  PJSONWrapper(Result)^.Instance := NewJSONObject();
 end;
 
 procedure _LapeJSONParser_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := NewJSONObject();
+  PJSONWrapper(Result)^.Instance := NewJSONObject();
 end;
 
 procedure _LapeJSONItem_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  if IsLapeObjectManage(Params^[0]) and Assigned(PLapeObjectJSON(Params^[0])^^) then
-    PLapeObjectJSON(Params^[0])^^.Free();
+  PJSONWrapper(Params^[0])^.Free();
 end;
 
 (*
@@ -82,8 +84,13 @@ procedure TJSONParser.Parse(Str: String);
 Parse a json string.
 *)
 procedure _LapeJSONParser_Parse(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+var
+  Item: TSimbaJSONItem;
 begin
-  PLapeObjectJSON(Params^[0])^^.Parse(PString(Params^[1])^);
+  // not Instance.Parse, that replaces the item it is called on
+  Item := ParseJSON(PString(Params^[1])^);
+  PJSONWrapper(Params^[0])^.Instance.Free();
+  PJSONWrapper(Params^[0])^.Instance := Item;
 end;
 
 (*
@@ -95,8 +102,12 @@ procedure TJSONParser.Load(FileName: String);
 Parse json from a file.
 *)
 procedure _LapeJSONParser_Load(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+var
+  Item: TSimbaJSONItem;
 begin
-  PLapeObjectJSON(Params^[0])^^.Load(PString(Params^[1])^);
+  Item := LoadJSON(PString(Params^[1])^);
+  PJSONWrapper(Params^[0])^.Instance.Free();
+  PJSONWrapper(Params^[0])^.Instance := Item;
 end;
 
 (*
@@ -109,7 +120,7 @@ Formats the json parser to a string and saves to file.
 *)
 procedure _LapeJSONParser_Save(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.Save(PString(Params^[1])^, PJSONFormatOptions(Params^[2])^, PInteger(Params^[3])^);
+  PJSONWrapper(Params^[0])^.Instance.Save(PString(Params^[1])^, PJSONFormatOptions(Params^[2])^, PInteger(Params^[3])^);
 end;
 
 (*
@@ -132,205 +143,214 @@ This can be any of:
 *)
 procedure _LapeJSONItem_ItemType_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PJSONItemType(Result)^ := PLapeObjectJSON(Params^[0])^^.Typ;
+  PJSONItemType(Result)^ := PJSONWrapper(Params^[0])^.Instance.Typ;
 end;
 
 procedure _LapeJSONItem_AsInt_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInt64(Result)^ := PLapeObjectJSON(Params^[0])^^.AsInt;
+  PInt64(Result)^ := PJSONWrapper(Params^[0])^.Instance.AsInt;
 end;
 
 procedure _LapeJSONItem_AsInt_Write(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AsInt := PInt64(Params^[1])^;
+  PJSONWrapper(Params^[0])^.Instance.AsInt := PInt64(Params^[1])^;
 end;
 
 procedure _LapeJSONItem_AsFloat_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PDouble(Result)^ := PLapeObjectJSON(Params^[0])^^.AsFloat;
+  PDouble(Result)^ := PJSONWrapper(Params^[0])^.Instance.AsFloat;
 end;
 
 procedure _LapeJSONItem_AsFloat_Write(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AsFloat := PDouble(Params^[1])^;
+  PJSONWrapper(Params^[0])^.Instance.AsFloat := PDouble(Params^[1])^;
 end;
 
 procedure _LapeJSONItem_AsString_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectJSON(Params^[0])^^.AsString;
+  PString(Result)^ := PJSONWrapper(Params^[0])^.Instance.AsString;
 end;
 
 procedure _LapeJSONItem_AsString_Write(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AsString := PString(Params^[1])^;
+  PJSONWrapper(Params^[0])^.Instance.AsString := PString(Params^[1])^;
 end;
 
 procedure _LapeJSONItem_AsUnicodeString_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PUnicodeString(Result)^ := PLapeObjectJSON(Params^[0])^^.AsUnicodeString;
+  PUnicodeString(Result)^ := PJSONWrapper(Params^[0])^.Instance.AsUnicodeString;
 end;
 
 procedure _LapeJSONItem_AsUnicodeString_Write(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AsUnicodeString := PUnicodeString(Params^[1])^;
+  PJSONWrapper(Params^[0])^.Instance.AsUnicodeString := PUnicodeString(Params^[1])^;
 end;
 
 procedure _LapeJSONItem_AsBool_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.AsBool;
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.AsBool;
 end;
 
 procedure _LapeJSONItem_AsBool_Write(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AsBool := PBoolean(Params^[1])^;
+  PJSONWrapper(Params^[0])^.Instance.AsBool := PBoolean(Params^[1])^;
 end;
 
 procedure _LapeJSONItem_Count_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectJSON(Params^[0])^^.Count;
+  PInteger(Result)^ := PJSONWrapper(Params^[0])^.Instance.Count;
 end;
 
 procedure _LapeJSONItem_Key_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectJSON(Params^[0])^^.Key[PInteger(Params^[1])^];
+  PString(Result)^ := PJSONWrapper(Params^[0])^.Instance.Key[PInteger(Params^[1])^];
 end;
 
 procedure _LapeJSONItem_Key_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.Key[PInteger(Params^[1])^] := PString(Params^[2])^;
+  PJSONWrapper(Params^[0])^.Instance.Key[PInteger(Params^[1])^] := PString(Params^[2])^;
 end;
 
 procedure _LapeJSONItem_Item_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := PLapeObjectJSON(Params^[0])^^.ItemsByKey[PString(Params^[1])^];
-  SetLapeObjectManage(Result, False);
+  PJSONWrapper(Result)^.Instance := PJSONWrapper(Params^[0])^.Instance.ItemsByKey[PString(Params^[1])^];
+  PJSONWrapper(Result)^.Owner := EObjectOwner.NATIVE;
 end;
 
 procedure _LapeJSONItem_ItemFromIndex_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := PLapeObjectJSON(Params^[0])^^.ItemsByIndex[PInteger(Params^[1])^];
-  SetLapeObjectManage(Result, False);
+  PJSONWrapper(Result)^.Instance := PJSONWrapper(Params^[0])^.Instance.ItemsByIndex[PInteger(Params^[1])^];
+  PJSONWrapper(Result)^.Owner := EObjectOwner.NATIVE;
 end;
 
 procedure _LapeJSONItem_Add(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.Add(PString(Params^[1])^, PLapeObjectJSON(Params^[2])^^);
-  SetLapeObjectManage(Params^[2], False);
+  PJSONWrapper(Params^[0])^.Instance.Add(PString(Params^[1])^, PJSONWrapper(Params^[2])^.Instance);
+  PJSONWrapper(Params^[2])^.Owner := EObjectOwner.NATIVE;
 end;
 
 procedure _LapeJSONItem_AddInt(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddInt(PString(Params^[1])^, PInt64(Params^[2])^);
+  PJSONWrapper(Params^[0])^.Instance.AddInt(PString(Params^[1])^, PInt64(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_AddFloat(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddFloat(PString(Params^[1])^, PDouble(Params^[2])^);
+  PJSONWrapper(Params^[0])^.Instance.AddFloat(PString(Params^[1])^, PDouble(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_AddString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddString(PString(Params^[1])^, PString(Params^[2])^);
+  PJSONWrapper(Params^[0])^.Instance.AddString(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_AddUnicodeString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddUnicodeString(PString(Params^[1])^, PUnicodeString(Params^[2])^);
+  PJSONWrapper(Params^[0])^.Instance.AddUnicodeString(PString(Params^[1])^, PUnicodeString(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_AddBool(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddBool(PString(Params^[1])^, PBoolean(Params^[2])^);
+  PJSONWrapper(Params^[0])^.Instance.AddBool(PString(Params^[1])^, PBoolean(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_AddArray(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddArray(PString(Params^[1])^, PLapeObjectJSON(Params^[2])^^);
-  SetLapeObjectManage(Params^[2], False);
+  PJSONWrapper(Params^[0])^.Instance.AddArray(PString(Params^[1])^, PJSONWrapper(Params^[2])^.Instance);
+  PJSONWrapper(Params^[2])^.Owner := EObjectOwner.NATIVE;
 end;
 
 procedure _LapeJSONItem_AddObject(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.AddObject(PString(Params^[1])^, PLapeObjectJSON(Params^[2])^^);
-  SetLapeObjectManage(Params^[2], False);
+  PJSONWrapper(Params^[0])^.Instance.AddObject(PString(Params^[1])^, PJSONWrapper(Params^[2])^.Instance);
+  PJSONWrapper(Params^[2])^.Owner := EObjectOwner.NATIVE;
 end;
 
 procedure _LapeJSONItem_Has1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.Has(PString(Params^[1])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.Has(PString(Params^[1])^);
 end;
 
 procedure _LapeJSONItem_Has2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.Has(PString(Params^[1])^, PJSONItemType(Params^[2])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.Has(PString(Params^[1])^, PJSONItemType(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_GetInt(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetInt(PString(Params^[1])^, PInt64(Params^[2])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetInt(PString(Params^[1])^, PInt64(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_GetString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetString(PString(Params^[1])^, PString(Params^[2])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetString(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_GetUnicodeString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetUnicodeString(PString(Params^[1])^, PUnicodeString(Params^[2])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetUnicodeString(PString(Params^[1])^, PUnicodeString(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_GetBool(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetBool(PString(Params^[1])^, PBoolean(Params^[2])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetBool(PString(Params^[1])^, PBoolean(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_GetArray(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 var
   Item: TSimbaJSONItem;
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetArray(PString(Params^[1])^, Item);
-  PLapeObject(Params^[2])^ := LapeObjectAlloc(Item, False);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetArray(PString(Params^[1])^, Item);
+  PJSONWrapper(Params^[2])^.Clear(); // other variables could share the object it had
+  if PBoolean(Result)^ then
+  begin
+    PJSONWrapper(Params^[2])^.Instance := Item;
+    PJSONWrapper(Params^[2])^.Owner := EObjectOwner.NATIVE;
+  end;
 end;
 
 procedure _LapeJSONItem_GetObject(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 var
   Item: TSimbaJSONItem;
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetObject(PString(Params^[1])^, Item);
-  PLapeObject(Params^[2])^ := LapeObjectAlloc(Item, False);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetObject(PString(Params^[1])^, Item);
+  PJSONWrapper(Params^[2])^.Clear(); // other variables could share the object it had
+  if PBoolean(Result)^ then
+  begin
+    PJSONWrapper(Params^[2])^.Instance := Item;
+    PJSONWrapper(Params^[2])^.Owner := EObjectOwner.NATIVE;
+  end;
 end;
 
 procedure _LapeJSONItem_GetFloat(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectJSON(Params^[0])^^.GetFloat(PString(Params^[1])^, PDouble(Params^[2])^);
+  PBoolean(Result)^ := PJSONWrapper(Params^[0])^.Instance.GetFloat(PString(Params^[1])^, PDouble(Params^[2])^);
 end;
 
 procedure _LapeJSONItem_FindPath(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := PLapeObjectJSON(Params^[0])^^.FindPath(PString(Params^[1])^);
-  SetLapeObjectManage(Result, False);
+  PJSONWrapper(Result)^.Instance := PJSONWrapper(Params^[0])^.Instance.FindPath(PString(Params^[1])^);
+  PJSONWrapper(Result)^.Owner := EObjectOwner.NATIVE;
 end;
 
 procedure _LapeJSONItem_Clone(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := PLapeObjectJSON(Params^[0])^^.Clone();
+  PJSONWrapper(Result)^.Instance := PJSONWrapper(Params^[0])^.Instance.Clone();
 end;
 
 procedure _LapeJSONItem_Delete(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.Delete(PLapeObjectJSON(Params^[1])^^);
+  PJSONWrapper(Params^[0])^.Instance.Delete(PJSONWrapper(Params^[1])^.Instance);
 end;
 
 procedure _LapeJSONItem_Extract(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Result)^^ := PLapeObjectJSON(Params^[0])^^.Extract(PLapeObjectJSON(Params^[1])^^);
-  SetLapeObjectManage(Result, True);
+  PJSONWrapper(Result)^.Instance := PJSONWrapper(Params^[0])^.Instance.Extract(PJSONWrapper(Params^[1])^.Instance);
 end;
 
 procedure _LapeJSONItem_Clear(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectJSON(Params^[0])^^.Clear();
+  PJSONWrapper(Params^[0])^.Instance.Clear();
 end;
 
 (*
@@ -350,7 +370,7 @@ Options can be a set of:
 *)
 procedure _LapeJSONItem_Format(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectJSON(Params^[0])^^.Format(PJSONFormatOptions(Params^[1])^, PInteger(Params^[2])^);
+  PString(Result)^ := PJSONWrapper(Params^[0])^.Instance.Format(PJSONFormatOptions(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 procedure ImportJSON(Script: TSimbaScript);
@@ -359,7 +379,7 @@ begin
   begin
     DumpSection := 'JSON';
 
-    LapeObjectImport(Script.Compiler, 'TJSONItem');
+    ClassWrapperImport(Script.Compiler, 'TJSONItem');
 
     addGlobalType('type TJSONItem', 'TJSONArray');
     addGlobalType('type TJSONItem', 'TJSONObject');
@@ -414,10 +434,10 @@ begin
     addGlobalFunc('function TJSONItem.Extract(Item: TJSONItem): TJSONItem', @_LapeJSONItem_Extract);
     addGlobalFunc('procedure TJSONItem.Clear', @_LapeJSONItem_Clear);
 
-    addDelayedCode('function ToString(constref Item: TJSONItem): String;   override; begin Result := Item.Format(); end;');
-    addDelayedCode('function ToString(constref Item: TJSONArray): String;  override; begin Result := Item.Format(); end;');
-    addDelayedCode('function ToString(constref Item: TJSONObject): String; override; begin Result := Item.Format(); end;');
-    addDelayedCode('function ToString(constref Item: TJSONParser): String; override; begin Result := Item.Format(); end;');
+    addCode('function ToString(constref Item: TJSONItem): String;   override; begin Result := Item.Format(); end;');
+    addCode('function ToString(constref Item: TJSONArray): String;  override; begin Result := Item.Format(); end;');
+    addCode('function ToString(constref Item: TJSONObject): String; override; begin Result := Item.Format(); end;');
+    addCode('function ToString(constref Item: TJSONParser): String; override; begin Result := Item.Format(); end;');
 
     DumpSection := '';
   end;

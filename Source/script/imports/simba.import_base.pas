@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpparser, ffi,
+  lptypes, lpvartypes, lptokenizer, ffi,
   simba.base, simba.script;
 
 procedure ImportBase(Script: TSimbaScript);
@@ -77,7 +77,7 @@ procedure Move(constref Src; var Dst; s: SizeInt);
 CompareMem
 ----------
 ```
-function CompareMem(constref p1, p2; Length: SizeInt): EvalBool;
+function CompareMem(constref p1, p2; Length: SizeInt): Boolean;
 ```
 *)
 
@@ -85,7 +85,7 @@ function CompareMem(constref p1, p2; Length: SizeInt): EvalBool;
 Assigned
 --------
 ```
-function Assigned(constref p): EvalBool;
+function Assigned(constref p): Boolean;
 ```
 *)
 
@@ -322,22 +322,6 @@ GetCallerName
 -------------
 ```
 function GetCallerName: String;
-```
-*)
-
-(*
-GetCallerLocation
------------------
-```
-function GetCallerLocation: Pointer;
-```
-*)
-
-(*
-GetCallerLocationStr
---------------------
-```
-function GetCallerLocationStr: String;
 ```
 *)
 
@@ -688,8 +672,7 @@ begin
     addBaseDefine(CPU_TYPE);
     addBaseDefine(OS_TYPE);
 
-    addGlobalType('UInt8', 'Byte');
-    addGlobalType('Int32', 'Integer');
+    addGlobalType('enum(SCRIPT, NATIVE)', 'EObjectOwner'); // as in simba.script_classwrapper
 
     addGlobalType('Int32', 'TColor');
     addGlobalType('array of TColor', 'TColorArray');

@@ -354,12 +354,12 @@ begin
 
     DumpSection := '!Hidden';
 
-    addGlobalMethod('function _CreateThread(Method: procedure of object; OnTerminate: procedure(Thread: TThread) of object): TThread;', @_LapeCreateThread, Script.Compiler.Emitter);
-    addGlobalMethod('function _CreateThreadEx(Method: procedure(Params: TPointerArray) of object; OnTerminate: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread;', @_LapeCreateThreadEx, Script.Compiler.Emitter);
-    addGlobalMethod('function _CreateThreadAnon(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object): TThread;', @_LapeCreateThreadAnon, Script.Compiler.Emitter);
-    addGlobalMethod('function _CreateThreadAnonEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread;', @_LapeCreateThreadAnonEx, Script.Compiler.Emitter);
-    addGlobalMethod('function _CreateThreadSchedule(Method: procedure of object; Interval: Integer; Name: String): TThread', @_LapeCreateThreadSchedule, Script.Compiler.Emitter);
-    addGlobalMethod('function _CreateThreadScheduleEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray; Interval: Integer; Name: String): TThread', @_LapeCreateThreadScheduleEx, Script.Compiler.Emitter);
+    addGlobalFunc('function _CreateThread(Method: procedure of object; OnTerminate: procedure(Thread: TThread) of object): TThread;', @_LapeCreateThread, [Script.Compiler.Emitter]);
+    addGlobalFunc('function _CreateThreadEx(Method: procedure(Params: TPointerArray) of object; OnTerminate: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread;', @_LapeCreateThreadEx, [Script.Compiler.Emitter]);
+    addGlobalFunc('function _CreateThreadAnon(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object): TThread;', @_LapeCreateThreadAnon, [Script.Compiler.Emitter]);
+    addGlobalFunc('function _CreateThreadAnonEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread;', @_LapeCreateThreadAnonEx, [Script.Compiler.Emitter]);
+    addGlobalFunc('function _CreateThreadSchedule(Method: procedure of object; Interval: Integer; Name: String): TThread', @_LapeCreateThreadSchedule, [Script.Compiler.Emitter]);
+    addGlobalFunc('function _CreateThreadScheduleEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray; Interval: Integer; Name: String): TThread', @_LapeCreateThreadScheduleEx, [Script.Compiler.Emitter]);
 
     addGlobalVar('array of TThread', nil, '_ScheduleThreads');
     with addGlobalVar('TLock', nil, '_ScheduleLock') do

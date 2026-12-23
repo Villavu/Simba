@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpcompiler, lpparser, lpinterpreter, lpmessages,
+  lptypes, lpvartypes, lpcompiler, lptokenizer, lpinterpreter, lpmessages,
   simba.base,
   simba.script_compiler,
   simba.script_communication,
@@ -39,7 +39,7 @@ type
     function DoCompilerMacro(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean;
     procedure DoCompilerHint(Sender: TLapeCompilerBase; Hint: lpString);
     procedure DoCompilerFindFile(Sender: TLapeCompiler; var FileName: lpString);
-    function DoCompilerHandleDirective(Sender: TLapeCompiler; Directive, Argument: lpString; InPeek, InIgnore: Boolean): Boolean;
+    function DoCompilerHandleDirective(Sender: TLapeCompiler; Directive, Argument: lpString; InIgnore: Boolean): Boolean;
     function GetState: ESimbaScriptState;
 
     procedure SetState(Value: ESimbaScriptState);
@@ -137,7 +137,7 @@ begin
     FileName := IncludeFile;
 end;
 
-function TSimbaScript.DoCompilerHandleDirective(Sender: TLapeCompiler; Directive, Argument: lpString; InPeek, InIgnore: Boolean): Boolean;
+function TSimbaScript.DoCompilerHandleDirective(Sender: TLapeCompiler; Directive, Argument: lpString; InIgnore: Boolean): Boolean;
 var
   Plugin: TSimbaScriptPlugin;
 begin
@@ -148,7 +148,7 @@ begin
       'LOADLIB':
         begin
           Result := True;
-          if InIgnore or InPeek then
+          if InIgnore then
             Exit;
 
           Plugin := TSimbaScriptPlugin.Create(Argument, [ExtractFileDir(Sender.Tokenizer.FileName)]);
@@ -198,7 +198,7 @@ begin
   if (FSimbaCommunication = nil) then
     FCompiler.addBaseDefine('SIMBAHEADLESS');
 
-  FCompiler.Options := FCompiler.Options + [lcoAutoInvoke, lcoExplicitSelf, lcoAutoObjectify, lcoRelativeFileNames] - [lcoInheritableRecords];
+  FCompiler.Options := FCompiler.Options + [lcoAutoInvoke, lcoExplicitSelf, lcoAutoObjectify] - [lcoInheritableRecords];
 
   AddSimbaInternalMethods(Self);
   AddSimbaImports(Self);

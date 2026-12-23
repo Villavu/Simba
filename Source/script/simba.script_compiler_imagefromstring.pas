@@ -19,14 +19,17 @@ implementation
 
 uses
   lptypes, lptree, lpvartypes, lpmessages,
-  simba.image, simba.script_objectutil;
+  simba.image, simba.script_classwrapper;
 
 type
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
+
   TLapeTree_InternalMethod_ImageFromString = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
     function Evaluate: TLapeGlobalVar; override;
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos=nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
   end;
 
 procedure InitializeImageFromString(Compiler: TLapeCompiler);
@@ -58,14 +61,15 @@ begin
     Image := TSimbaImage.CreateFromString(PAnsiString(Param.Ptr)^);
     Image.FreeOnTerminate := True;
 
-    PLapeObject(Result.Ptr)^ := LapeObjectAlloc(Image, False);
+    PImageWrapper(Result.Ptr)^.Instance := Image;
+    PImageWrapper(Result.Ptr)^.Owner := EObjectOwner.NATIVE;
   except
     on E: Exception do
       LapeException(E.Message, DocPos);
   end;
 end;
 
-constructor TLapeTree_InternalMethod_ImageFromString.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TLapeTree_InternalMethod_ImageFromString.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
 

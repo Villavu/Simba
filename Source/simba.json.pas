@@ -431,13 +431,21 @@ begin
 end;
 
 function TSimbaJSONItemHelper.Extract(Item: TSimbaJSONItem): TSimbaJSONItem;
+var
+  Index: Integer;
 begin
   CheckIsObjectOrArray();
 
-  Result := Item;
+  Result := nil;
   case TJSONData(Self).JSONType of
-    jtObject: TJSONObject(Self).Remove(TJSONData(Item));
-    jtArray:  TJSONArray(Self).Remove(TJSONData(Item));
+    jtObject:
+      begin
+        Index := TJSONObject(Self).IndexOf(TJSONData(Item));
+        if (Index > -1) then
+          Result := TJSONObject(Self).Extract(Index);
+      end;
+    jtArray:
+      Result := TJSONArray(Self).Extract(TJSONData(Item));
   end;
 end;
 

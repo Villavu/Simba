@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils,
-  simba.base, simba.script, simba.script_objectutil;
+  simba.base, simba.script, simba.script_classwrapper;
 
 procedure ImportFinder(Script: TSimbaScript);
 
@@ -15,6 +15,13 @@ implementation
 uses
   lptypes,
   simba.colormath, simba.dtm, simba.misc, simba.image, simba.finder, simba.finder_pixels;
+
+type
+  TFinderWrapper = specialize TClassWrapper<TSimbaFinder>;
+  PFinderWrapper = ^TFinderWrapper;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Finder
@@ -36,7 +43,7 @@ A `Bounds` of `[-1,-1,-1,-1]`, the default, is everything. Points come back rela
 
 procedure _LapeFinder_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  LapeObjectDestroy(PLapeObject(Params^[0]));
+  PFinderWrapper(Params^[0])^.Free();
 end;
 
 (*
@@ -59,7 +66,8 @@ end;
 *)
 procedure _LapeImage_Finder_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObject(Result)^ := LapeObjectAlloc(PLapeObjectImage(Params^[0])^^.Finder, False); // the image owns it
+  PFinderWrapper(Result)^.Instance := PImageWrapper(Params^[0])^.Instance.Finder;
+  PFinderWrapper(Result)^.Owner := EObjectOwner.NATIVE; // the image owns it
 end;
 
 (*
@@ -73,7 +81,7 @@ How far each pixel is from `Color`, from 0 (an exact match) up to 100. It is the
 *)
 procedure _LapeFinder_MatchColor(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSingleMatrix(Result)^ := PLapeObjectFinder(Params^[0])^^.MatchColor(PColor(Params^[1])^, PColorSpace(Params^[2])^, PChannelMultipliers(Params^[3])^, PBox(Params^[4])^);
+  PSingleMatrix(Result)^ := PFinderWrapper(Params^[0])^.Instance.MatchColor(PColor(Params^[1])^, PColorSpace(Params^[2])^, PChannelMultipliers(Params^[3])^, PBox(Params^[4])^);
 end;
 
 (*
@@ -88,12 +96,12 @@ Every pixel within the tolerance of the color. Tolerance is 0..100: 0 is an exac
 *)
 procedure _LapeFinder_FindColor1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindColor(PColor(Params^[1])^, PSingle(Params^[2])^, PBox(Params^[3])^);
+  PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindColor(PColor(Params^[1])^, PSingle(Params^[2])^, PBox(Params^[3])^);
 end;
 
 procedure _LapeFinder_FindColor2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindColor(PColorTolerance(Params^[1])^, PBox(Params^[2])^);
+  PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindColor(PColorTolerance(Params^[1])^, PBox(Params^[2])^);
 end;
 
 (*
@@ -108,12 +116,12 @@ How many pixels `FindColor` would find.
 *)
 procedure _LapeFinder_CountColor1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectFinder(Params^[0])^^.CountColor(PColor(Params^[1])^, PSingle(Params^[2])^, PBox(Params^[3])^);
+  PInteger(Result)^ := PFinderWrapper(Params^[0])^.Instance.CountColor(PColor(Params^[1])^, PSingle(Params^[2])^, PBox(Params^[3])^);
 end;
 
 procedure _LapeFinder_CountColor2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectFinder(Params^[0])^^.CountColor(PColorTolerance(Params^[1])^, PBox(Params^[2])^);
+  PInteger(Result)^ := PFinderWrapper(Params^[0])^.Instance.CountColor(PColorTolerance(Params^[1])^, PBox(Params^[2])^);
 end;
 
 (*
@@ -128,12 +136,12 @@ True if at least `MinCount` pixels match. It stops looking once it has that many
 *)
 procedure _LapeFinder_HasColor1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectFinder(Params^[0])^^.HasColor(PColor(Params^[1])^, PSingle(Params^[2])^, PInteger(Params^[3])^, PBox(Params^[4])^);
+  PBoolean(Result)^ := PFinderWrapper(Params^[0])^.Instance.HasColor(PColor(Params^[1])^, PSingle(Params^[2])^, PInteger(Params^[3])^, PBox(Params^[4])^);
 end;
 
 procedure _LapeFinder_HasColor2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectFinder(Params^[0])^^.HasColor(PColorTolerance(Params^[1])^, PInteger(Params^[2])^, PBox(Params^[3])^);
+  PBoolean(Result)^ := PFinderWrapper(Params^[0])^.Instance.HasColor(PColorTolerance(Params^[1])^, PInteger(Params^[2])^, PBox(Params^[3])^);
 end;
 
 (*
@@ -147,7 +155,7 @@ The color at a point, or -1 if it is out of bounds.
 *)
 procedure _LapeFinder_GetColor(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PColor(Result)^ := PLapeObjectFinder(Params^[0])^^.GetColor(PPoint(Params^[1])^);
+  PColor(Result)^ := PFinderWrapper(Params^[0])^.Instance.GetColor(PPoint(Params^[1])^);
 end;
 
 (*
@@ -161,7 +169,7 @@ The color at each point.
 *)
 procedure _LapeFinder_GetColors(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PColorArray(Result)^ := PLapeObjectFinder(Params^[0])^^.GetColors(PPointArray(Params^[1])^);
+  PColorArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.GetColors(PPointArray(Params^[1])^);
 end;
 
 (*
@@ -175,7 +183,7 @@ The colors of a box as a matrix.
 *)
 procedure _LapeFinder_GetColorsMatrix(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PIntegerMatrix(Result)^ := PLapeObjectFinder(Params^[0])^^.GetColorsMatrix(PBox(Params^[1])^);
+  PIntegerMatrix(Result)^ := PFinderWrapper(Params^[0])^.Instance.GetColorsMatrix(PBox(Params^[1])^);
 end;
 
 (*
@@ -190,14 +198,14 @@ The top left of the first place the image is found, or `[-1,-1]`. Transparent pi
 *)
 procedure _LapeFinder_FindImage1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  with PLapeObjectImage(Params^[1])^^ do
-    PPoint(Result)^ := PLapeObjectFinder(Params^[0])^^.FindImage(Data, Width, Height, PSingle(Params^[2])^, PBox(Params^[3])^);
+  with PImageWrapper(Params^[1])^.Instance do
+    PPoint(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindImage(Data, Width, Height, PSingle(Params^[2])^, PBox(Params^[3])^);
 end;
 
 procedure _LapeFinder_FindImage2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  with PLapeObjectImage(Params^[1])^^ do
-    PPoint(Result)^ := PLapeObjectFinder(Params^[0])^^.FindImage(Data, Width, Height, PSingle(Params^[2])^, PColorSpace(Params^[3])^, PChannelMultipliers(Params^[4])^, PBox(Params^[5])^);
+  with PImageWrapper(Params^[1])^.Instance do
+    PPoint(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindImage(Data, Width, Height, PSingle(Params^[2])^, PColorSpace(Params^[3])^, PChannelMultipliers(Params^[4])^, PBox(Params^[5])^);
 end;
 
 (*
@@ -212,14 +220,14 @@ Every place the image is found, up to `MaxToFind` (-1 is all).
 *)
 procedure _LapeFinder_FindImageEx1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  with PLapeObjectImage(Params^[1])^^ do
-    PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindImageEx(Data, Width, Height, PSingle(Params^[2])^, PInteger(Params^[3])^, PBox(Params^[4])^);
+  with PImageWrapper(Params^[1])^.Instance do
+    PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindImageEx(Data, Width, Height, PSingle(Params^[2])^, PInteger(Params^[3])^, PBox(Params^[4])^);
 end;
 
 procedure _LapeFinder_FindImageEx2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  with PLapeObjectImage(Params^[1])^^ do
-    PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindImageEx(Data, Width, Height, PSingle(Params^[2])^, PColorSpace(Params^[3])^, PChannelMultipliers(Params^[4])^, PInteger(Params^[5])^, PBox(Params^[6])^);
+  with PImageWrapper(Params^[1])^.Instance do
+    PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindImageEx(Data, Width, Height, PSingle(Params^[2])^, PColorSpace(Params^[3])^, PChannelMultipliers(Params^[4])^, PInteger(Params^[5])^, PBox(Params^[6])^);
 end;
 
 (*
@@ -233,8 +241,8 @@ The best place for the template by template matching, and how good a match it is
 *)
 procedure _LapeFinder_FindTemplate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  with PLapeObjectImage(Params^[1])^^ do
-    PPoint(Result)^ := PLapeObjectFinder(Params^[0])^^.FindTemplate(Data, Width, Height, PSingle(Params^[2])^, PBox(Params^[3])^);
+  with PImageWrapper(Params^[1])^.Instance do
+    PPoint(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindTemplate(Data, Width, Height, PSingle(Params^[2])^, PBox(Params^[3])^);
 end;
 
 (*
@@ -248,7 +256,7 @@ The first place the DTM is found, or `[-1,-1]`.
 *)
 procedure _LapeFinder_FindDTM(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPoint(Result)^ := PLapeObjectFinder(Params^[0])^^.FindDTM(PDTM(Params^[1])^, PBox(Params^[2])^);
+  PPoint(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindDTM(PDTM(Params^[1])^, PBox(Params^[2])^);
 end;
 
 (*
@@ -262,7 +270,7 @@ Every place the DTM is found, up to `MaxToFind` (-1 is all).
 *)
 procedure _LapeFinder_FindDTMEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindDTMEx(PDTM(Params^[1])^, PInteger(Params^[2])^, PBox(Params^[3])^);
+  PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindDTMEx(PDTM(Params^[1])^, PInteger(Params^[2])^, PBox(Params^[3])^);
 end;
 
 (*
@@ -276,7 +284,7 @@ function TFinder.FindDTMRotated(DTM: TDTM; StartDegrees, EndDegrees: Double; Ste
 *)
 procedure _LapeFinder_FindDTMRotated(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPoint(Result)^ := PLapeObjectFinder(Params^[0])^^.FindDTMRotated(PDTM(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDoubleArray(Params^[5])^, PBox(Params^[6])^);
+  PPoint(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindDTMRotated(PDTM(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDoubleArray(Params^[5])^, PBox(Params^[6])^);
 end;
 
 (*
@@ -290,7 +298,7 @@ function TFinder.FindDTMRotatedEx(DTM: TDTM; StartDegrees, EndDegrees: Double; S
 *)
 procedure _LapeFinder_FindDTMRotatedEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindDTMRotatedEx(PDTM(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDoubleArray(Params^[5])^, PInteger(Params^[6])^, PBox(Params^[7])^);
+  PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindDTMRotatedEx(PDTM(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDoubleArray(Params^[5])^, PInteger(Params^[6])^, PBox(Params^[7])^);
 end;
 
 (*
@@ -305,12 +313,12 @@ The pixels whose color differs from the one to their right or below by more than
 *)
 procedure _LapeFinder_FindEdges1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindEdges(PSingle(Params^[1])^, PColorSpace(Params^[2])^, PChannelMultipliers(Params^[3])^, PBox(Params^[4])^);
+  PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindEdges(PSingle(Params^[1])^, PColorSpace(Params^[2])^, PChannelMultipliers(Params^[3])^, PBox(Params^[4])^);
 end;
 
 procedure _LapeFinder_FindEdges2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectFinder(Params^[0])^^.FindEdges(PSingle(Params^[1])^, PBox(Params^[2])^);
+  PPointArray(Result)^ := PFinderWrapper(Params^[0])^.Instance.FindEdges(PSingle(Params^[1])^, PBox(Params^[2])^);
 end;
 
 (*
@@ -329,7 +337,7 @@ The brightness of an area.
 *)
 procedure _LapeFinder_GetBrightness(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectFinder(Params^[0])^^.GetBrightness(EBrightnessAlgo(Params^[1]^), PBox(Params^[2])^);
+  PInteger(Result)^ := PFinderWrapper(Params^[0])^.Instance.GetBrightness(EBrightnessAlgo(Params^[1]^), PBox(Params^[2])^);
 end;
 
 procedure ImportFinder(Script: TSimbaScript);
@@ -338,7 +346,7 @@ begin
   begin
     DumpSection := 'Finder';
 
-    LapeObjectImport(Script.Compiler, 'TFinder');
+    ClassWrapperImport(Script.Compiler, 'TFinder');
 
     addGlobalType(specialize GetEnumDecl<EBrightnessAlgo>(True, True), 'EBrightnessAlgo');
 

@@ -32,8 +32,6 @@ type
     property Name: String read GetName write SetName;
     property FreeOnTerminate: Boolean read FFreeOnTerminate write FFreeOnTerminate;
   end;
-  TSimbaBaseClassType = class of TSimbaBaseClass;
-  TSimbaBaseClassArray = array of TSimbaBaseClass;
 
   TSimbaBaseThread = class(TThread)
   protected
@@ -54,7 +52,6 @@ type
   procedure PrintUnfinishedThreads;
   procedure PrintUnfreedThreads;
 
-  function GetSimbaObjectsOfClass(ClassType: TSimbaBaseClassType): TSimbaBaseClassArray;
   // Stops running threads, waiting up to Timeout ms. True if all finished.
   function StopThreads(Timeout: Int32): Boolean;
 
@@ -140,22 +137,6 @@ begin
     end;
   finally
     TrackedThreads.Unlock();
-  end;
-end;
-
-function GetSimbaObjectsOfClass(ClassType: TSimbaBaseClassType): TSimbaBaseClassArray;
-var
-  I: Integer;
-begin
-  Result := [];
-
-  TrackedObjects.Lock();
-  try
-    for I := 0 to TrackedObjects.Count - 1 do
-      if (TrackedObjects[I] is ClassType) then
-        Result := Result + [TrackedObjects[I]];
-  finally
-    TrackedObjects.Unlock();
   end;
 end;
 

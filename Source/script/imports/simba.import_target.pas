@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils,
-  simba.base, simba.script, simba.script_objectutil;
+  simba.base, simba.script, simba.script_classwrapper;
 
 procedure ImportTarget(Script: TSimbaScript);
 
@@ -15,7 +15,7 @@ implementation
 uses
   lptypes, ffi,
   simba.colormath, simba.dtm, simba.misc,
-  simba.target, simba.canvas_external,
+  simba.target, simba.canvas_external, simba.image,
   simba.vartype_quad, simba.vartype_string;
 
 type
@@ -26,6 +26,12 @@ type
   PSimbaTargetKind = ^ESimbaTargetKind;
   PSimbaTargetInfo = ^TSimbaTargetInfo;
   PSimbaTargetOptions = ^TSimbaTargetOptions;
+
+  TTargetWrapper = specialize TClassWrapper<TSimbaTarget>;
+  PTargetWrapper = ^TTargetWrapper;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Target
@@ -221,12 +227,13 @@ myTarget := new TTarget();
 *)
 procedure _LapeTarget_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Result)^^ := TSimbaTarget.Create();
+  PTargetWrapper(Result)^.Instance := TSimbaTarget.Create();
+  PTargetWrapper(Result)^.Instance.Sender := PPointer(Result)^;
 end;
 
 procedure _LapeTarget_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  LapeObjectDestroy(PLapeObject(Params^[0]));
+  PTargetWrapper(Params^[0])^.Free();
 end;
 
 (*
@@ -244,7 +251,7 @@ This is the default target for any TTarget created
 *)
 procedure _LapeTarget_SetDesktop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.SetDesktop();
+  PTargetWrapper(Params^[0])^.Instance.SetDesktop();
 end;
 
 (*
@@ -262,12 +269,12 @@ Ownership of the image is taken. It will be freed whenever the target is changed
 *)
 procedure _LapeTarget_SetImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  if (PLapeObject(Params^[1])^ = nil) then
-    PLapeObjectTarget(Params^[0])^^.SetImage(nil)
+  if PImageWrapper(Params^[1])^.IsNil then
+    PTargetWrapper(Params^[0])^.Instance.SetImage(nil)
   else
   begin
-    PLapeObjectTarget(Params^[0])^^.SetImage(PLapeObjectImage(Params^[1])^^);
-    SetLapeObjectManage(PLapeObject(Params^[1]), False);
+    PTargetWrapper(Params^[0])^.Instance.SetImage(PImageWrapper(Params^[1])^.Instance);
+    PImageWrapper(Params^[1])^.Owner := EObjectOwner.NATIVE;
   end;
 end;
 
@@ -282,7 +289,7 @@ Sets a window handle as a target.
 *)
 procedure _LapeTarget_SetWindow(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.SetWindow(PWindowHandle(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.SetWindow(PWindowHandle(Params^[1])^);
 end;
 
 (*
@@ -296,7 +303,7 @@ Sets a plugin (via EIOS API) as the target.
 *)
 procedure _LapeTarget_SetEIOS(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.SetEIOS(PString(Params^[1])^, PString(Params^[2])^);
+  PTargetWrapper(Params^[0])^.Instance.SetEIOS(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 (*
@@ -311,7 +318,7 @@ For more details about the API see <http://villavu.github.io/Simba/tutorials/plu
 *)
 procedure _LapeTarget_SetPlugin1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.SetPlugin(PString(Params^[1])^, PString(Params^[2])^);
+  PTargetWrapper(Params^[0])^.Instance.SetPlugin(PString(Params^[1])^, PString(Params^[2])^);
 end;
 
 (*
@@ -325,7 +332,7 @@ Overloaded version that returns a "external canvas" to draw on.
 *)
 procedure _LapeTarget_SetPlugin2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.SetPlugin(PString(Params^[1])^, PString(Params^[2])^, TSimbaExternalCanvas(Params^[3]^));
+  PTargetWrapper(Params^[0])^.Instance.SetPlugin(PString(Params^[1])^, PString(Params^[2])^, TSimbaExternalCanvas(Params^[3]^));
 end;
 
 (*
@@ -337,7 +344,7 @@ procedure TTarget.FreezeImage(Bounds: TBox = [-1,-1,-1,-1]);
 *)
 procedure _LapeTarget_FreezeImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.FreezeImage(PBox(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.FreezeImage(PBox(Params^[1])^);
 end;
 
 (*
@@ -349,7 +356,7 @@ procedure TTarget.UnFreezeImage;
 *)
 procedure _LapeTarget_UnFreezeImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.UnFreezeImage();
+  PTargetWrapper(Params^[0])^.Instance.UnFreezeImage();
 end;
 
 (*
@@ -361,7 +368,7 @@ function TTarget.IsImageFrozen: Boolean;
 *)
 procedure _LapeTarget_IsImageFrozen(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.IsImageFrozen();
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.IsImageFrozen();
 end;
 
 (*
@@ -376,7 +383,7 @@ If bounds is not specified the entire target image is returned.
 *)
 procedure _LapeTarget_GetImage(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := PLapeObjectTarget(Params^[0])^^.GetImage(PBox(Params^[1])^);
+  PImageWrapper(Result)^.Instance := PTargetWrapper(Params^[0])^.Instance.GetImage(PBox(Params^[1])^);
 end;
 
 (*
@@ -388,7 +395,7 @@ function TTarget.IsValid: Boolean;
 *)
 procedure _LapeTarget_IsValid(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.IsValid();
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.IsValid();
 end;
 
 (*
@@ -400,7 +407,7 @@ function TTarget.IsFocused: Boolean;
 *)
 procedure _LapeTarget_IsFocused(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.IsFocused();
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.IsFocused();
 end;
 
 (*
@@ -412,7 +419,7 @@ function TTarget.Focus: Boolean;
 *)
 procedure _LapeTarget_Focus(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.Focus();
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.Focus();
 end;
 
 (*
@@ -424,7 +431,7 @@ function TTarget.ToString: String;
 *)
 procedure _LapeTarget_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectTarget(Params^[0])^^.ToString();
+  PString(Result)^ := PTargetWrapper(Params^[0])^.Instance.ToString();
 end;
 
 (*
@@ -444,12 +451,12 @@ Input.MouseMove([1,1]); // Will move the mouse to [101,101] on the "real" bounds
 *)
 procedure _LapeTarget_SetCustomClientArea(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.CustomClientArea := PBox(Params^[1])^;
+  PTargetWrapper(Params^[0])^.Instance.CustomClientArea := PBox(Params^[1])^;
 end;
 
 procedure _LapeTarget_GetCustomClientArea(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBox(Result)^ := PLapeObjectTarget(Params^[0])^^.CustomClientArea;
+  PBox(Result)^ := PTargetWrapper(Params^[0])^.Instance.CustomClientArea;
 end;
 
 (*
@@ -461,7 +468,7 @@ property TTarget.Bounds: TBox;
 *)
 procedure _LapeTarget_Bounds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBox(Result)^ := PLapeObjectTarget(Params^[0])^^.Bounds;
+  PBox(Result)^ := PTargetWrapper(Params^[0])^.Instance.Bounds;
 end;
 
 (*
@@ -473,7 +480,7 @@ property TTarget.Width: Integer;
 *)
 procedure _LapeTarget_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectTarget(Params^[0])^^.Width;
+  PInteger(Result)^ := PTargetWrapper(Params^[0])^.Instance.Width;
 end;
 
 (*
@@ -485,7 +492,7 @@ property TTarget.Height: Integer;
 *)
 procedure _LapeTarget_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectTarget(Params^[0])^^.Height;
+  PInteger(Result)^ := PTargetWrapper(Params^[0])^.Instance.Height;
 end;
 
 (*
@@ -499,7 +506,7 @@ Returns the targets dimensions as in a TSize.
 *)
 procedure _LapeTarget_Size(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSize(Result)^ := PLapeObjectTarget(Params^[0])^^.Size;
+  PSize(Result)^ := PTargetWrapper(Params^[0])^.Instance.Size;
 end;
 
 (*
@@ -525,7 +532,7 @@ This includes the target type and such info relating to what is targetted.
 *)
 procedure _LapeTarget_Info_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaTargetInfo(Result)^ := PLapeObjectTarget(Params^[0])^^.TargetInfo;
+  PSimbaTargetInfo(Result)^ := PTargetWrapper(Params^[0])^.Instance.TargetInfo;
 end;
 
 (*
@@ -544,7 +551,7 @@ Target.Options.MouseSpeed := 15;
 *)
 procedure _LapeTarget_Options_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaTargetOptions(Result)^ := PLapeObjectTarget(Params^[0])^^.Options;
+  PSimbaTargetOptions(Result)^ := PTargetWrapper(Params^[0])^.Instance.Options;
 end;
 
 (*
@@ -562,30 +569,9 @@ Add an event. Valid events are:
 
 Returns the index of the added event, use for RemoveEvent.
 *)
-
-// Since lape objects are TByteArray and not directly TSimbaTarget need to convert the param.
-// We store the real script callback in TSimbaTarget.AddEvent UserData
-type
-  TEventProxy = object
-    _: Pointer;
-    procedure DoProxy(Target: TSimbaTarget; Data: TTargetEventData; UserData: Pointer);
-  end;
-
-var
-  EventProxy: TEventProxy;
-
-procedure TEventProxy.DoProxy(Target: TSimbaTarget; Data: TTargetEventData; UserData: Pointer);
-type
-  TScriptCallback = procedure(Target: TByteArray; Data: TTargetEventData) of object;
-begin
-  // create a temp lape object that also wont free the target and
-  // call the real script callback in userdata
-  TScriptCallback(UserData^)(LapeObjectAlloc(Target, False), Data);
-end;
-
 procedure _LapeTarget_AddEvent(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectTarget(Params^[0])^^.AddEvent(PTargetEvent(Params^[1])^, @EventProxy.DoProxy, Params^[2], SizeOf(TMethod));
+  PInteger(Result)^ := PTargetWrapper(Params^[0])^.Instance.AddEvent(PTargetEvent(Params^[1])^, TSimbaTargetEvent(Params^[2]^));
 end;
 
 (*
@@ -597,7 +583,7 @@ procedure TTarget.RemoveEvent(EventType: ETargetEventType; Index: Integer);
 *)
 procedure _LapeTarget_RemoveEvent(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.RemoveEvent(PTargetEvent(Params^[1])^, PInteger(Params^[2])^);
+  PTargetWrapper(Params^[0])^.Instance.RemoveEvent(PTargetEvent(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
@@ -611,7 +597,7 @@ Instantly moves the mouse to `P`
 *)
 procedure _LapeTarget_MouseTeleport(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseTeleport(PPoint(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseTeleport(PPoint(Params^[1])^);
 end;
 
 (*
@@ -623,7 +609,7 @@ procedure TTarget.MouseClick(Button: EMouseButton);
 *)
 procedure _LapeTarget_MouseClick(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseClick(PMouseButton(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseClick(PMouseButton(Params^[1])^);
 end;
 
 (*
@@ -635,7 +621,7 @@ procedure TTarget.MouseDown(Button: EMouseButton);
 *)
 procedure _LapeTarget_MouseDown(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseDown(PMouseButton(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseDown(PMouseButton(Params^[1])^);
 end;
 
 (*
@@ -647,7 +633,7 @@ procedure TTarget.MouseUp(Button: EMouseButton);
 *)
 procedure _LapeTarget_MouseUp(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseUp(PMouseButton(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseUp(PMouseButton(Params^[1])^);
 end;
 
 (*
@@ -659,7 +645,7 @@ procedure TTarget.MouseScroll(Scrolls: Integer);
 *)
 procedure _LapeTarget_MouseScroll(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseScroll(PInteger(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseScroll(PInteger(Params^[1])^);
 end;
 
 (*
@@ -671,7 +657,7 @@ function TTarget.MousePressed(Button: EMouseButton): Boolean;
 *)
 procedure _LapeTarget_MousePressed(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.MousePressed(PMouseButton(Params^[1])^);
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.MousePressed(PMouseButton(Params^[1])^);
 end;
 
 (*
@@ -690,7 +676,7 @@ The algorithm used is WindMouse. For more details see <https://ben.land/post/202
 *)
 procedure _LapeTarget_MouseMove1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseMove(PPoint(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseMove(PPoint(Params^[1])^);
 end;
 
 (*
@@ -706,12 +692,12 @@ Use `ForcedMove` to determine if the mouse will still move if it's already insid
 *)
 procedure _LapeTarget_MouseMove2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseMove(PBox(Params^[1])^, PBoolean(Params^[2])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseMove(PBox(Params^[1])^, PBoolean(Params^[2])^);
 end;
 
 procedure _LapeTarget_MouseMove3(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseMove(PQuad(Params^[1])^, PBoolean(Params^[2])^);
+  PTargetWrapper(Params^[0])^.Instance.MouseMove(PQuad(Params^[1])^, PBoolean(Params^[2])^);
 end;
 
 (*
@@ -724,12 +710,12 @@ property TTarget.MouseXY(Value: TPoint);
 *)
 procedure _LapeTarget_MouseXY_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPoint(Result)^ := PLapeObjectTarget(Params^[0])^^.MouseXY;
+  PPoint(Result)^ := PTargetWrapper(Params^[0])^.Instance.MouseXY;
 end;
 
 procedure _LapeTarget_MouseXY_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseXY := PPoint(Params^[1])^;
+  PTargetWrapper(Params^[0])^.Instance.MouseXY := PPoint(Params^[1])^;
 end;
 
 (*
@@ -742,12 +728,12 @@ property TTarget.MouseX(Value: Integer);
 *)
 procedure _LapeTarget_MouseX_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectTarget(Params^[0])^^.MouseX;
+  PInteger(Result)^ := PTargetWrapper(Params^[0])^.Instance.MouseX;
 end;
 
 procedure _LapeTarget_MouseX_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseX := PInteger(Params^[1])^;
+  PTargetWrapper(Params^[0])^.Instance.MouseX := PInteger(Params^[1])^;
 end;
 
 (*
@@ -760,12 +746,12 @@ property TTarget.MouseY(Value: Integer);
 *)
 procedure _LapeTarget_MouseY_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PLapeObjectTarget(Params^[0])^^.MouseY;
+  PInteger(Result)^ := PTargetWrapper(Params^[0])^.Instance.MouseY;
 end;
 
 procedure _LapeTarget_MouseY_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.MouseY := PInteger(Params^[1])^;
+  PTargetWrapper(Params^[0])^.Instance.MouseY := PInteger(Params^[1])^;
 end;
 
 (*
@@ -777,7 +763,7 @@ procedure TTarget.KeySend(Text: String);
 *)
 procedure _LapeTarget_KeySend(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.KeySend(PString(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.KeySend(PString(Params^[1])^);
 end;
 
 (*
@@ -789,7 +775,7 @@ procedure TTarget.KeyDown(Key: EKeyCode);
 *)
 procedure _LapeTarget_KeyDown(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.KeyDown(PKeyCode(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.KeyDown(PKeyCode(Params^[1])^);
 end;
 
 (*
@@ -801,7 +787,7 @@ procedure TTarget.KeyUp(Key: EKeyCode);
 *)
 procedure _LapeTarget_KeyUp(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.KeyUp(PKeyCode(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.KeyUp(PKeyCode(Params^[1])^);
 end;
 
 (*
@@ -813,7 +799,7 @@ procedure TTarget.KeyPress(Key: EKeyCode);
 *)
 procedure _LapeTarget_KeyPress(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.KeyPress(PKeyCode(Params^[1])^);
+  PTargetWrapper(Params^[0])^.Instance.KeyPress(PKeyCode(Params^[1])^);
 end;
 
 (*
@@ -825,7 +811,7 @@ function TTarget.KeyPressed(Key: EKeyCode): Boolean;
 *)
 procedure _LapeTarget_KeyPressed(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.KeyPressed(PKeyCode(Params^[1])^);
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.KeyPressed(PKeyCode(Params^[1])^);
 end;
 
 (*
@@ -837,7 +823,7 @@ function TTarget.KeyCodeFromChar(C: Char): EKeyCode;
 *)
 procedure _LapeTarget_KeyCodeFromChar(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PKeyCode(Result)^ := PLapeObjectTarget(Params^[0])^^.KeyCodeFromChar(PChar(Params^[1])^);
+  PKeyCode(Result)^ := PTargetWrapper(Params^[0])^.Instance.KeyCodeFromChar(PChar(Params^[1])^);
 end;
 
 (*
@@ -852,33 +838,33 @@ The pixels that changed over `WaitTime` milliseconds.
 *)
 procedure _LapeTarget_GetPixelDifference1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectTarget(Params^[0])^^.GetPixelDifference(PInteger(Params^[1])^, PBox(Params^[2])^);
+  PPointArray(Result)^ := PTargetWrapper(Params^[0])^.Instance.GetPixelDifference(PInteger(Params^[1])^, PBox(Params^[2])^);
 end;
 
 procedure _LapeTarget_GetPixelDifference2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PLapeObjectTarget(Params^[0])^^.GetPixelDifference(PInteger(Params^[1])^, PSingle(Params^[2])^, PBox(Params^[3])^);
+  PPointArray(Result)^ := PTargetWrapper(Params^[0])^.Instance.GetPixelDifference(PInteger(Params^[1])^, PSingle(Params^[2])^, PBox(Params^[3])^);
 end;
 
 {$IFDEF USE_WGCAPTURE}
 procedure _LapeTarget_WGCEnabled_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.WGCEnabled;
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.WGCEnabled;
 end;
 
 procedure _LapeTarget_WGCEnabled_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectTarget(Params^[0])^^.WGCEnabled := PBoolean(Params^[1])^;
+  PTargetWrapper(Params^[0])^.Instance.WGCEnabled := PBoolean(Params^[1])^;
 end;
 
 procedure _LapeTarget_WGCSupported_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectTarget(Params^[0])^^.WGCSupported;
+  PBoolean(Result)^ := PTargetWrapper(Params^[0])^.Instance.WGCSupported;
 end;
 
 procedure _LapeTarget_GetLastWGCError_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PLapeObjectTarget(Params^[0])^^.WGCLastError;
+  PString(Result)^ := PTargetWrapper(Params^[0])^.Instance.WGCLastError;
 end;
 {$ENDIF}
 
@@ -908,7 +894,7 @@ begin
     addProperty('TTargetOptions', 'KeyPressMin', 'Integer', @_LapeTargetOptions_KeyPressMin_Read, @_LapeTargetOptions_KeyPressMin_Write);
     addProperty('TTargetOptions', 'KeyPressMax', 'Integer', @_LapeTargetOptions_KeyPressMax_Read, @_LapeTargetOptions_KeyPressMax_Write);
 
-    addDelayedCode([
+    addCode([
       'function ToString(constref Param: TTargetOptions): String; override;',
       'begin',
       '  Result :=',
@@ -952,7 +938,7 @@ begin
       'end;'],
       'TTargetEventData'
     );
-    addGlobalType('procedure(Target: TTarget; Data: TTargetEventData) of object', 'TTargetEvent', FFI_DEFAULT_ABI);
+    addGlobalType('procedure(Sender: TTarget; Data: TTargetEventData) of object', 'TTargetEvent', FFI_DEFAULT_ABI);
 
     addGlobalType([
       'record',
@@ -1031,7 +1017,7 @@ begin
     addProperty('TTarget', 'WGCLastError', 'String', @_LapeTarget_GetLastWGCError_Read);
     {$ENDIF}
 
-    addDelayedCode([
+    addCode([
       'function ToString(constref Target: TTarget): String; override;',
       'begin',
       '  Result := Target.ToString();',
@@ -1039,11 +1025,11 @@ begin
     ]);
 
     // init global target variable
-    addDelayedCode(
+    addCode(
       'begin' +
       '  Target := new TTarget();' + IfThen(Script.TargetWindow.IsInteger, 'Target.SetWindow(' + Script.TargetWindow + ');', '') +
       'end;',
-      '!TargetSetup', False
+      '!TargetSetup'
     );
 
     DumpSection := '';

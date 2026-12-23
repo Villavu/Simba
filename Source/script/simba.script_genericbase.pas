@@ -57,7 +57,7 @@ type
 
     function getParamType(Index: Integer): TLapeType;
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
 
     function FoldConstants(DoFree: Boolean = True): TLapeTree_Base; override;
   end;
@@ -95,7 +95,7 @@ procedure TLapeMethodBuilder.Build(DoReset: Boolean);
 
   function Add(FuncHeader: TLapeType_Method; FuncName: lpString; FuncBody: lpString): TLapeTree_Method;
   var
-    OldState: Pointer;
+    OldState: TLapeParseState;
     i: Integer;
   begin
     Result := nil;
@@ -103,27 +103,21 @@ procedure TLapeMethodBuilder.Build(DoReset: Boolean);
     with TLapeCompilerProtectedAccess(FCompiler) do
     begin
       OldState := getTempTokenizerState(FuncBody, '!' + FObjectType.ClassName + '::' + FuncName);
-      Options := [lcoShortCircuit, lcoAlwaysInitialize, lcoLooseSyntax, lcoRangeCheck];
+      Options := [lcoLooseSyntax];
 
-      IncStackInfo([]);
+      // ParseMethod adds Self, the parameters (named in the header) and Result
+      PushScope();
       try
-        if (FuncHeader is TLapeType_MethodOfType) then
-          FStackInfo.addSelfVar(TLapeType_MethodOfType(FuncHeader).SelfParam, TLapeType_MethodOfType(FuncHeader).ObjectType);
-        for i := 0 to FuncHeader.Params.Count - 1 do
-          FStackInfo.addVar(FuncHeader.Params[i].ParType, FuncHeader.Params[i].VarType, FParams[i].Name);
-        if (FuncHeader.Res <> nil) then
-          FStackInfo.addVar(lptOut, FuncHeader.Res, 'Result');
         for i := 0 to High(FLocalTypes) do
-          FStackInfo.addDeclaration(FLocalTypes[i]);
+          FScope.addDeclaration(FLocalTypes[i]);
 
-        Result := ParseMethod(nil, FuncHeader, FuncName, False);
+        Result := ParseMethod(FuncHeader, FuncName);
         CheckAfterCompile();
-        addDelayedExpression(Result, True, True);
+        addDelayedNode(Result);
       finally
-        DecStackInfo([lsfFunction], Result = nil);
+        PopScope(Result = nil);
+        resetTokenizerState(OldState);
       end;
-
-      resetTokenizerState(OldState);
     end;
   end;
 
@@ -140,6 +134,7 @@ begin
   for i := 0 to High(FParams) do
   begin
     Param := NullParameter;
+    Param.Name := FParams[i].Name;
     Param.VarType := FParams[i].VarType;
     Param.ParType := FParams[i].ParamType;
 
@@ -150,13 +145,10 @@ begin
   if FOverload then
     FuncBody.Add('overload;');
 
+  // the body is in a '!' file, so Lape reports its errors where the script called it
   FuncBody.Add('begin');
-  FuncBody.Add('  try');
   for i := 0 to High(FBody) do
-    FuncBody.Add('    ' + FBody[i]);
-  FuncBody.Add('  except');
-  FuncBody.Add('    raise at GetCallerLocation();');
-  FuncBody.Add('  end;');
+    FuncBody.Add('  ' + FBody[i]);
   FuncBody.Add('end;');
 
   Add(Header, Name, FuncBody.Text);
@@ -201,7 +193,7 @@ begin
   Result := TLapeType_Type(Typ).TType;
 end;
 
-constructor TGenericMethod.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TGenericMethod.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
 

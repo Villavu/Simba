@@ -14,10 +14,17 @@ implementation
 
 uses
   lptypes, ffi,
-  simba.script_objectutil,
+  simba.script_classwrapper,
   simba.target,
   simba.target_asyncmovemouse,
   simba.http_async;
+
+type
+  TASyncMouseWrapper = specialize TClassWrapper<TASyncMouse>;
+  PASyncMouseWrapper = ^TASyncMouseWrapper;
+
+  TTargetWrapper = specialize TClassWrapper<TSimbaTarget>;
+  PTargetWrapper = ^TTargetWrapper;
 
 (*
 ASync
@@ -109,12 +116,12 @@ m := new TASyncMouse(Target);
 *)
 procedure _LapeASyncMouse_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectASyncMouse(Result)^^ := TASyncMouse.Create(PLapeObjectTarget(Params^[0])^^);
+  PASyncMouseWrapper(Result)^.Instance := TASyncMouse.Create(PTargetWrapper(Params^[0])^.Instance);
 end;
 
 procedure _LapeASyncMouse_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  LapeObjectDestroy(PLapeObject(Params^[0]));
+  PASyncMouseWrapper(Params^[0])^.Free();
 end;
 
 (*
@@ -126,7 +133,7 @@ procedure TASyncMouse.Move(Dest: TPoint; Accuracy: Single = 1);
 *)
 procedure _LapeASyncMouse_Move(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectASyncMouse(Params^[0])^^.Move(PPoint(Params^[1])^, PSingle(Params^[2])^);
+  PASyncMouseWrapper(Params^[0])^.Instance.Move(PPoint(Params^[1])^, PSingle(Params^[2])^);
 end;
 
 (*
@@ -139,12 +146,12 @@ property TASyncMouse.Destination: TPoint;
 *)
 procedure _LapeASyncMouse_Destination_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectASyncMouse(Params^[0])^^.Destination := PPoint(Params^[1])^;
+  PASyncMouseWrapper(Params^[0])^.Instance.Destination := PPoint(Params^[1])^;
 end;
 
 procedure _LapeASyncMouse_Destination_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPoint(Result)^ := PLapeObjectASyncMouse(Params^[0])^^.Destination;
+  PPoint(Result)^ := PASyncMouseWrapper(Params^[0])^.Instance.Destination;
 end;
 
 (*
@@ -156,7 +163,7 @@ property TASyncMouse.IsMoving: Boolean;
 *)
 procedure _LapeASyncMouse_IsMoving_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectASyncMouse(Params^[0])^^.IsMoving;
+  PBoolean(Result)^ := PASyncMouseWrapper(Params^[0])^.Instance.IsMoving;
 end;
 
 (*
@@ -168,7 +175,7 @@ function TASyncMouse.Wait(Timeout: Integer = -1): Boolean
 *)
 procedure _LapeASyncMouse_Wait(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := PLapeObjectASyncMouse(Params^[0])^^.Wait(PInteger(Params^[1])^);
+  PBoolean(Result)^ := PASyncMouseWrapper(Params^[0])^.Instance.Wait(PInteger(Params^[1])^);
 end;
 
 (*
@@ -180,7 +187,7 @@ procedure TASyncMouse.Stop;
 *)
 procedure _LapeASyncMouse_Stop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectASyncMouse(Params^[0])^^.Stop();
+  PASyncMouseWrapper(Params^[0])^.Instance.Stop();
 end;
 
 (*
@@ -225,7 +232,7 @@ begin
   begin
     DumpSection := 'ASync';
 
-    LapeObjectImport(Script.Compiler, 'TASyncMouse');
+    ClassWrapperImport(Script.Compiler, 'TASyncMouse');
     addGlobalFunc('function TASyncMouse.Construct(Target: TTarget): TASyncMouse; static;', @_LapeASyncMouse_Construct);
     addGlobalFunc('procedure TASyncMouse.Destroy;', @_LapeASyncMouse_Destroy);
     addGlobalFunc('property TASyncMouse.Destination: TPoint;', @_LapeASyncMouse_Destination_Read);

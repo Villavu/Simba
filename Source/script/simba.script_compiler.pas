@@ -60,14 +60,15 @@ type
     function addGlobalVar(Value: Variant; AName: lpString): TLapeGlobalVar; override;
     function addGlobalVar(Value: Pointer; AName: lpString): TLapeGlobalVar; override;
     function addGlobalFunc(Header: lpString; Value: Pointer): TLapeGlobalVar; override;
+    function addGlobalFunc(Header: lpString; Value: Pointer; const Implicit: array of Pointer): TLapeGlobalVar; override;
     function addGlobalType(Str: lpString; AName: lpString): TLapeType; override;
     function addGlobalType(Typ: TLapeType; AName: lpString = ''; ACopy: Boolean = True): TLapeType; override;
-    function addDelayedCode(ACode: lpString; AFileName: lpString = ''; AfterCompilation: Boolean = True; IsGlobal: Boolean = True): TLapeTree_Base; override;
+    function addCode(ACode: lpString; AFileName: lpString = ''): TLapeTree_Base; override;
 
     // Compiler addons
     procedure pushCode(Code: String);
-    procedure addDelayedCode(Code: TStringArray; AFileName: lpString = ''); overload;
-    function addGlobalFunc(Header: lpString; Body: TStringArray): TLapeTree_Method;overload;
+    procedure addCode(Code: TStringArray; AFileName: lpString = ''); overload;
+    procedure addGlobalFunc(Header: lpString; Body: TStringArray); overload;
     function addGlobalFunc(Header: lpString; Value: Pointer; ABI: TFFIABI): TLapeGlobalVar; overload;
     function addGlobalType(Str: lpString; AName: lpString; ABI: TFFIABI): TLapeType; overload;
     function addGlobalType(Str: TStringArray; Name: String): TLapeType;  overload;
@@ -87,21 +88,21 @@ implementation
 
 uses
   simba.vartype_string,
-  lpeval, lpparser, lpinterpreter, lpmessages;
+  lpeval, lptokenizer, lpinterpreter, lpmessages;
 
 type
   TClassPointer = class(TLapeType_StrictPointer)
   public
     ClassTyp: TClass;
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
   end;
 
-function TClassPointer.EvalRes(Op: EOperator; Right: TLapeType; Flags: ELapeEvalFlags): TLapeType;
+function TClassPointer.EvalRes(Op: EOperator; Right: TLapeType): TLapeType;
 begin
   if (Op = op_Assign) and (Right <> Self) and (Right is TClassPointer) and (TClassPointer(Right).ClassTyp <> nil) and TClassPointer(Right).ClassTyp.InheritsFrom(ClassTyp) then
     Result := Self
   else
-    Result := inherited EvalRes(Op, Right, Flags);
+    Result := inherited EvalRes(Op, Right);
 end;
 
 procedure TScriptCompiler.DumpCode(const Section, Code: String);
@@ -345,7 +346,7 @@ end;
 
 constructor TScriptCompiler.Create(Doc: String; FileName: String);
 begin
-  inherited Create(TLapeTokenizerString.Create(Doc, FileName));
+  inherited Create(Doc, FileName);
 end;
 
 constructor TScriptCompiler.CreateDump;
@@ -380,8 +381,8 @@ constructor TScriptCompiler.CreateDump;
     DumpCode('Base', 'procedure ReallocMem(var p: Pointer; s: SizeInt); external;');
     DumpCode('Base', 'procedure FillMem(var p; s: SizeInt; b: UInt8 = 0); external;');
     DumpCode('Base', 'procedure Move(constref Src; var Dst; s: SizeInt); external;');
-    DumpCode('Base', 'function CompareMem(constref p1, p2; Length: SizeInt): EvalBool; external;');
-    DumpCode('Base', 'function Assigned(constref p): EvalBool; external;');
+    DumpCode('Base', 'function CompareMem(constref p1, p2; Length: SizeInt): Boolean; external;');
+    DumpCode('Base', 'function Assigned(constref p): Boolean; external;');
     DumpCode('Base', 'function BitCount(constref Value; Size: UInt8): UInt32; external;');
     DumpCode('Base', 'procedure RaiseException(Message: string); overload; external;');
     DumpCode('Base', 'procedure RaiseException(Message: String; DocPos: Pointer); overload; external;');
@@ -437,7 +438,7 @@ constructor TScriptCompiler.CreateDump;
 begin
   FDump := TSimbaStringPairList.Create();
 
-  inherited Create(TLapeTokenizerString.Create(''));
+  inherited Create('');
 
   AddBaseTypes();
   AddBaseMethods();
@@ -564,6 +565,14 @@ begin
     DumpMethod(Header);
 end;
 
+function TScriptCompiler.addGlobalFunc(Header: lpString; Value: Pointer; const Implicit: array of Pointer): TLapeGlobalVar;
+begin
+  Result := inherited;
+
+  if (FDump <> nil) then
+    DumpMethod(Header);
+end;
+
 function TScriptCompiler.addGlobalType(Str: lpString; AName: lpString): TLapeType;
 begin
   Result := inherited;
@@ -580,22 +589,22 @@ begin
   Result := inherited;
 end;
 
-function TScriptCompiler.addDelayedCode(ACode: lpString; AFileName: lpString; AfterCompilation: Boolean; IsGlobal: Boolean): TLapeTree_Base;
+function TScriptCompiler.addCode(ACode: lpString; AFileName: lpString): TLapeTree_Base;
 begin
   if (FDump <> nil) and (AFileName <> '') and (not AFileName.StartsWith('!')) then
     DumpCode(AFileName, ACode);
 
-  Result := inherited addDelayedCode(ACode, AFileName, AfterCompilation, IsGlobal);
+  Result := inherited addCode(ACode, AFileName);
 end;
 
 procedure TScriptCompiler.pushCode(Code: String);
 begin
-  pushTokenizer(TLapeTokenizerString.Create(Code));
+  Tokenizer.Push(Code);
 end;
 
-procedure TScriptCompiler.addDelayedCode(Code: TStringArray; AFileName: lpString);
+procedure TScriptCompiler.addCode(Code: TStringArray; AFileName: lpString);
 begin
-  addDelayedCode(LapeDelayedFlags + LineEnding.Join(Code), AFileName);
+  addCode(LapeDelayedFlags + LineEnding.Join(Code), AFileName);
 end;
 
 procedure TScriptCompiler.addProperty(Obj, Name, Typ: String; ReadFunc: Pointer; WriteFunc: Pointer);
@@ -603,7 +612,7 @@ begin
   if (ReadFunc <> nil) then
     addGlobalFunc('property ' + Obj + '.' + Name + ': ' + Typ + ';', ReadFunc);
   if (WriteFunc <> nil) then
-    addGlobalFunc('property ' + Obj + '.' + Name + '(Value: ' + Typ + ');', WriteFunc);
+    addGlobalFunc('property ' + Obj + '.' + Name + '(AValue: ' + Typ + ');', WriteFunc); // AValue: a property can be named Value
 end;
 
 procedure TScriptCompiler.addPropertyIndexed(Obj, Name, Params, Typ: String; ReadFunc: Pointer; WriteFunc: Pointer);
@@ -611,7 +620,7 @@ begin
   if (ReadFunc <> nil) then
     addGlobalFunc('property ' + Obj + '.' + Name + '(' + Params + '):' + Typ + ';', ReadFunc);
   if (WriteFunc <> nil) then
-    addGlobalFunc('property ' + Obj + '.' + Name + '(' + Params + '; Value: ' + Typ + ');', WriteFunc);
+    addGlobalFunc('property ' + Obj + '.' + Name + '(' + Params + '; AValue: ' + Typ + ');', WriteFunc);
 end;
 
 procedure TScriptCompiler.addMagic(Name: String; Params: array of lpString; ParamTypes: array of ELapeParameterType; Res: String; Func: Pointer);
@@ -622,11 +631,7 @@ procedure TScriptCompiler.addMagic(Name: String; Params: array of lpString; Para
     begin
       Result := getGlobalType(Name);
       if (Result = nil) then
-      begin
-        Result := getBaseType(Name);
-        if (Result = nil) then
-          SimbaException('Type "%s" not found', [Name]);
-      end;
+        SimbaException('Type "%s" not found', [Name]);
     end else
       Result := nil;
   end;
@@ -650,21 +655,12 @@ begin
     addMethod(Header.NewGlobalVar(Func));
 end;
 
-function TScriptCompiler.addGlobalFunc(Header: lpString; Body: TStringArray): TLapeTree_Method;
+procedure TScriptCompiler.addGlobalFunc(Header: lpString; Body: TStringArray);
 var
   Decl: lpString;
-  OldState: Pointer;
 begin
   Decl := Header + LineEnding + LineEnding.Join(Body);
-  OldState := getTempTokenizerState(LapeDelayedFlags + Decl, '!' + Header);
-  try
-    Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Operator, tk_kw_Property]);
-    Result := ParseMethod(nil, False);
-    CheckAfterCompile();
-    addDelayedExpression(Result, True, True);
-  finally
-    resetTokenizerState(OldState);
-  end;
+  inherited addCode(LapeDelayedFlags + Decl, '!' + Header);
 
   if (FDump <> nil) then
     DumpCode(DumpSection, Decl);
@@ -729,7 +725,7 @@ begin
   TClassPointer(Result).Name := Name;
   TClassPointer(Result).ClassTyp := LazClassType;
 
-  GlobalDeclarations.addDeclaration(Result);
+  GlobalDeclarations.Add(Result);
 
   if (FDump <> nil) then
     DumpType(Name, 'type ' + Parent);

@@ -28,7 +28,11 @@ implementation
 
 uses
   lptypes,
-  simba.random, simba.script_objectutil;
+  simba.random, simba.image, simba.script_classwrapper;
+
+type
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Random
@@ -126,7 +130,7 @@ Assign a value to `RandSeed` for a constant output of <x> random shapes.
 *)
 procedure _LapeRandomShapes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PLapeObjectImage(Result)^^ := RandomShapes(PInteger(Params^[0])^, PInteger(Params^[1])^, PSingle(Params^[2])^, PSingle(Params^[3])^);
+  PImageWrapper(Result)^.Instance := RandomShapes(PInteger(Params^[0])^, PInteger(Params^[1])^, PSingle(Params^[2])^, PSingle(Params^[3])^);
 end;
 
 (*

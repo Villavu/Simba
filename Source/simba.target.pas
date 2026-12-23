@@ -81,28 +81,22 @@ type
     end;
   end;
 
-  TSimbaTarget = class;
-  TSimbaTargetEvent = procedure(Target: TSimbaTarget; Data: TTargetEventData; UserData: Pointer) of object;
+  TSimbaTargetEvent = procedure(Sender: Pointer; Data: TTargetEventData) of object;
 
   TSimbaTargetEventManager = class
   protected
-    FEvents: array[ETargetEvent] of array of record
-      Method: TSimbaTargetEvent;
-      UserData: Pointer;
-    end;
+    FEvents: array[ETargetEvent] of array of TSimbaTargetEvent;
   public
-    destructor Destroy; override;
-
-    function Add(Event: ETargetEvent; Method: TSimbaTargetEvent; UserData: Pointer; UserDataSize: Integer): Integer;
+    function Add(Event: ETargetEvent; Method: TSimbaTargetEvent): Integer;
     procedure Remove(Event: ETargetEvent; Index: Integer);
     function Has(Event: ETargetEvent): Boolean;
 
-    procedure Call(Target: TSimbaTarget; var Data: TTargetEventData);
-    procedure CallTeleportEvent(Target: TSimbaTarget; X, Y: Integer);
-    procedure CallMouseButtonEvent(Target: TSimbaTarget; Button: EMouseButton; Down: Boolean);
-    procedure CallResizeEvent(Target: TSimbaTarget; Width, Height: Integer);
-    procedure CallTargetChange(Target: TSimbaTarget);
-    procedure CallTargetInvalid(Target: TSimbaTarget);
+    procedure Call(Sender: Pointer; var Data: TTargetEventData);
+    procedure CallTeleportEvent(Sender: Pointer; X, Y: Integer);
+    procedure CallMouseButtonEvent(Sender: Pointer; Button: EMouseButton; Down: Boolean);
+    procedure CallResizeEvent(Sender: Pointer; Width, Height: Integer);
+    procedure CallTargetChange(Sender: Pointer);
+    procedure CallTargetInvalid(Sender: Pointer);
   end;
 
   TSimbaTargetOptions = class
@@ -152,6 +146,7 @@ type
     end;
 
     FEventManager: TSimbaTargetEventManager;
+    FSender: Pointer;
     FCustomClientArea: TBox;
     FLastSize: TSize;
 
@@ -193,8 +188,10 @@ type
     constructor Create;
     destructor Destroy; override;
 
-    function AddEvent(Event: ETargetEvent; Method: TSimbaTargetEvent; UserData: Pointer; UserDataSize: Integer): Integer;
+    function AddEvent(Event: ETargetEvent; Method: TSimbaTargetEvent): Integer;
     procedure RemoveEvent(Event: ETargetEvent; Index: Integer);
+    // what events get as Sender (for scripts)
+    property Sender: Pointer read FSender write FSender;
 
     // target
     procedure SetDesktop;
@@ -272,33 +269,20 @@ uses
   simba.nativeinterface, simba.vartype_box, simba.target_movemouse, simba.random,
   simba.target_window, simba.target_image, simba.image_utils;
 
-function TSimbaTargetEventManager.Add(Event: ETargetEvent; Method: TSimbaTargetEvent; UserData: Pointer; UserDataSize: Integer): Integer;
-
-  procedure DoAdd(Index: Integer);
-  begin
-    FEvents[Event][Index].Method := Method;
-    FEvents[Event][Index].UserData := nil;
-
-    if (UserDataSize > 0) then
-    begin
-      FEvents[Event][Index].UserData := GetMem(UserDataSize);
-      Move(UserData^, FEvents[Event][Index].UserData^, UserDataSize);
-    end;
-  end;
-
+function TSimbaTargetEventManager.Add(Event: ETargetEvent; Method: TSimbaTargetEvent): Integer;
 begin
   // find a free space?
   for Result := 0 to High(FEvents[Event]) do
-    if (FEvents[Event][Result].Method = nil) then
+    if not Assigned(FEvents[Event][Result]) then
     begin
-      DoAdd(Result);
+      FEvents[Event][Result] := Method;
       Exit;
     end;
 
   // append
   Result := Length(FEvents[Event]);
   SetLength(FEvents[Event], Result + 1);
-  DoAdd(Result);
+  FEvents[Event][Result] := Method;
 end;
 
 procedure TSimbaTargetEventManager.Remove(Event: ETargetEvent; Index: Integer);
@@ -306,9 +290,7 @@ begin
   if (Index < 0) or (Index > High(FEvents[Event])) then
     Exit;
 
-  FEvents[Event][Index].Method := nil;
-  if (FEvents[Event][Index].UserData <> nil) then
-    FreeMemAndNil(FEvents[Event][Index].UserData);
+  FEvents[Event][Index] := nil;
 end;
 
 function TSimbaTargetEventManager.Has(Event: ETargetEvent): Boolean;
@@ -316,22 +298,21 @@ var
   I: Integer;
 begin
   for I := 0 to High(FEvents[Event]) do
-    if Assigned(FEvents[Event][I].Method) then
+    if Assigned(FEvents[Event][I]) then
       Exit(True);
   Result := False;
 end;
 
-procedure TSimbaTargetEventManager.Call(Target: TSimbaTarget; var Data: TTargetEventData);
+procedure TSimbaTargetEventManager.Call(Sender: Pointer; var Data: TTargetEventData);
 var
   I: Integer;
 begin
   for I := 0 to High(FEvents[Data.Event]) do
-    with FEvents[Data.Event][I] do
-      if Assigned(Method) then
-        Method(Target, Data, UserData);
+    if Assigned(FEvents[Data.Event][I]) then
+      FEvents[Data.Event][I](Sender, Data);
 end;
 
-procedure TSimbaTargetEventManager.CallTeleportEvent(Target: TSimbaTarget; X, Y: Integer);
+procedure TSimbaTargetEventManager.CallTeleportEvent(Sender: Pointer; X, Y: Integer);
 var
   Data: TTargetEventData;
 begin
@@ -342,11 +323,11 @@ begin
     Data.MouseTeleport.X := X;
     Data.MouseTeleport.Y := Y;
 
-    Call(Target, Data);
+    Call(Sender, Data);
   end;
 end;
 
-procedure TSimbaTargetEventManager.CallMouseButtonEvent(Target: TSimbaTarget; Button: EMouseButton; Down: Boolean);
+procedure TSimbaTargetEventManager.CallMouseButtonEvent(Sender: Pointer; Button: EMouseButton; Down: Boolean);
 var
   Data: TTargetEventData;
 begin
@@ -357,11 +338,11 @@ begin
     Data.MouseButton.Button := Button;
     Data.MouseButton.Down   := Down;
 
-    Call(Target, Data);
+    Call(Sender, Data);
   end;
 end;
 
-procedure TSimbaTargetEventManager.CallResizeEvent(Target: TSimbaTarget; Width, Height: Integer);
+procedure TSimbaTargetEventManager.CallResizeEvent(Sender: Pointer; Width, Height: Integer);
 var
   Data: TTargetEventData;
 begin
@@ -372,11 +353,11 @@ begin
     Data.TargetResize.Width := Width;
     Data.TargetResize.Height := Height;
 
-    Call(Target, Data);
+    Call(Sender, Data);
   end;
 end;
 
-procedure TSimbaTargetEventManager.CallTargetChange(Target: TSimbaTarget);
+procedure TSimbaTargetEventManager.CallTargetChange(Sender: Pointer);
 var
   Data: TTargetEventData;
 begin
@@ -385,11 +366,11 @@ begin
     Data := Default(TTargetEventData);
     Data.Event := ETargetEvent.TARGET_CHANGE;
 
-    Call(Target, Data);
+    Call(Sender, Data);
   end;
 end;
 
-procedure TSimbaTargetEventManager.CallTargetInvalid(Target: TSimbaTarget);
+procedure TSimbaTargetEventManager.CallTargetInvalid(Sender: Pointer);
 var
   Data: TTargetEventData;
 begin
@@ -398,21 +379,8 @@ begin
     Data := Default(TTargetEventData);
     Data.Event := ETargetEvent.TARGET_INVALID;
 
-    Call(Target, Data);
+    Call(Sender, Data);
   end;
-end;
-
-destructor TSimbaTargetEventManager.Destroy;
-var
-  Event: ETargetEvent;
-  I: Integer;
-begin
-  for Event in ETargetEvent do
-    for I := 0 to High(FEvents[Event]) do
-      if (FEvents[Event][I].UserData <> nil) then
-        FreeMemAndNil(FEvents[Event][I].UserData);
-
-  inherited Destroy();
 end;
 
 constructor TSimbaTargetOptions.Create;
@@ -476,7 +444,7 @@ begin
 
   FInputLock.Enter();
   try
-    FEventManager.CallTeleportEvent(Self, P.X, P.Y);
+    FEventManager.CallTeleportEvent(FSender, P.X, P.Y);
     FTargetMethods.MouseTeleport(FTarget, P);
   finally
     FInputLock.Leave();
@@ -490,7 +458,7 @@ begin
 
   FInputLock.Enter();
   try
-    FEventManager.CallMouseButtonEvent(Self, Button, True);
+    FEventManager.CallMouseButtonEvent(FSender, Button, True);
     FTargetMethods.MouseDown(FTarget, Button);
   finally
     FInputLock.Leave();
@@ -504,7 +472,7 @@ begin
 
   FInputLock.Enter();
   try
-    FEventManager.CallMouseButtonEvent(Self, Button, False);
+    FEventManager.CallMouseButtonEvent(FSender, Button, False);
     FTargetMethods.MouseUp(FTarget, Button);
   finally
     FInputLock.Leave();
@@ -716,6 +684,7 @@ constructor TSimbaTarget.Create;
 begin
   inherited Create();
 
+  FSender := Self;
   FEventManager := TSimbaTargetEventManager.Create();
   FOptions := TSimbaTargetOptions.Create();
   FInputLock := TCriticalSection.Create();
@@ -763,12 +732,12 @@ begin
     Exit;
   FLastSize := NewSize;
 
-  FEventManager.CallResizeEvent(Self, NewSize.Width, NewSize.Height);
+  FEventManager.CallResizeEvent(FSender, NewSize.Width, NewSize.Height);
 end;
 
-function TSimbaTarget.AddEvent(Event: ETargetEvent; Method: TSimbaTargetEvent; UserData: Pointer; UserDataSize: Integer): Integer;
+function TSimbaTarget.AddEvent(Event: ETargetEvent; Method: TSimbaTargetEvent): Integer;
 begin
-  Result := FEventManager.Add(Event, Method, UserData, UserDataSize);
+  Result := FEventManager.Add(Event, Method);
 end;
 
 procedure TSimbaTarget.RemoveEvent(Event: ETargetEvent; Index: Integer);
@@ -791,7 +760,7 @@ end;
 
 procedure TSimbaTarget.TargetChanged;
 begin
-  FEventManager.CallTargetChange(Self);
+  FEventManager.CallTargetChange(FSender);
 end;
 
 procedure TSimbaTarget.CheckInvalidTarget;
@@ -807,7 +776,7 @@ begin
     begin
       Sleep(100);
 
-      FEventManager.CallTargetInvalid(Self);
+      FEventManager.CallTargetInvalid(FSender);
       if IsValid() then
         Exit;
     end;

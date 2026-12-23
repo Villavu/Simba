@@ -29,7 +29,7 @@ type
   TLapeTree_InternalMethod_SleepUntil = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
 procedure TLapeTree_SleepUntil_Operator.setLeft(Node: TLapeTree_ExprBase);
@@ -40,12 +40,12 @@ end;
 function TLapeTree_InternalMethod_SleepUntil.resType: TLapeType;
 begin
   if (FResType = nil) then
-    FResType := FCompiler.getBaseType(ltEvalBool);
+    FResType := FCompiler.getBaseType(ltBoolean);
 
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_SleepUntil.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_SleepUntil.Compile: TResVar;
 var
   Loop: TLapeTree_While;
   Assignment: TLapeTree_Operator;
@@ -53,7 +53,6 @@ var
   Interval, Timeout, Limit: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 3) then
     LapeException('Expected three parameters (Condition, Interval, Timeout)', DocPos);
@@ -66,19 +65,19 @@ begin
 
   Result := _ResVar.New(FCompiler.getTempVar(resType()));
 
-  FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
+  FCompiler.VarToDefault(Result, Self.DocPos);
 
-  Interval := FParams[1].Compile(Offset);
-  Timeout := FParams[2].Compile(Offset);
+  Interval := FParams[1].Compile();
+  Timeout := FParams[2].Compile();
 
   Condition := TLapeTree_SleepUntil_Operator.Create(op_cmp_Equal, Self);
   Condition.Left := FParams[0];
-  Condition.Right := TLapeTree_GlobalVar.Create('True', ltEvalBool, Self);
+  Condition.Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(1, ltBoolean), Self);
 
   // Limit := Time();
   with TLapeTree_Invoke.Create('Time', Self) do
   try
-    Limit := Compile(Offset);
+    Limit := Compile();
     Limit.Writeable := True;
   finally
     Free();
@@ -87,9 +86,9 @@ begin
   // Limit := Limit + Timeout;
   with TLapeTree_Operator.Create(op_AssignPlus, Self) do
   try
-    Left := TLapeTree_ResVar.Create(Limit.IncLock(), Self);
-    Right := TLapeTree_ResVar.Create(Timeout.IncLock(), Self);
-    Limit := Compile(Offset);
+    Left := TLapeTree_ResVar.Create(Limit, Self);
+    Right := TLapeTree_ResVar.Create(Timeout, Self);
+    Limit := Compile();
   finally
     Free();
   end;
@@ -102,7 +101,7 @@ begin
     with TLapeTree_Operator(Loop.Condition) do
     begin
       Left := TLapeTree_Invoke.Create('Time', Self);
-      Right := TLapeTree_ResVar.Create(Limit.IncLock(), Self);
+      Right := TLapeTree_ResVar.Create(Limit, Self);
     end;
 
     Loop.Body := TLapeTree_If.Create(Self);
@@ -116,8 +115,8 @@ begin
     with TLapeTree_If(Loop.Body) do
     begin
       Assignment := TLapeTree_Operator.Create(op_Assign, Self);
-      Assignment.Left := TLapeTree_ResVar.Create(Result.IncLock(), Self);
-      Assignment.Right := TLapeTree_GlobalVar.Create('True', ltEvalBool, Self);
+      Assignment.Left := TLapeTree_ResVar.Create(Result, Self);
+      Assignment.Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(1, ltBoolean), Self);
 
       TLapeTree_StatementList(Body).addStatement(Assignment);
       TLapeTree_StatementList(Body).addStatement(TLapeTree_InternalMethod_Break.Create(Body));
@@ -126,16 +125,12 @@ begin
     // Else Sleep(Interval)
     TLapeTree_If(Loop.Body).ElseBody := TLapeTree_Invoke.Create('Sleep', Self);
     with TLapeTree_If(Loop.Body) do
-      TLapeTree_Invoke(ElseBody).addParam(TLapeTree_ResVar.Create(Interval.IncLock(), Self));
+      TLapeTree_Invoke(ElseBody).addParam(TLapeTree_ResVar.Create(Interval, Self));
 
-    Loop.Compile(Offset).Spill(1);
+    Loop.Compile();
   finally
     Loop.Free();
   end;
-
-  Limit.Spill(2);
-  Interval.Spill(1);
-  Timeout.Spill(1);
 end;
 
 procedure InitializeSleepUntil(Compiler: TLapeCompiler);

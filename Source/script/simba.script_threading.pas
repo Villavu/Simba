@@ -212,7 +212,8 @@ begin
   for I := 0 to High(Params) do
     PPointer(@VarStack[SizeOf(Pointer) * (I + 1)])^ := Params[I];
 
-  FCodeRunner.Run(TCodePos(Method.Code), VarStack);
+  FCodeRunner.Write(VarStack[0], Length(VarStack));
+  FCodeRunner.Run(TCodePos(Method.Code));
 end;
 
 procedure TSimbaThread.DoMethod;

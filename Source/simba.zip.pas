@@ -46,7 +46,7 @@ type
     FWriter: TZipWriter;
     FItems: TItemArray;
     FIndex: TStringList; // nil when stale
-    FEventSender: Pointer;
+    FSender: Pointer;
     FOnExtractProgress: TSimbaZipProgressEvent;
     FOnCompressProgress: TSimbaZipProgressEvent;
 
@@ -79,7 +79,7 @@ type
     property Count: Integer read GetCount;
     property Entries: TZipEntryArray read GetEntries;
 
-    property EventSender: Pointer read FEventSender write FEventSender; // what events get as Sender
+    property Sender: Pointer read FSender write FSender; // what events get as Sender
     property OnExtractProgress: TSimbaZipProgressEvent read FOnExtractProgress write FOnExtractProgress;
     property OnCompressProgress: TSimbaZipProgressEvent read FOnCompressProgress write FOnCompressProgress;
   end;
@@ -282,7 +282,7 @@ begin
 
   FReader := TZipReader.Create();
   FWriter := TZipWriter.Create();
-  FEventSender := Self;
+  FSender := Self;
 end;
 
 destructor TSimbaZipFile.Destroy;
@@ -344,7 +344,7 @@ begin
 
           Inc(Done, Item.Header.UncompressedSize);
           if Assigned(FOnCompressProgress) then
-            FOnCompressProgress(FEventSender, Item.Header.FileName, Done, Total);
+            FOnCompressProgress(FSender, Item.Header.FileName, Done, Total);
         end;
       FWriter.Finish();
     finally
@@ -452,7 +452,7 @@ begin
 
       Inc(Done, Header^.UncompressedSize);
       if Assigned(FOnExtractProgress) then
-        FOnExtractProgress(FEventSender, Header^.FileName, Done, Total);
+        FOnExtractProgress(FSender, Header^.FileName, Done, Total);
     end;
   finally
     FReader.Close();

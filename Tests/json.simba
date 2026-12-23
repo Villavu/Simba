@@ -201,6 +201,39 @@ begin
   Assert(jsonArr.Item[2].Format() = 'true');
 end;
 
+procedure TestExtract;
+var
+  json: TJSONParser;
+  arr, item, other: TJSONItem;
+begin
+  json := new TJSONParser;
+  json.Parse("{a: [1,2], b: 'abc'}");
+  Assert(json.GetArray('a', arr));
+  item := json.Extract(arr);
+  Assert(json.Count = 1);
+  Assert(json.Has('a') = False);
+  Assert(json.Has('b'));
+
+  // not in json anymore
+  other := json.Extract(item);
+  Assert(other.Instance = nil);
+  Assert(json.Count = 1);
+
+  // outlives what it came from
+  json := nil;
+  Assert(item.Count = 2);
+  Assert(item.Item[1].AsInt = 2);
+
+  // from an array, and into another
+  other := new TJSONArray;
+  other.Add('', item.Extract(item.Item[0]));
+  Assert(item.Count = 1);
+  Assert(item.Item[0].AsInt = 2);
+  item := nil;
+  Assert(other.Count = 1);
+  Assert(other.Item[0].AsInt = 1);
+end;
+
 procedure TestIndexingObject;
 var
   json: TJSONParser;
@@ -318,6 +351,7 @@ begin
 
   TestFindPath();
   TestClone();
+  TestExtract();
 
   TestIndexingObject();
   TestIndexingArray();

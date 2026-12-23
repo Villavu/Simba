@@ -14,10 +14,13 @@ implementation
 
 uses
   lptypes,
-  simba.canvas_external, simba.script_objectutil;
+  simba.canvas_external, simba.image, simba.script_classwrapper;
 
 type
   PSimbaExternalCanvas = ^TSimbaExternalCanvas;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 External Canvas
@@ -99,7 +102,7 @@ Draws an image with its top left at the position. Transparent pixels of the imag
 *)
 procedure _LapeExternalCanvas_DrawImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaExternalCanvas(Params^[0])^.DrawImage(PLapeObjectImage(Params^[1])^^, PPoint(Params^[2])^);
+  PSimbaExternalCanvas(Params^[0])^.DrawImage(PImageWrapper(Params^[1])^.Instance, PPoint(Params^[2])^);
 end;
 
 procedure ImportExternalCanvas(Script: TSimbaScript);

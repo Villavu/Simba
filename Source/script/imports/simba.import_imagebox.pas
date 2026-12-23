@@ -14,7 +14,7 @@ implementation
 
 uses
   Controls, ExtCtrls, lptypes, ffi,
-  simba.script_objectutil,
+  simba.script_classwrapper,
   simba.component_imagebox,
   simba.image;
 
@@ -23,6 +23,9 @@ type
   PPanel = ^TPanel;
   PSimbaImageBox = ^TSimbaImageBox;
   PSimbaImageBoxLayer = ^TSimbaImageBoxLayer;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 procedure _LapeImageBox_MoveTo(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -56,8 +59,8 @@ end;
 
 procedure _LapeImageBox_Background_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  // the box's own image, not the script's to free
-  PLapeObject(Result)^ := LapeObjectAlloc(PSimbaImageBox(Params^[0])^.Background, False);
+  PImageWrapper(Result)^.Instance := PSimbaImageBox(Params^[0])^.Background;
+  PImageWrapper(Result)^.Owner := EObjectOwner.NATIVE; // the box owns it
 end;
 
 procedure _LapeImageBox_Background_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -65,11 +68,11 @@ var
   Box: TSimbaImageBox;
   Img: TSimbaImage;
 begin
-  if (PLapeObjectImage(Params^[1])^ = nil) then
+  if PImageWrapper(Params^[1])^.IsNil then
     SimbaException('TImageBox.Background cannot be nil');
 
   Box := PSimbaImageBox(Params^[0])^;
-  Img := PLapeObjectImage(Params^[1])^^;
+  Img := PImageWrapper(Params^[1])^.Instance;
 
   // copied into the box's own image, so a Background a script is holding stays live
   Box.Background.FromData(Img.Data, Img.Width, Img.Width, Img.Height);

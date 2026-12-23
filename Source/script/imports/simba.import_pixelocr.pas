@@ -15,10 +15,13 @@ implementation
 uses
   lptypes,
   simba.pixelocr, simba.pixelocr_font, simba.image, simba.canvas,
-  simba.script_objectutil;
+  simba.script_classwrapper;
 
 type
   PSimbaCanvas = ^TSimbaCanvas;
+
+  TImageWrapper = specialize TClassWrapper<TSimbaImage>;
+  PImageWrapper = ^TImageWrapper;
 
 (*
 Pixel OCR
@@ -148,17 +151,17 @@ end;
 
 procedure _LapePixelOCR_LoadFontImages(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 type
-  TLapeObjectArray = array of TLapeObject;
+  TImageWrapperArray = array of TImageWrapper;
 var
-  Objs: TLapeObjectArray;
+  Objs: TImageWrapperArray;
   Images: TSimbaImageArray;
   I: Integer;
 begin
-  Objs := TLapeObjectArray(Params^[0]^);
+  Objs := TImageWrapperArray(Params^[0]^);
   SetLength(Images, Length(Objs));
   for I := 0 to High(Objs) do
-    if (Pointer(Objs[I]) <> nil) then
-      Images[I] := PLapeObjectImage(@Objs[I])^^;
+    if not Objs[I].IsNil then
+      Images[I] := Objs[I].Instance;
 
   PPixelFont(Result)^ := TPixelFont.Load(Images, PInteger(Params^[1])^);
 end;
@@ -222,7 +225,7 @@ The text must be all one colour and spaced as the font lays it out, each charact
 *)
 procedure _LapePixelOCR_Locate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSingle(Result)^ := PPixelOCR(Params^[0])^.Locate(PLapeObjectImage(Params^[1])^^, PPixelFont(Params^[2]), PString(Params^[3])^);
+  PSingle(Result)^ := PPixelOCR(Params^[0])^.Locate(PImageWrapper(Params^[1])^.Instance, PPixelFont(Params^[2]), PString(Params^[3])^);
 end;
 
 (*
@@ -243,12 +246,12 @@ A character is only read where all of it is in the image. With a font that has n
 *)
 procedure _LapePixelOCR_Recognize1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PPixelOCR(Params^[0])^.Recognize(PLapeObjectImage(Params^[1])^^, PPixelFont(Params^[2]), PPoint(Params^[3])^);
+  PString(Result)^ := PPixelOCR(Params^[0])^.Recognize(PImageWrapper(Params^[1])^.Instance, PPixelFont(Params^[2]), PPoint(Params^[3])^);
 end;
 
 procedure _LapePixelOCR_Recognize2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PPixelOCR(Params^[0])^.Recognize(PLapeObjectImage(Params^[1])^^, PPixelFont(Params^[2]), PBox(Params^[3])^);
+  PString(Result)^ := PPixelOCR(Params^[0])^.Recognize(PImageWrapper(Params^[1])^.Instance, PPixelFont(Params^[2]), PBox(Params^[3])^);
 end;
 
 (*
@@ -265,7 +268,7 @@ A line is only kept if about half of its characters or more are letters, digits 
 *)
 procedure _LapePixelOCR_RecognizeLines(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PStringArray(Result)^ := PPixelOCR(Params^[0])^.RecognizeLines(PLapeObjectImage(Params^[1])^^, PPixelFont(Params^[2]), PBox(Params^[3])^);
+  PStringArray(Result)^ := PPixelOCR(Params^[0])^.RecognizeLines(PImageWrapper(Params^[1])^.Instance, PPixelFont(Params^[2]), PBox(Params^[3])^);
 end;
 
 (*

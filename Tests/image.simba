@@ -492,7 +492,5 @@ begin
   TestToString();
   TestFindImage();
   TestLeaks();
-
-  Assert(Length(GetLoadedImages()) = 1); // 1 because of the global image var
 end.
 
