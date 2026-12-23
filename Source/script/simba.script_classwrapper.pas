@@ -18,8 +18,7 @@ uses
 
 {$SCOPEDENUMS ON}
 type
-  // Who frees the instance. SCRIPT is first: a new wrapper is zero filled.
-  EObjectOwner = (SCRIPT, NATIVE);
+  EObjectOwner = (SCRIPT, NATIVE); // Who frees the instance
 {$SCOPEDENUMS OFF}
 
 type
@@ -87,7 +86,7 @@ end;
 procedure TClassWrapper.Free;
 begin
   if (Owner = EObjectOwner.SCRIPT) then
-    FreeAndNil(PObjectFields(FData)^.Instance);
+    FreeAndNil(TObject(PObjectFields(FData)^.Instance));
 end;
 
 procedure ClassWrapperImport(const Compiler: TLapeCompiler; const Name: lpString);
