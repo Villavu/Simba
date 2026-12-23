@@ -15,10 +15,9 @@ implementation
 uses
   lptypes, ffi,
   simba.script_classwrapper,
-  simba.nativeinterface, simba.httpclient, simba.internetsocket, simba.openssl, simba.misc, simba.json;
+  simba.nativeinterface, simba.httpengine, simba.httpclient, simba.internetsocket, simba.openssl, simba.json;
 
 type
-  PHTTPStatus = ^EHTTPStatus;
   PInternetSocket = ^TInternetSocket;
   PInternetSocketASync = ^TInternetSocketASync;
   PInternetSocketServer = ^TInternetSocketServer;
@@ -32,33 +31,62 @@ type
 (*
 Web
 ===
-HTTP request/post methods.
+HTTP requests.
 
-- There is a pre-defined variable `HTTPClient` to use.
+Every request returns a `THTTPResponse`:
+```
+THTTPResponse = record
+  Status: Int32;          // response status
+  URL: String;            // the final URL, after redirects
+  Headers: TStringArray;  // "Name: Value"
+  Body: String;           // response
+
+  property Header[Name: String]: String read GetHeader; // header value for name
+end;
+```
+
+```
+var
+  Client: THTTPClient;
+  Response: THTTPResponse;
+begin
+  Client := new THTTPClient();
+  Response := Client.Post('https://example.com/api', '{"a": 1}', ['Content-Type: application/json']);
+  if (Response.Status = HTTP_CREATED) then
+    WriteLn(Response.Json.Item['id'].AsInt)
+  else
+    WriteLn(Response.Status, ': ', Response.Body);
+end;
+```
 *)
 
 (*
-EHTTPStatus.AsInteger
----------------------
+THTTPResponse.Header
+--------------------
 ```
-property EHTTPStatus.AsInteger: Integer;
+property THTTPResponse.Header[Name: String]: String;
+```
+The value of a response header, '' if it was not sent. `Name` is not case sensitive.
+```
+WriteLn(Response.Header['Content-Type']);
 ```
 *)
-procedure _LapeHTTPStatus_AsInteger_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPResponse_Header_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PInteger(Result)^ := PHTTPStatus(Params^[0])^.AsInteger;
+  PString(Result)^ := PSimbaHTTPResponse(Params^[0])^.Header[PString(Params^[1])^];
 end;
 
 (*
-EHTTPStatus.AsString
---------------------
+THTTPResponse.Json
+------------------
 ```
-property EHTTPStatus.AsString: String;
+function THTTPResponse.Json: TJSONItem;
 ```
+Parses the body as json.
 *)
-procedure _LapeHTTPStatus_AsString_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPResponse_Json(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPStatus(Params^[0])^.AsString;
+  PJSONWrapper(Result)^.Instance := ParseJSON(PSimbaHTTPResponse(Params^[0])^.Body);
 end;
 
 (*
@@ -66,22 +94,15 @@ THTTPClient.Create
 ------------------
 ```
 function THTTPClient.Construct: THTTPClient; static;
-function THTTPClient.Construct(Proxy: String; Auth: String = ''): THTTPClient; static;
 ```
-
-THTTPClient constructor. Use the `new` keyword to call this method like so:
 ```
-myClient := new THTTPClient();
+Client := new THTTPClient();
 ```
 *)
-procedure _LapeHTTPClient_Construct1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPClient_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
   PHTTPClientWrapper(Result)^.Instance := TSimbaHTTPClient.Create();
-end;
-
-procedure _LapeHTTPClient_Construct2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PHTTPClientWrapper(Result)^.Instance := TSimbaHTTPClient.CreateWithProxy(PString(Params^[0])^, PString(Params^[1])^);
+  PHTTPClientWrapper(Result)^.Instance.Sender := PPointer(Result)^;
 end;
 
 procedure _LapeHTTPClient_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -90,336 +111,263 @@ begin
 end;
 
 (*
-THTTPClient.OnDownloadProgress
-------------------------------
+THTTPClient.OnProgress
+----------------------
 ```
-property THTTPClient.OnDownloadProgress: TSimbaHTTPDownloadingEvent;
+property THTTPClient.OnProgress: THTTPProgressEvent;
 ```
+```
+THTTPProgressEvent = procedure(Sender: THTTPClient; URL: String; Done, Total: Int64; var Abort: Boolean) of object;
+```
+Called as the response arrives. `Total` is -1 if the server did not send a length.
 *)
-procedure _LapeHTTPClient_OnDownloadProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPClient_OnProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaHTTPDownloadingEvent(Result^) := PHTTPClientWrapper(Params^[0])^.Instance.OnDownloadProgress;
+  TSimbaHTTPProgressEvent(Result^) := PHTTPClientWrapper(Params^[0])^.Instance.OnProgress;
 end;
 
-procedure _LapeHTTPClient_OnDownloadProgress_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPClient_OnProgress_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PHTTPClientWrapper(Params^[0])^.Instance.OnDownloadProgress := TSimbaHTTPDownloadingEvent(Params^[1]^);
+  PHTTPClientWrapper(Params^[0])^.Instance.OnProgress := TSimbaHTTPProgressEvent(Params^[1]^);
 end;
 
 (*
-THTTPClient.ConnectTimeout
---------------------------
-```
-property THTTPClient.ConnectTimeout: Integer;
-```
-How long to wait to connect, in milliseconds. 10000 by default.
-*)
-procedure _LapeHTTPClient_ConnectTimeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PInteger(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.ConnectTimeout;
-end;
-
-procedure _LapeHTTPClient_ConnectTimeout_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PHTTPClientWrapper(Params^[0])^.Instance.ConnectTimeout := PInteger(Params^[1])^;
-end;
-
-(*
-THTTPClient.ReadWriteTimeout
-----------------------------
-```
-property THTTPClient.ReadWriteTimeout: Integer;
-```
-How long to wait for the server each time, in milliseconds, before raising. Not for the whole
-request: a long download is fine while data keeps coming. 10000 by default; 0 waits forever.
-*)
-procedure _LapeHTTPClient_ReadWriteTimeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PInteger(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.ReadWriteTimeout;
-end;
-
-procedure _LapeHTTPClient_ReadWriteTimeout_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PHTTPClientWrapper(Params^[0])^.Instance.ReadWriteTimeout := PInteger(Params^[1])^;
-end;
-
-(*
-THTTPClient.Cookies
+THTTPClient.Timeout
 -------------------
 ```
-property THTTPClient.Cookies: TStringArray;
+property THTTPClient.Timeout: Integer;
 ```
+How long to wait for the server each time, in milliseconds.
 *)
-procedure _LapeHTTPClient_Cookies_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPClient_Timeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PStringArray(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Cookies.ToStringArray();
+  PInteger(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Timeout;
 end;
 
-procedure _LapeHTTPClient_Cookies_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPClient_Timeout_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PHTTPClientWrapper(Params^[0])^.Instance.Cookies.AddStrings(PStringArray(Params^[1])^, True);
+  PHTTPClientWrapper(Params^[0])^.Instance.Timeout := PInteger(Params^[1])^;
 end;
 
 (*
-THTTPClient.ResponseStatus
---------------------------
-```
-property THTTPClient.ResponseStatus: EHTTPStatus;
-```
-
-Returns the response status of the last response.
-
-```
-  if (HTTPClient.ResponseStatus = EHTTPStaus.OK) then
-    WriteLn('Response status was OK!')
-```
-*)
-procedure _LapeHTTPClient_ResponseStatus_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PHTTPStatus(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.ResponseStatus;
-end;
-
-(*
-THTTPClient.ResponseHeaders
----------------------------
-```
-function THTTPClient.ResponseHeaders: TStringArray;
-```
-*)
-procedure _LapeHTTPClient_ResponseHeaders_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PStringArray(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.ResponseHeaders.ToStringArray();
-end;
-
-(*
-THTTPClient.ResponseHeader
---------------------------
-```
-property THTTPClient.ResponseHeader[Name: String]: String;
-```
-*)
-procedure _LapeHTTPClient_ResponseHeader_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.ResponseHeader[PString(Params^[1])^];
-end;
-
-(*
-THTTPClient.RequestHeader
--------------------------
-```
-property THTTPClient.RequestHeader[Name: String]: String;
-```
-*)
-procedure _LapeHTTPClient_RequestHeader_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.RequestHeader[PString(Params^[1])^];
-end;
-
-procedure _LapeHTTPClient_RequestHeader_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PHTTPClientWrapper(Params^[0])^.Instance.RequestHeader[PString(Params^[1])^] := PString(Params^[2])^;
-end;
-
-(*
-THTTPClient.Reset
+THTTPClient.Proxy
 -----------------
 ```
-procedure THTTPClient.Reset;
+property THTTPClient.Proxy: String;
+```
+'Host:Port' or 'Host:Port User:Password'
+
+```
+Client.Proxy := '127.0.0.1:8080';
+Client.Proxy := '127.0.0.1:8080 user:password';
 ```
 *)
-procedure _LapeHTTPClient_Reset(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeHTTPClient_Proxy_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PHTTPClientWrapper(Params^[0])^.Instance.Reset();
+  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Proxy;
+end;
+
+procedure _LapeHTTPClient_Proxy_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PHTTPClientWrapper(Params^[0])^.Instance.Proxy := PString(Params^[1])^;
+end;
+
+(*
+THTTPClient.Request
+-------------------
+```
+function THTTPClient.Request(Method, URL: String; Data: String = ''; Headers: TStringArray = []): THTTPResponse;
+```
+A request with any method `Data` is the body.
+
+```
+Response := Client.Request('PURGE', 'https://example.com/cache');
+```
+*)
+procedure _LapeHTTPClient_Request(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Request(PString(Params^[1])^, PString(Params^[2])^, PString(Params^[3])^, PStringArray(Params^[4])^);
 end;
 
 (*
 THTTPClient.Get
 ---------------
 ```
-function THTTPClient.Get(URL: String): String;
+function THTTPClient.Get(URL: String; Headers: TStringArray = []): THTTPResponse;
 ```
 
-Return a webpages content as a string.
+```
+Response := Client.Get(URL, ['Authorization: Bearer abc', 'Accept: application/json']);
+```
 *)
-
-
 procedure _LapeHTTPClient_Get(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Get(PString(Params^[1])^);
-end;
-
-(*
-THTTPClient.GetJson
--------------------
-```
-function THTTPClient.GetJson(URL: String): TJsonItem;
-```
-*)
-procedure _LapeHTTPClient_GetJson(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PJSONWrapper(Result)^.Instance := PHTTPClientWrapper(Params^[0])^.Instance.GetJson(PString(Params^[1])^);
-end;
-
-(*
-THTTPClient.GetFile
--------------------
-```
-procedure THTTPClient.GetFile(URL, LocalFileName: String);
-```
-
-Save a webpages content to a local file.
-*)
-procedure _LapeHTTPClient_GetFile(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PHTTPClientWrapper(Params^[0])^.Instance.GetFile(PString(Params^[1])^, PString(Params^[2])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Get(PString(Params^[1])^, PStringArray(Params^[2])^);
 end;
 
 (*
 THTTPClient.Head
 ----------------
 ```
-function THTTPClient.Head(URL: String): EHTTPStatus;
+function THTTPClient.Head(URL: String; Headers: TStringArray = []): THTTPResponse;
 ```
 
-Header request. Headers will be written to `HTTPClient.GetResponseHeaders()`
+Only the status and headers, there is no body.
 *)
 procedure _LapeHTTPClient_Head(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PHTTPStatus(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Head(PString(Params^[1])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Head(PString(Params^[1])^, PStringArray(Params^[2])^);
+end;
+
+(*
+THTTPClient.DownloadFile
+------------------------
+```
+function THTTPClient.DownloadFile(URL, FileName: String; Headers: TStringArray = []): THTTPResponse;
+```
+
+The body is written to `FileName`, which is kept only if the status is 2xx.
+*)
+procedure _LapeHTTPClient_DownloadFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.DownloadFile(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
 end;
 
 (*
 THTTPClient.Post
 ----------------
 ```
-function THTTPClient.Post(URL: String; Data: String): String;
+function THTTPClient.Post(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
 ```
 
-HTTP post request.
+`Data` is the request body.
 
-- `Data` is sent in request body.
+```
+Response := Client.Post(URL, '{"a": 1}', ['Content-Type: application/json']);
+```
 *)
 procedure _LapeHTTPClient_Post(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Post(PString(Params^[1])^, PString(Params^[2])^);
-end;
-
-(*
-THTTPClient.Patch
------------------
-```
-function THTTPClient.Patch(URL, Data: String): String;
-```
-*)
-procedure _LapeHTTPClient_Patch(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Patch(PString(Params^[1])^, PString(Params^[2])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Post(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
 end;
 
 (*
 THTTPClient.Put
 ---------------
 ```
-function THTTPClient.Put(URL, Data: String): String;
+function THTTPClient.Put(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
 ```
 *)
 procedure _LapeHTTPClient_Put(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Put(PString(Params^[1])^, PString(Params^[2])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Put(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
+end;
+
+(*
+THTTPClient.Patch
+-----------------
+```
+function THTTPClient.Patch(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
+```
+*)
+procedure _LapeHTTPClient_Patch(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Patch(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
 end;
 
 (*
 THTTPClient.Delete
 ------------------
 ```
-function THTTPClient.Delete(URL, Data: String): String;
+function THTTPClient.Delete(URL: String; Data: String = ''; Headers: TStringArray = []): THTTPResponse;
 ```
 *)
 procedure _LapeHTTPClient_Delete(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Delete(PString(Params^[1])^, PString(Params^[2])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Delete(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
 end;
 
 (*
 THTTPClient.Options
 -------------------
 ```
-function THTTPClient.Options(URL, Data: String): String;
+function THTTPClient.Options(URL: String; Data: String = ''; Headers: TStringArray = []): THTTPResponse;
 ```
 *)
 procedure _LapeHTTPClient_Options(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Options(PString(Params^[1])^, PString(Params^[2])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.Options(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
 end;
 
 (*
 THTTPClient.PostForm
 --------------------
 ```
-function THTTPClient.PostForm(URL: String; Data: String): String;
+function THTTPClient.PostForm(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
 ```
 
-Post form data (www-urlencoded)
+Posts url encoded form data, such as `'name=Simba&version=2000'`.
 *)
 procedure _LapeHTTPClient_PostForm(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.PostForm(PString(Params^[1])^, PString(Params^[2])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.PostForm(PString(Params^[1])^, PString(Params^[2])^, PStringArray(Params^[3])^);
 end;
 
 (*
 THTTPClient.PostFormFile
 ------------------------
 ```
-function THTTPClient.PostFormFile(const URL, FieldName, FileName: string): String;
+function THTTPClient.PostFormFile(URL, FieldName, FileName: String; Headers: TStringArray = []): THTTPResponse;
 ```
 
-Post form with a local file file
+Uploads a local file as a multipart form field.
 *)
 procedure _LapeHTTPClient_PostFormFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.PostFormFile(PString(Params^[1])^, PString(Params^[2])^, PString(Params^[3])^);
+  PSimbaHTTPResponse(Result)^ := PHTTPClientWrapper(Params^[0])^.Instance.PostFormFile(PString(Params^[1])^, PString(Params^[2])^, PString(Params^[3])^, PStringArray(Params^[4])^);
 end;
 
 (*
-URLOpenInBrowser
-----------------
+OpenURL
+-------
 ```
-procedure URLOpenInBrowser(URL: String);
+procedure OpenURL(URL: String);
 ```
 
 Opens a URL in the systems default internet browser.
 *)
-procedure _LapeURLOpenInBrowser(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeOpenURL(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
   SimbaNativeInterface.OpenURL(PString(Params^[0])^);
 end;
 
 (*
-URLFetch
+Download
 --------
 ```
-function URLFetch(URL: String): String;
+function Download(URL: String): String;
 ```
 
-Simple method to return the contents of a webpage.
+Returns the body, whatever the status. `THTTPClient.Get` gives the status and headers too.
 *)
-procedure _LapeURLFetch(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeDownload(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := URLFetch(PString(Params^[0])^);
+  PString(Result)^ := Download(PString(Params^[0])^);
 end;
 
 (*
-URLFetchToFile
---------------
+DownloadFile
+------------
 ```
-function URLFetchToFile(URL, FileName: String): Boolean;
+function DownloadFile(URL, FileName: String): Boolean;
 ```
 
-Simple method to download the contents of a webpage to a file.
+Downloads to a file. False, and no file, if the status is not 2xx.
+`THTTPClient.DownloadFile` gives the whole response.
 *)
-procedure _LapeURLFetchToFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeDownloadFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PBoolean(Result)^ := URLFetchToFile(PString(Params^[0])^, PString(Params^[1])^);
+  PBoolean(Result)^ := DownloadFile(PString(Params^[0])^, PString(Params^[1])^);
 end;
 
 (*
@@ -428,8 +376,8 @@ URLEncode
 ```
 function URLEncode(S: String): String;
 ```
-
-URL encode a string. For example a space character is changed to `%20`.
+Percent-encodes everything but letters, digits and `-._~`, so the result is safe in a path or a query value.
+A space becomes `%20`.
 *)
 procedure _LapeURLEncode(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -442,8 +390,7 @@ URLDecode
 ```
 function URLDecode(S: String): String;
 ```
-
-Inverse of EncodeURLElement.
+Reverse of URLEncode
 *)
 procedure _LapeURLDecode(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -876,56 +823,56 @@ begin
 
     ClassWrapperImport(Script.Compiler, 'THTTPClient');
 
-    addGlobalType(specialize GetEnumDecl<EHTTPStatus>(True, True), 'EHTTPStatus');
-    addGlobalFunc('property EHTTPStatus.AsInteger: Integer', @_LapeHTTPStatus_AsInteger_Read);
-    addGlobalFunc('property EHTTPStatus.AsString: String', @_LapeHTTPStatus_AsString_Read);
+    addGlobalVar('String', @HTTP_USER_AGENT, 'HTTP_USER_AGENT');
+    addGlobalVar(Int32(HTTP_ABORTED), 'HTTP_ABORTED').isConstant := True;
+    addGlobalVar(Int32(HTTP_OK), 'HTTP_OK').isConstant := True;
+    addGlobalVar(Int32(HTTP_CREATED), 'HTTP_CREATED').isConstant := True;
+    addGlobalVar(Int32(HTTP_NO_CONTENT), 'HTTP_NO_CONTENT').isConstant := True;
+    addGlobalVar(Int32(HTTP_PARTIAL_CONTENT), 'HTTP_PARTIAL_CONTENT').isConstant := True;
+    addGlobalVar(Int32(HTTP_NOT_MODIFIED), 'HTTP_NOT_MODIFIED').isConstant := True;
+    addGlobalVar(Int32(HTTP_BAD_REQUEST), 'HTTP_BAD_REQUEST').isConstant := True;
+    addGlobalVar(Int32(HTTP_UNAUTHORIZED), 'HTTP_UNAUTHORIZED').isConstant := True;
+    addGlobalVar(Int32(HTTP_FORBIDDEN), 'HTTP_FORBIDDEN').isConstant := True;
+    addGlobalVar(Int32(HTTP_NOT_FOUND), 'HTTP_NOT_FOUND').isConstant := True;
+    addGlobalVar(Int32(HTTP_TOO_MANY_REQUESTS), 'HTTP_TOO_MANY_REQUESTS').isConstant := True;
+    addGlobalVar(Int32(HTTP_INTERNAL_SERVER_ERROR), 'HTTP_INTERNAL_SERVER_ERROR').isConstant := True;
+    addGlobalVar(Int32(HTTP_BAD_GATEWAY), 'HTTP_BAD_GATEWAY').isConstant := True;
+    addGlobalVar(Int32(HTTP_SERVICE_UNAVAILABLE), 'HTTP_SERVICE_UNAVAILABLE').isConstant := True;
+    addGlobalVar(Int32(HTTP_GATEWAY_TIMEOUT), 'HTTP_GATEWAY_TIMEOUT').isConstant := True;
 
-    addGlobalType('procedure(Sender: THTTPClient; URL, ContentType: String; Position, Size: Int64) of object', 'THTTPDownloadingEvent', FFI_DEFAULT_ABI);
+    addGlobalType('record Status: Int32; URL: String; Headers: TStringArray; Body: String; end;', 'THTTPResponse');
+    addGlobalFunc('property THTTPResponse.Header(Name: String): String;', @_LapeHTTPResponse_Header_Read);
+    addGlobalFunc('function THTTPResponse.Json: TJSONItem;', @_LapeHTTPResponse_Json);
 
-    addGlobalFunc('function THTTPClient.Construct: THTTPClient; static; overload;', @_LapeHTTPClient_Construct1);
-    addGlobalFunc('function THTTPClient.Construct(Proxy: String; Auth: String = ""): THTTPClient; static; overload', @_LapeHTTPClient_Construct2);
+    addGlobalType('procedure(Sender: THTTPClient; URL: String; Done, Total: Int64; var Abort: Boolean) of object', 'THTTPProgressEvent', FFI_DEFAULT_ABI);
+
+    addGlobalFunc('function THTTPClient.Construct: THTTPClient; static;', @_LapeHTTPClient_Construct);
     addGlobalFunc('procedure THTTPClient.Destroy;', @_LapeHTTPClient_Destroy);
 
-    addProperty('THTTPClient', 'OnDownloadProgress', 'THTTPDownloadingEvent', @_LapeHTTPClient_OnDownloadProgress_Read, @_LapeHTTPClient_OnDownloadProgress_Write);
+    addProperty('THTTPClient', 'OnProgress', 'THTTPProgressEvent', @_LapeHTTPClient_OnProgress_Read, @_LapeHTTPClient_OnProgress_Write);
+    addProperty('THTTPClient', 'Timeout', 'Integer', @_LapeHTTPClient_Timeout_Read, @_LapeHTTPClient_Timeout_Write);
+    addProperty('THTTPClient', 'Proxy', 'String', @_LapeHTTPClient_Proxy_Read, @_LapeHTTPClient_Proxy_Write);
 
-    addProperty('THTTPClient', 'ReadWriteTimeout', 'Integer', @_LapeHTTPClient_ReadWriteTimeout_Read, @_LapeHTTPClient_ReadWriteTimeout_Write);
-    addProperty('THTTPClient', 'ConnectTimeout', 'Integer', @_LapeHTTPClient_ConnectTimeout_Read, @_LapeHTTPClient_ConnectTimeout_Write);
-    addProperty('THTTPClient', 'Cookies', 'TStringArray', @_LapeHTTPClient_Cookies_Read, @_LapeHTTPClient_Cookies_Write);
-    addProperty('THTTPClient', 'ResponseStatus', 'EHTTPStatus', @_LapeHTTPClient_ResponseStatus_Read);
-    addProperty('THTTPClient', 'ResponseHeaders', 'TStringArray', @_LapeHTTPClient_ResponseHeaders_Read);
-    addPropertyIndexed('THTTPClient', 'RequestHeader', 'Name: String', 'String', @_LapeHTTPClient_RequestHeader_Read, @_LapeHTTPClient_RequestHeader_Write);
-    addPropertyIndexed('THTTPClient', 'ResponseHeader', 'Name: String', 'String', @_LapeHTTPClient_ResponseHeader_Read);
+    addGlobalFunc('function THTTPClient.Request(Method, URL: String; Data: String = ""; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Request);
+    addGlobalFunc('function THTTPClient.Get(URL: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Get);
+    addGlobalFunc('function THTTPClient.Head(URL: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Head);
+    addGlobalFunc('function THTTPClient.DownloadFile(URL, FileName: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_DownloadFile);
 
-    addGlobalFunc('procedure THTTPClient.Reset', @_LapeHTTPClient_Reset);
+    addGlobalFunc('function THTTPClient.Post(URL, Data: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Post);
+    addGlobalFunc('function THTTPClient.Put(URL, Data: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Put);
+    addGlobalFunc('function THTTPClient.Patch(URL, Data: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Patch);
+    addGlobalFunc('function THTTPClient.Delete(URL: String; Data: String = ""; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Delete);
+    addGlobalFunc('function THTTPClient.Options(URL: String; Data: String = ""; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_Options);
 
-    addGlobalFunc('function THTTPClient.Get(URL: String): String', @_LapeHTTPClient_Get);
-    addGlobalFunc('function THTTPClient.GetJson(URL: String): TJsonItem', @_LapeHTTPClient_GetJson);
-    addGlobalFunc('procedure THTTPClient.GetFile(URL, LocalFileName: String)', @_LapeHTTPClient_GetFile);
-    addGlobalFunc('function THTTPClient.Head(URL: String): EHTTPStatus', @_LapeHTTPClient_Head);
+    addGlobalFunc('function THTTPClient.PostForm(URL, Data: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_PostForm);
+    addGlobalFunc('function THTTPClient.PostFormFile(URL, FieldName, FileName: String; Headers: TStringArray = []): THTTPResponse', @_LapeHTTPClient_PostFormFile);
 
-    addGlobalFunc('function THTTPClient.Post(URL: String; Data: String): String', @_LapeHTTPClient_Post);
-    addGlobalFunc('function THTTPClient.Patch(URL, PostData: String): String', @_LapeHTTPClient_Patch);
-    addGlobalFunc('function THTTPClient.Put(URL, PostData: String): String', @_LapeHTTPClient_Put);
-    addGlobalFunc('function THTTPClient.Delete(URL, PostData: String): String', @_LapeHTTPClient_Delete);
-    addGlobalFunc('function THTTPClient.Options(URL, PostData: String): String', @_LapeHTTPClient_Options);
-
-    addGlobalFunc('function THTTPClient.PostForm(URL: String; Data: String): String', @_LapeHTTPClient_PostForm);
-    addGlobalFunc('function THTTPClient.PostFormFile(const URL, FieldName, FileName: string): String', @_LapeHTTPClient_PostFormFile);
-
-    addGlobalFunc('procedure URLOpenInBrowser(URL: String)', @_LapeURLOpenInBrowser);
-    addGlobalFunc('function URLFetch(URL: String): String', @_LapeURLFetch);
-    addGlobalFunc('function URLFetchToFile(URL, FileName: String): Boolean', @_LapeURLFetchToFile);
+    addGlobalFunc('procedure OpenURL(URL: String)', @_LapeOpenURL);
+    addGlobalFunc('function Download(URL: String): String', @_LapeDownload);
+    addGlobalFunc('function DownloadFile(URL, FileName: String): Boolean', @_LapeDownloadFile);
 
     addGlobalFunc('function URLEncode(S: String): String', @_LapeURLEncode);
     addGlobalFunc('function URLDecode(S: String): String', @_LapeURLDecode);
-
-    with addGlobalVar('THTTPClient', '[]', 'HTTPClient') do
-      Used := duTrue;
-
-    addCode(
-      'begin HTTPClient := new THTTPClient(); end;',
-      '!WebSetup'
-    );
 
     DumpSection := '';
 

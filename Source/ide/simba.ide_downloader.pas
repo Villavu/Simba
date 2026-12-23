@@ -36,8 +36,7 @@ type
     FOnProgress: TSimbaDownloaderProgressEvent;
     FOnFinish: TNotifyEvent;
 
-    procedure DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
-    procedure DoDownloadFinished(Sender: TObject);
+    procedure DoDownloadProgress(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean);
     procedure DoProgress;
     procedure DoFinished;
 
@@ -71,8 +70,7 @@ type
     FOnWriteProgress: TSimbaDownloaderProgressEvent;
     FOnFinish: TNotifyEvent;
 
-    procedure DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
-    procedure DoDownloadFinished(Sender: TObject);
+    procedure DoDownloadProgress(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean);
     procedure DoProgress;
     procedure DoWriteProgress;
     procedure DoFinished;
@@ -99,7 +97,7 @@ type
 
     FOnFinish: TNotifyEvent;
 
-    procedure DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
+    procedure DoDownloadProgress(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean);
     procedure DoFinished;
 
     procedure Execute; override;
@@ -117,15 +115,14 @@ implementation
 uses
   simba.fs;
 
-procedure TSimbaDownloader.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
+procedure TSimbaDownloader.DoDownloadProgress(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean);
 var
   Time: UInt64;
 begin
-  if Terminated then
-    SimbaException('Cancelled');
+  Abort := Terminated;
 
-  FDone := Position;
-  FSize := Size;
+  FDone := Done;
+  FSize := Total;
 
   Time := GetTickCount64();
   if Assigned(FOnProgress) and (Time - FLastProgress >= 250) then
@@ -133,12 +130,6 @@ begin
     FLastProgress := Time;
     Synchronize(@DoProgress);
   end;
-end;
-
-procedure TSimbaDownloader.DoDownloadFinished(Sender: TObject);
-begin
-  if Assigned(FOnProgress) then
-    Synchronize(@DoProgress);
 end;
 
 procedure TSimbaDownloader.DoProgress;
@@ -154,15 +145,23 @@ begin
 end;
 
 procedure TSimbaDownloader.Execute;
+var
+  Response: TSimbaHTTPResponse;
 begin
   try
     if (FFileName <> '') then
-      FClient.GetFile(FURL, FFileName)
+      Response := FClient.DownloadFile(FURL, FFileName)
     else
-      FData := FClient.Get(FURL);
+    begin
+      Response := FClient.Get(FURL);
+      FData := Response.Body;
+    end;
+    // progress is throttled, so it may not have shown the end
+    if Assigned(FOnProgress) then
+      Synchronize(@DoProgress);
 
-    if (FClient.ResponseStatus <> EHTTPStatus.OK) then
-      SimbaException('Server replied %d', [FClient.ResponseStatus.AsInteger]);
+    if (Response.Status <> HTTP_OK) then
+      SimbaException('Server replied %d', [Response.Status]);
   except
     on E: Exception do
       FError := E.Message;
@@ -186,8 +185,7 @@ begin
   FURL := URL;
   FFileName := FileName;
   FClient := TSimbaHTTPClient.Create();
-  FClient.OnDownloadProgress := @DoDownloadProgress;
-  FClient.OnDownloadingFinished := @DoDownloadFinished;
+  FClient.OnProgress := @DoDownloadProgress;
 end;
 
 destructor TSimbaDownloader.Destroy;
@@ -197,15 +195,14 @@ begin
   FreeAndNil(FClient);
 end;
 
-procedure TSimbaDownloaderGit.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
+procedure TSimbaDownloaderGit.DoDownloadProgress(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean);
 var
   Time: UInt64;
 begin
-  if Terminated then
-    SimbaException('Cancelled');
+  Abort := Terminated;
 
-  FDone := Position;
-  FSize := Size;
+  FDone := Done;
+  FSize := Total;
 
   Time := GetTickCount64();
   if Assigned(FOnProgress) and (Time - FLastProgress >= 250) then
@@ -213,12 +210,6 @@ begin
     FLastProgress := Time;
     Synchronize(@DoProgress);
   end;
-end;
-
-procedure TSimbaDownloaderGit.DoDownloadFinished(Sender: TObject);
-begin
-  if Assigned(FOnProgress) then
-    Synchronize(@DoProgress);
 end;
 
 procedure TSimbaDownloaderGit.DoProgress;
@@ -248,6 +239,9 @@ var
 begin
   try
     Files := GitGetFiles(FClient, FURL, FRef);
+    // progress is throttled, so it may not have shown the end
+    if Assigned(FOnProgress) then
+      Synchronize(@DoProgress);
 
     SetLength(Dests, Length(Files));
     FSize := 0;
@@ -301,8 +295,7 @@ begin
   FRef := ARef;
   FOutputDir := TSimbaPath.PathIncludeTrailingSep(ExpandFileName(AOutputDir));
   FClient := TSimbaHTTPClient.Create();
-  FClient.OnDownloadProgress := @DoDownloadProgress;
-  FClient.OnDownloadingFinished := @DoDownloadFinished;
+  FClient.OnProgress := @DoDownloadProgress;
 end;
 
 destructor TSimbaDownloaderGit.Destroy;
@@ -312,10 +305,9 @@ begin
   FreeAndNil(FClient);
 end;
 
-procedure TSimbaDownloaderGitRefs.DoDownloadProgress(Sender: TObject; URL, ContentType: String; Position, Size: Int64);
+procedure TSimbaDownloaderGitRefs.DoDownloadProgress(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean);
 begin
-  if Terminated then
-    SimbaException('Cancelled');
+  Abort := Terminated;
 end;
 
 procedure TSimbaDownloaderGitRefs.DoFinished;
@@ -343,7 +335,7 @@ begin
 
   FURL := AURL;
   FClient := TSimbaHTTPClient.Create();
-  FClient.OnDownloadProgress := @DoDownloadProgress;
+  FClient.OnProgress := @DoDownloadProgress;
 end;
 
 destructor TSimbaDownloaderGitRefs.Destroy;

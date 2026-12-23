@@ -250,7 +250,7 @@ var
         Refs := GitGetRefs(Client, URL + '.git');
       except
         on E: EGitHTTPError do
-          if (E.Status = EHTTPStatus.UNAUTHORIZED) or (E.Status = EHTTPStatus.NOT_FOUND) then
+          if (E.Status = HTTP_UNAUTHORIZED) or (E.Status = HTTP_NOT_FOUND) then
             raise Exception.Create('Repository not found')
           else
             raise;

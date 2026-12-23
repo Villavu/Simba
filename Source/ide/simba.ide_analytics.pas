@@ -23,16 +23,9 @@ begin
     Exit;
 
   try
-    with TSimbaHTTPClient.Create() do
-    try
-      // Simple HTTP request - nothing extra is sent.
-      // Only used for logging very basic (ide) launch count.
-      RequestHeader['User-Agent'] := Format('Mozilla/5.0 (compatible; Simba/%d; Target/%s; Commit/%s)', [SIMBA_VERSION, {$I %FPCTARGETOS%} + '-' + {$I %FPCTARGETCPU%}, SIMBA_COMMIT]);
-
-      Get(SIMBA_ANALYTICS_URL);
-    finally
-      Free();
-    end;
+    // Simple HTTP request - nothing extra is sent.
+    // Only used for logging very basic (ide) launch count.
+    Download(SIMBA_ANALYTICS_URL);
   except
   end;
 end;

@@ -17,7 +17,6 @@ uses
 type
   TEditorColorsFrame = class(TFrame)
     ButtonResetAttribute: TButton;
-    ButtonLoadFromURL: TButton;
     CheckListBox1: TCheckListBox;
     DividerBevel1: TDividerBevel;
     GroupBox3: TGroupBox;
@@ -43,7 +42,6 @@ type
     TreeView: TTreeView;
 
     procedure BackgroundAlphaEditChange(Sender: TObject);
-    procedure ButtonLoadFromURLClick(Sender: TObject);
     procedure ButtonResetAttributeClick(Sender: TObject);
     procedure CheckListBox1ClickCheck(Sender: TObject);
     procedure ForegroundAlphaEditChange(Sender: TObject);
@@ -82,8 +80,7 @@ uses
   SynEditMiscClasses,
   simba.settings,
   simba.env,
-  simba.component_syneditstyler,
-  simba.httpclient;
+  simba.component_syneditstyler;
 
 type
   TNodeData = record
@@ -318,21 +315,6 @@ procedure TEditorColorsFrame.ForegroundAlphaEditChange(Sender: TObject);
 begin
   if SelectedAttr is TSynSelectedColor then
     TSynSelectedColor(SelectedAttr).ForeAlpha := TSpinEdit(Sender).Value;
-end;
-
-procedure TEditorColorsFrame.ButtonLoadFromURLClick(Sender: TObject);
-var
-  Value, Contents: String;
-begin
-  if InputQuery('Simba - Editor Colors', 'Enter URL', Value) then
-  try
-    Contents := URLFetch(Value);
-    if (Contents <> '') then
-      FEditor.Styler.LoadFromStream(TStringStream.Create(Contents), True);
-  except
-    on E: Exception do
-      ShowMessage(E.Message);
-  end;
 end;
 
 procedure TEditorColorsFrame.BackgroundAlphaEditChange(Sender: TObject);

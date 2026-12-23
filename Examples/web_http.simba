@@ -2,16 +2,18 @@ const
   URL = 'https://example.com';
 
 var
-  Client: THTTPClient;
   Page: String;
+  Client: THTTPClient;
+  Response: THTTPResponse;
 begin
   // The quick way: the page as a string
-  Page := URLFetch(URL);
+  Page := Download(URL);
   WriteLn('Title: ', Page.Between('<title>', '</title>'));
 
-  // THTTPClient also has the response status, and Post, GetJson, GetFile...
+  // A client's request returns the status, headers and body together
   Client := new THTTPClient();
-  Page := Client.Get(URL);
-  WriteLn('Status: ', Client.ResponseStatus);
-  WriteLn('Length: ', Page.Length, ' characters');
+  Response := Client.Get(URL);
+  WriteLn('Status: ', Response.Status);
+  WriteLn('Type: ', Response.Header['Content-Type']);
+  WriteLn('Length: ', Response.Body.Length, ' characters');
 end.

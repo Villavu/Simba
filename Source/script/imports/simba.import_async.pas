@@ -13,11 +13,10 @@ procedure ImportASync(Script: TSimbaScript);
 implementation
 
 uses
-  lptypes, ffi,
+  lptypes,
   simba.script_classwrapper,
   simba.target,
-  simba.target_asyncmovemouse,
-  simba.http_async;
+  simba.target_asyncmovemouse;
 
 type
   TASyncMouseWrapper = specialize TClassWrapper<TASyncMouse>;
@@ -29,78 +28,8 @@ type
 (*
 ASync
 =====
-High level functions that run a task such as an HTTP request which run in the background on another thread.
-
-```
-procedure ThisIsCalledWhenFinished(constref Result: TASyncHTTPResult);
-begin
-  WriteLn(Result.Response);
-  WriteLn(Result.Data);
-end;
-
-begin
-  ASync.HTTPGet('httpbin.org/get', @ThisIsCalledWhenFinished);
-
-  Sleep(5000); // give some time to complete
-end;
-```
+Run a method on a schedule, or move the mouse, in the background on another thread.
 *)
-
-(*
-ASync.HTTPGet
--------------
-```
-procedure ASync.HTTPGet(URL: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static;
-procedure ASync.HTTPGet(URL: String; RequestHeaders: TStringArray; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static;
-```
-*)
-procedure _LapeASyncHTTP_Get1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncHTTP.Get(PString(Params^[0])^, [], TASyncHTTPFinishEvent(Params^[1]^), TASyncHTTPProgressEvent(Params^[3]^));
-end;
-
-procedure _LapeASyncHTTP_Get2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncHTTP.Get(PString(Params^[0])^, PStringArray(Params^[1])^, TASyncHTTPFinishEvent(Params^[2]^), TASyncHTTPProgressEvent(Params^[3]^));
-end;
-
-(*
-ASync.HTTPGetFile
------------------
-```
-procedure ASync.HTTPGetFile(URL: String; DestFile: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static;
-procedure ASync.HTTPGetFile(URL: String; RequestHeaders: TStringArray; DestFile: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static;
-
-```
-*)
-procedure _LapeASyncHTTP_GetFile1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncHTTP.GetFile(PString(Params^[0])^, [], PString(Params^[1])^, TASyncHTTPFinishEvent(Params^[2]^), TASyncHTTPProgressEvent(Params^[3]^));
-end;
-
-procedure _LapeASyncHTTP_GetFile2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncHTTP.GetFile(PString(Params^[0])^, PStringArray(Params^[1])^, PString(Params^[2])^,TASyncHTTPFinishEvent(Params^[3]^), TASyncHTTPProgressEvent(Params^[4]^));
-end;
-
-
-(*
-ASync.HTTPPost
---------------
-```
-procedure ASync.HTTPPost(URL, Data: String; OnFinish: TASyncHTTPFinishEvent); static;
-procedure ASync.HTTPPost(URL: String; RequestHeaders: TStringArray; Data: String; RequestHeaders: TStringArray; OnFinish: TASyncHTTPFinishEvent); static;
-```
-*)
-procedure _LapeASyncHTTP_Post1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncHTTP.Post(PString(Params^[0])^, [], PString(Params^[1])^, TASyncHTTPFinishEvent(Params^[2]^));
-end;
-
-procedure _LapeASyncHTTP_Post2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  ASyncHTTP.Post(PString(Params^[0])^, PStringArray(Params^[1])^, PString(Params^[2])^, TASyncHTTPFinishEvent(Params^[3]^));
-end;
 
 (*
 TASyncMouse.Construct
@@ -244,27 +173,6 @@ begin
 
     // namespace
     addGlobalType('record end;', 'ASync');
-
-    addGlobalType([
-      'record',
-      '  URL: String;',
-      '  Response: EHTTPStatus;',
-      '  Data: String;',
-      '  Headers: TStringArray;',
-      '  Exception: String;',
-      '  TimeUsed: Double;',
-      'end;'],
-      'TASyncHTTPResult');
-
-    addGlobalType('procedure(constref Result: TASyncHTTPResult) of object', 'TASyncHTTPFinishEvent', FFI_DEFAULT_ABI);
-    addGlobalType('procedure(URL: String; Position, Size: Int64) of object', 'TASyncHTTPProgressEvent', FFI_DEFAULT_ABI);
-
-    addGlobalFunc('procedure ASync.HTTPGet(URL: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static; overload;', @_LapeASyncHTTP_Get1);
-    addGlobalFunc('procedure ASync.HTTPGet(URL: String; RequestHeaders: TStringArray; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static; overload;', @_LapeASyncHTTP_Get2);
-    addGlobalFunc('procedure ASync.HTTPGetFile(URL: String; DestFile: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static; overload;', @_LapeASyncHTTP_GetFile1);
-    addGlobalFunc('procedure ASync.HTTPGetFile(URL: String; RequestHeaders: TStringArray; DestFile: String; OnFinish: TASyncHTTPFinishEvent; OnProgress: TASyncHTTPProgressEvent = nil); static; overload;', @_LapeASyncHTTP_GetFile2);
-    addGlobalFunc('procedure ASync.HTTPPost(URL, Data: String; OnFinish: TASyncHTTPFinishEvent = nil); static; overload;', @_LapeASyncHTTP_Post1);
-    addGlobalFunc('procedure ASync.HTTPPost(URL: String; RequestHeaders: TStringArray; Data: String; OnFinish: TASyncHTTPFinishEvent = nil); static; overload;', @_LapeASyncHTTP_Post2);
 
     addGlobalFunc(
       'function ASync.Schedules: TStringArray; static;', [

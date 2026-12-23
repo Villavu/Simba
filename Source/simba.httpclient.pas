@@ -7,465 +7,193 @@ unit simba.httpclient;
 
 {$i simba.inc}
 
-{$IFDEF DARWIN}
-  {$MODESWITCH objectivec1}
-{$ENDIF}
-
 interface
 
 uses
-  Classes, SysUtils, fphttpclient, ssockets,
-  simba.base, simba.baseclass, simba.json;
+  Classes, SysUtils,
+  simba.base,
+  simba.baseclass,
+  simba.httpengine
+  {$IFDEF DARWIN},
+  simba.httpengine_cocoa
+  {$ENDIF};
 
-{$PUSH}
-{$SCOPEDENUMS ON}
-type
-  EHTTPStatus = (
-    // Information
-    CONTINUE = 100,
-    SWITCHING_PROTOCOLS = 101,
-    PROCESSING = 102,
-    EARLY_HINTS = 103,
+var
+  HTTP_USER_AGENT: String; // sent unless a request gives its own
 
-    // Success
-    OK = 200,
-    CREATED = 201,
-    ACCEPTED = 202,
-    NONAUTHORITATIVE_INFORMATION = 203,
-    NO_CONTENT = 204,
-    RESET_CONTENT = 205,
-    PARTIAL_CONTENT = 206,
-
-    // Redirection
-    MULTIPLE_CHOICES = 300,
-    MOVED_PERMANENTLY = 301,
-    FOUND = 302,
-    SEE_OTHER = 303,
-    NOT_MODIFIED = 304,
-    USE_PROXY = 305,
-    TEMPORARY_REDIRECT = 307,
-    PERMANENT_REDIRECT = 308,
-
-    // Client Error
-    BAD_REQUEST = 400,
-    UNAUTHORIZED  = 401,
-    PAYMENT_REQUIRED = 402,
-    FORBIDDEN = 403,
-    NOT_FOUND = 404,
-    METHOD_NOT_ALLOWED = 405,
-    NOT_ACCEPTABLE = 406,
-    PROXY_AUTHENTICATION_REQUIRED = 407,
-    REQUEST_TIMEOUT = 408,
-    CONFLICT = 409,
-    GONE = 410,
-    LENGTH_REQUIRED = 411,
-    PRECONDITION_FAILED = 412,
-    REQUEST_ENTITY_TOO_LARGE = 413,
-    REQUEST_URI_TOO_LONG = 414,
-    UNSUPPORTED_MEDIA_TYPE = 415,
-    REQUESTED_RANGE_NOT_SATISFIABLE = 416,
-    EXPECTATION_FAILED = 417,
-    IM_A_TEAPOT = 418,
-    MISDIRECTED_REQUEST = 421,
-    UNPROCESSABLE_ENTITY = 422,
-    LOCKED = 423,
-    FAILED_DEPENDENCY = 424,
-    TOO_EARLY = 425,
-    UPGRADE_REQUIRED = 426,
-    PRECONDITION_REQUIRED = 428,
-    TOO_MANY_REQUESTS = 429,
-    REQUEST_HEADER_FIELDS_TOO_LARGE = 431,
-    UNAVAILABLE_FOR_LEGAL_REASONS = 451,
-
-    // Server Error
-    INTERNAL_SERVER_ERROR = 500,
-    NOT_IMPLEMENTED = 501,
-    BAD_GATEWAY = 502,
-    SERVICE_UNAVAILABLE = 503,
-    GATEWAY_TIMEOUT = 504,
-    VERSION_NOT_SUPPORTED = 505
-   );
-{$POP}
+const
+  HTTP_ABORTED = 0; // OnProgress abort
+  HTTP_OK = 200;
+  HTTP_CREATED = 201;
+  HTTP_NO_CONTENT = 204;
+  HTTP_PARTIAL_CONTENT = 206;
+  HTTP_NOT_MODIFIED = 304;
+  HTTP_BAD_REQUEST = 400;
+  HTTP_UNAUTHORIZED = 401;
+  HTTP_FORBIDDEN = 403;
+  HTTP_NOT_FOUND = 404;
+  HTTP_TOO_MANY_REQUESTS = 429;
+  HTTP_INTERNAL_SERVER_ERROR = 500;
+  HTTP_BAD_GATEWAY = 502;
+  HTTP_SERVICE_UNAVAILABLE = 503;
+  HTTP_GATEWAY_TIMEOUT = 504;
 
 type
-  EHTTPStatusHelper = type helper for EHTTPStatus
+  PSimbaHTTPResponse = ^TSimbaHTTPResponse;
+  TSimbaHTTPResponse = record
+  private
+    function GetHeader(Name: String): String;
   public
-    function AsInteger: Integer;
-    function AsString: String;
+    Status: Int32;
+    URL: String; // after redirects
+    Headers: TStringArray; // "Name: Value"
+    Body: String;
+
+    property Header[Name: String]: String read GetHeader;
   end;
 
-  TSimbaHTTPConnectingEvent  = procedure(Sender: TObject; URL: String) of object;
-  TSimbaHTTPStatusEvent      = procedure(Sender: TObject; ResponseStatus: EHTTPStatus) of object;
-  TSimbaHTTPDownloadingEvent = procedure(Sender: TObject; URL, ContentType: String; Position, Size: Int64) of object;
+  TSimbaHTTPProgressEvent = procedure(Sender: Pointer; URL: String; Done, Total: Int64; var Abort: Boolean) of object;
 
-  PSimbaHTTPClient = ^TSimbaHTTPClient;
   TSimbaHTTPClient = class(TSimbaBaseClass)
   protected
-  type
-    TInternalClient = class(TFPHTTPClient)
-    protected
-      {$IFDEF DARWIN}
-      FResponseCode: Integer;
-      {$ELSE}
-      function ReadResponseHeaders: Integer; override;
-      function GetSocketHandler(const UseSSL: Boolean): TSocketHandler; override;
-      {$ENDIF}
-      procedure DoMethod(const AMethod, AURL: String; Stream: TStream; const AllowedResponseCodes: array of Integer); override;
-    public
-      OnConnecting: TSimbaHTTPConnectingEvent;
-      OnResponseCode: TSimbaHTTPStatusEvent;
-      OnFinished: TNotifyEvent; // after a request that got a reply, whatever its status
+    // Only settings, engine is created per request for thread safety
+    FTimeout: Int32;
+    FProxy: String;
+    FSender: Pointer;
+    FOnProgress: TSimbaHTTPProgressEvent;
 
-      {$IFDEF DARWIN}
-      property ResponseStatusCode read FResponseCode;
-      {$ENDIF}
-    end;
-  protected
-    FHTTPClient: TInternalClient;
-    FURL: String;
-    FContentType: String;
-    FOnDownloadProgress: TSimbaHTTPDownloadingEvent;
-    FOnConnecting: TSimbaHTTPConnectingEvent;
-    FOnHeaders: TNotifyEvent;
-    FOnResponseStatus: TSimbaHTTPStatusEvent;
-    FDownloadingFinished: TNotifyEvent;
+    function DoRequest(const Method, URL, Data, ContentType: String; const Headers: TStringArray; Stream: TStream = nil): TSimbaHTTPResponse;
+    procedure DoProgress(URL: String; Done, Total: Int64; var Abort: Boolean);
 
-    function SetURL(URL: String): String;
-
-    procedure DoDownloadProgress(Sender: TObject; const Size, Position: Int64);
-    procedure DoRedirect(Sender: TObject; const Source: String; var Dest: String);
-    procedure DoHeaders(Sender: TObject);
-    procedure DoFinished(Sender: TObject);
-
-    function GetConnectTimeout: Integer;
-    function GetReadWriteTimeout: Integer;
-    function GetResponseHeader(AName: String): String;
-    function GetResponseStatus: EHTTPStatus;
-    function GetResponseHeaders: TStringList;
-    function GetRequestHeader(AName: String): String;
-    function GetRequestHeaders: TStringList;
-    function GetCookies: TStringList;
-
-    procedure SetConnectTimeout(AValue: Integer);
-    procedure SetReadWriteTimeout(AValue: Integer);
-    procedure SetRequestHeader(AName: String; Value: String);
-    procedure SetCookies(Value: TStringList);
+    function NewEngine: TSimbaHTTPEngine;
   public
-    property ConnectTimeout: Integer read GetConnectTimeout write SetConnectTimeout;
-    property ReadWriteTimeout: Integer read GetReadWriteTimeout write SetReadWriteTimeout;
-
-    property OnDownloadProgress: TSimbaHTTPDownloadingEvent read FOnDownloadProgress write FOnDownloadProgress;
-    property OnConnecting: TSimbaHTTPConnectingEvent read FOnConnecting write FOnConnecting;
-    property OnHeadersReceived: TNotifyEvent read FOnHeaders write FOnHeaders;
-    property OnResponseStatus: TSimbaHTTPStatusEvent read FOnResponseStatus write FOnResponseStatus;
-    // after a request that got a reply, whatever its status; the last OnDownloadProgress was its end
-    property OnDownloadingFinished: TNotifyEvent read FDownloadingFinished write FDownloadingFinished;
-
-    property ResponseStatus: EHTTPStatus read GetResponseStatus;
-    property ResponseHeader[AName: String]: String read GetResponseHeader;
-    property ResponseHeaders: TStringList read GetResponseHeaders;
-
-    property RequestHeader[AName: String]: String read GetRequestHeader write SetRequestHeader;
-    property RequestHeaders: TStringList read GetRequestHeaders;
-
-    property Cookies: TStringList read GetCookies write SetCookies;
-
-    // Clear cookies and request data
-    procedure Reset;
-
-    // Header request, returns response code
-    // Use ResponseHeader after
-    function Head(URL: String): EHTTPStatus;
-
-    function Get(URL: String; Stream: TStream): Integer;
-
-    // Writes page contents to result
-    function Get(URL: String): String;
-
-    // Parses page contents as json and returns, this can return nil
-    function GetJson(URL: String): TSimbaJSONItem;
-
-    // Writes page contents to a file.
-    function GetFile(URL, LocalFileName: String): Boolean;
-
-    // Post Form data (www-urlencoded) in request body.
-    // Return response
-    function PostForm(URL, Data: String): String;
-    function PostFormFile(URL, FieldName, FileName: string): String;
-
-    // Other http requests with `data` being sent in request body.
-    function Post(URL, Data: String): String;
-    function Patch(URL, Data: String): String;
-    function Put(URL, Data: String): String;
-    function Delete(URL, Data: String): String;
-    function Options(URL, Data: String): String;
-
     constructor Create; reintroduce;
-    constructor CreateWithProxy(Host: String; Auth: String = ''); reintroduce;
-    destructor Destroy; override;
+
+    // Headers are "Name: Value", sent with this request only. Nothing carries over between requests
+    function Request(Method, URL: String; Data: String = ''; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function Get(URL: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function Head(URL: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function DownloadFile(URL, FileName: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+
+    function Post(URL, Data: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function Put(URL, Data: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function Patch(URL, Data: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function Delete(URL: String; Data: String = ''; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function Options(URL: String; Data: String = ''; Headers: TStringArray = nil): TSimbaHTTPResponse;
+
+    // Data is already url encoded: "a=1&b=2"
+    function PostForm(URL, Data: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+    function PostFormFile(URL, FieldName, FileName: String; Headers: TStringArray = nil): TSimbaHTTPResponse;
+
+    // in milliseconds - timeout for connect and for each read or write
+    property Timeout: Int32 read FTimeout write FTimeout;
+    // "Host:Port" or "Host:Port User:Password"
+    property Proxy: String read FProxy write FProxy;
+    // what callbacks get as Sender (for scripts)
+    property Sender: Pointer read FSender write FSender;
+    // Total is -1 if the server sent no length
+    property OnProgress: TSimbaHTTPProgressEvent read FOnProgress write FOnProgress;
   end;
 
-  function URLFetch(URL: String): String;
-  function URLFetchToFile(URL, DestFile: String): Boolean;
-
-  function URLEncode(URL: String): String;
-  function URLDecode(URL: String): String;
+  function Download(URL: String): String;
+  // True if the status is 2xx, else there is no file
+  function DownloadFile(URL, FileName: String): Boolean;
 
 implementation
 
 uses
+  simba.vartype_string,
+  simba.fs;
+
+procedure CheckRequest(const Method: String; const Headers: TStringArray);
+var
+  Header: String;
+  C: Char;
+begin
+  if (Method = '') then
+    raise ESimbaHTTPError.Create('Request method is empty');
+  for C in Method do
+    if (not (C in ['A'..'Z', 'a'..'z'])) then
+      raise ESimbaHTTPError.CreateFmt('Invalid request method "%s"', [Copy(Method, 1, 50)]);
+
+  for Header in Headers do
+  begin
+    if (Pos(':', Header) < 2) then
+      raise ESimbaHTTPError.CreateFmt('Header must be "Name: Value", got "%s"', [Copy(Header, 1, 50)]);
+    if (Pos(#13, Header) > 0) or (Pos(#10, Header) > 0) or (Pos(#0, Header) > 0) then
+      raise ESimbaHTTPError.CreateFmt('Header "%s" has a line break or #0', [Copy(Header, 1, 50)]);
+  end;
+end;
+
+function TSimbaHTTPResponse.GetHeader(Name: String): String;
+begin
+  Result := HeaderValue(Headers, Name);
+end;
+
+function TSimbaHTTPClient.DoRequest(const Method, URL, Data, ContentType: String; const Headers: TStringArray; Stream: TStream): TSimbaHTTPResponse;
+var
+  RequestURL: String;
+  RequestHeaders, ResponseHeaders: TStringArray;
+  Body: TRawByteStringStream;
+  Engine: TSimbaHTTPEngine;
+begin
+  CheckRequest(Method, Headers);
+
+  RequestURL := URL;
+  if (not RequestURL.StartsWith('http://', False)) and (not RequestURL.StartsWith('https://', False)) then
+    RequestURL := 'http://' + RequestURL;
+
+  RequestHeaders := [];
+  if (HeaderIndex(Headers, 'User-Agent') = -1) then
+    RequestHeaders := RequestHeaders + ['User-Agent: ' + HTTP_USER_AGENT];
+  if (ContentType <> '') and (HeaderIndex(Headers, 'Content-Type') = -1) then
+    RequestHeaders := RequestHeaders + ['Content-Type: ' + ContentType];
+  RequestHeaders := RequestHeaders + Headers;
+
+  Body := nil;
+  if (Stream = nil) then
+  begin
+    Body := TRawByteStringStream.Create('');
+    Stream := Body;
+  end;
+
+  Engine := nil;
+  try
+    Engine := NewEngine();
+    Result := Default(TSimbaHTTPResponse);
+    Result.Status := Engine.Execute(Method, RequestURL, RequestHeaders, Data, Stream, ResponseHeaders);
+    Result.URL := Engine.URL;
+    Result.Headers := ResponseHeaders;
+    if (Body <> nil) then
+      Result.Body := Body.DataString;
+  finally
+    Engine.Free();
+    Body.Free();
+  end;
+end;
+
+procedure TSimbaHTTPClient.DoProgress(URL: String; Done, Total: Int64; var Abort: Boolean);
+begin
+  if Assigned(FOnProgress) then
+    FOnProgress(FSender, URL, Done, Total, Abort);
+end;
+
+function TSimbaHTTPClient.NewEngine: TSimbaHTTPEngine;
+begin
   {$IFDEF DARWIN}
-  CocoaAll, CocoaUtils,
+  Result := TSimbaHTTPEngineCocoa.Create();
+  {$ELSE}
+  Result := TSimbaHTTPEngine.Create();
   {$ENDIF}
-  TypInfo,
-  simba.openssl, simba.vartype_string;
 
-function EHTTPStatusHelper.AsInteger: Integer;
-begin
-  Result := Integer(Self);
-end;
-
-function EHTTPStatusHelper.AsString: String;
-begin
-  Result := GetEnumName(TypeInfo(EHTTPStatusHelper), AsInteger);
-  if (Result = '') then
-    Result := 'EHTTPStatus(' + IntToStr(AsInteger) + ')';
-end;
-
-function TSimbaHTTPClient.GetResponseHeaders: TStringList;
-begin
-  Result := FHTTPClient.ResponseHeaders as TStringList;
-end;
-
-procedure TSimbaHTTPClient.DoRedirect(Sender: TObject; const Source: String; var Dest: String);
-begin
-  FURL := Dest;
-end;
-
-procedure TSimbaHTTPClient.DoHeaders(Sender: TObject);
-begin
-  FContentType := ResponseHeader['Content-Type'];
-  if Assigned(OnHeadersReceived) then
-    OnHeadersReceived(Self);
-end;
-
-procedure TSimbaHTTPClient.DoFinished(Sender: TObject);
-begin
-  if Assigned(FDownloadingFinished) then
-    FDownloadingFinished(Self);
-end;
-
-function TSimbaHTTPClient.GetRequestHeader(AName: String): String;
-begin
-  Result := FHTTPClient.GetHeader(AName);
-end;
-
-function TSimbaHTTPClient.GetRequestHeaders: TStringList;
-begin
-  Result := FHTTPClient.RequestHeaders as TStringList;
-end;
-
-function TSimbaHTTPClient.GetCookies: TStringList;
-begin
-  Result := FHTTPClient.Cookies as TStringList;
-end;
-
-procedure TSimbaHTTPClient.SetRequestHeader(AName: String; Value: String);
-begin
-  FHTTPClient.AddHeader(AName, Value);
-end;
-
-procedure TSimbaHTTPClient.Reset;
-begin
-  FHTTPClient.Cookies.Clear();
-  FHTTPClient.RequestHeaders.Clear();
-  FHTTPClient.AddHeader('User-Agent', Format('Mozilla/5.0 (compatible; Simba/%d; Target/%s)', [SIMBA_VERSION, {$I %FPCTARGETOS%} + '-' + {$I %FPCTARGETCPU%}]));
-end;
-
-function TSimbaHTTPClient.Head(URL: String): EHTTPStatus;
-begin
-  FHTTPClient.HTTPMethod('HEAD', SetURL(URL), nil, []);
-
-  Result := GetResponseStatus();
-end;
-
-procedure TSimbaHTTPClient.SetCookies(Value: TStringList);
-begin
-  FHTTPClient.Cookies := Value;
-end;
-
-function TSimbaHTTPClient.GetConnectTimeout: Integer;
-begin
-  Result := FHTTPClient.ConnectTimeout;
-end;
-
-function TSimbaHTTPClient.GetReadWriteTimeout: Integer;
-begin
-  Result := FHTTPClient.IOTimeout;
-end;
-
-procedure TSimbaHTTPClient.SetConnectTimeout(AValue: Integer);
-begin
-  FHTTPClient.ConnectTimeout := AValue;
-end;
-
-procedure TSimbaHTTPClient.SetReadWriteTimeout(AValue: Integer);
-begin
-  FHTTPClient.IOTimeout := AValue;
-end;
-
-function TSimbaHTTPClient.SetURL(URL: String): String;
-begin
-  FURL := URL;
-  if (not FURL.StartsWith('http://', False)) and (not FURL.StartsWith('https://', False)) then
-    FURL := 'http://' + FURL;
-
-  Result := FURL;
-end;
-
-procedure TSimbaHTTPClient.DoDownloadProgress(Sender: TObject; const Size, Position: Int64);
-begin
-  if (FOnDownloadProgress <> nil) then
-    FOnDownloadProgress(Self, FURL, FContentType, Position, Size);
-end;
-
-function TSimbaHTTPClient.GetResponseHeader(AName: String): String;
-begin
-  Result := FHTTPClient.GetHeader(FHTTPClient.ResponseHeaders, AName);
-end;
-
-function TSimbaHTTPClient.GetResponseStatus: EHTTPStatus;
-begin
-  Result := EHTTPStatus(FHTTPClient.ResponseStatusCode);
-end;
-
-function TSimbaHTTPClient.Get(URL: String; Stream: TStream): Integer;
-var
-  OldPos: Integer;
-begin
-  OldPos := Stream.Position;
-  FHTTPClient.HTTPMethod('GET', SetURL(URL), Stream, []);
-  Result := Stream.Position - OldPos;
-end;
-
-function TSimbaHTTPClient.Get(URL: String): String;
-var
-  Stream: TRawByteStringStream;
-begin
-  Result := '';
-
-  Stream := TRawByteStringStream.Create();
   try
-    FHTTPClient.HTTPMethod('GET', SetURL(URL), Stream, []);
-
-    Result := Stream.DataString;
-  finally
-    Stream.Free();
-  end;
-end;
-
-function TSimbaHTTPClient.GetJson(URL: String): TSimbaJSONItem;
-begin
-  Result := ParseJSON(Get(URL));
-end;
-
-function TSimbaHTTPClient.GetFile(URL, LocalFileName: String): Boolean;
-var
-  Stream: TFileStream;
-begin
-  Result := False;
-
-  Stream := TFileStream.Create(LocalFileName, fmCreate);
-  try
-    FHTTPClient.HTTPMethod('GET', SetURL(URL), Stream, []);
-
-    Result := Stream.Size > 0;
-  finally
-    Stream.Free();
-  end;
-end;
-
-function TSimbaHTTPClient.Post(URL, Data: String): String;
-begin
-  FHTTPClient.RequestBody := TStringStream.Create(Data);
-  try
-    Result := FHTTPClient.Post(SetURL(URL));
-  finally
-    FHTTPClient.RequestBody.Free();
-    FHTTPClient.RequestBody := nil;
-  end;
-end;
-
-function TSimbaHTTPClient.PostForm(URL, Data: String): String;
-begin
-  Result := FHTTPClient.FormPost(SetURL(URL), Data);
-end;
-
-function TSimbaHTTPClient.PostFormFile(URL, FieldName, FileName: string): String;
-var
-  Response: TStringStream;
-begin
-  Result := '';
-
-  Response := TStringStream.Create();
-  try
-    FHTTPClient.FileFormPost(SetURL(URL), FieldName, FileName, Response);
-  finally
-    Result := Response.DataString;
-
-    Response.Free();
-  end;
-end;
-
-function TSimbaHTTPClient.Patch(URL, Data: String): String;
-var
-  Response: TStringStream;
-begin
-  Response := TStringStream.Create();
-
-  FHTTPClient.RequestBody := TStringStream.Create(Data);
-  try
-    FHTTPClient.HTTPMethod('PATCH', SetURL(URL), Response, []);
-
-    Result := Response.DataString;
-  finally
-    Response.Free();
-
-    FHTTPClient.RequestBody.Free();
-    FHTTPClient.RequestBody := nil;
-  end;
-end;
-
-function TSimbaHTTPClient.Put(URL, Data: String): String;
-begin
-  FHTTPClient.RequestBody := TStringStream.Create(Data);
-  try
-    Result := FHTTPClient.Put(SetURL(URL));
-  finally
-    FHTTPClient.RequestBody.Free();
-    FHTTPClient.RequestBody := nil;
-  end;
-end;
-
-function TSimbaHTTPClient.Delete(URL, Data: String): String;
-begin
-  FHTTPClient.RequestBody := TStringStream.Create(Data);
-  try
-    Result := FHTTPClient.Delete(SetURL(URL));
-  finally
-    FHTTPClient.RequestBody.Free();
-    FHTTPClient.RequestBody := nil;
-  end;
-end;
-
-function TSimbaHTTPClient.Options(URL, Data: String): String;
-begin
-  FHTTPClient.RequestBody := TStringStream.Create(Data);
-  try
-    Result := FHTTPClient.Options(SetURL(URL));
-  finally
-    FHTTPClient.RequestBody.Free();
-    FHTTPClient.RequestBody := nil;
+    Result.Timeout := FTimeout;
+    Result.OnProgress := @DoProgress;
+    if (FProxy <> '') then
+      Result.SetProxy(FProxy);
+  except
+    Result.Free();
+    raise;
   end;
 end;
 
@@ -473,162 +201,131 @@ constructor TSimbaHTTPClient.Create;
 begin
   inherited Create();
 
-  FHTTPClient := TInternalClient.Create(nil);
-  FHTTPClient.AllowRedirect := True;
-  FHTTPClient.ConnectTimeout := 10000;
-  FHTTPClient.IOTimeout := 10000;
-  FHTTPClient.OnDataReceived := @DoDownloadProgress;
-  FHTTPClient.OnRedirect := @DoRedirect;
-  FHTTPClient.OnHeaders := @DoHeaders;
-  FHTTPClient.OnFinished := @DoFinished;
-  FHTTPClient.OnConnecting := FOnConnecting;
-  FHTTPClient.OnResponseCode := FOnResponseStatus;
-
-  Reset();
+  FTimeout := 30000;
+  FSender := Self;
 end;
 
-constructor TSimbaHTTPClient.CreateWithProxy(Host: String; Auth: String);
+function TSimbaHTTPClient.Request(Method, URL: String; Data: String; Headers: TStringArray): TSimbaHTTPResponse;
 begin
-  Create();
-
-  with FHTTPClient.Proxy do
-  begin
-    Host := Host.Before(':');
-    Port := Host.After(':').ToInt();
-
-    if (Auth <> '') then
-    begin
-      UserName := Auth.Before(':');
-      Password := Auth.After(':');
-    end;
-  end;
+  Result := DoRequest(Method, URL, Data, '', Headers);
 end;
 
-destructor TSimbaHTTPClient.Destroy;
+function TSimbaHTTPClient.Get(URL: String; Headers: TStringArray): TSimbaHTTPResponse;
 begin
-  if (FHTTPClient <> nil) then
-    FreeAndNil(FHTTPClient);
-
-  inherited Destroy();
+  Result := Request('GET', URL, '', Headers);
 end;
 
-procedure TSimbaHTTPClient.TInternalClient.DoMethod(const AMethod, AURL: String; Stream: TStream; const AllowedResponseCodes: array of Integer);
-{$IFDEF DARWIN}
+function TSimbaHTTPClient.Head(URL: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := Request('HEAD', URL, '', Headers);
+end;
+
+function TSimbaHTTPClient.DownloadFile(URL, FileName: String; Headers: TStringArray): TSimbaHTTPResponse;
 var
-  urlRequest: NSMutableURLRequest;
-  requestData: NSMutableData;
-  urlResponse: NSHTTPURLResponse;
-  error: NSError;
-  urlData: NSData;
-  ResponseKeys, ResponseValues: NSArray;
-  LocalPool: NSAutoReleasePool;
-  I: Integer;
+  Stream: TFileStream;
 begin
-  FResponseCode := 0;
-  if Assigned(OnConnecting) then
-    OnConnecting(Self, AURL);
-
-  LocalPool := NSAutoReleasePool.alloc.init;
+  Stream := TFileStream.Create(FileName, fmCreate);
   try
-    urlRequest := NSMutableURLRequest.requestWithURL_cachePolicy_timeoutInterval(NSURL.URLWithString(NSSTR(AURL)), NSURLRequestUseProtocolCachePolicy, ConnectTimeout div 1000);
-    urlRequest.setHTTPMethod(NSSTR(AMethod));
-
-    if Assigned(RequestBody) and (RequestBody.Size > 0) then
-    begin
-      RequestData := NSMutableData.alloc.initWithLength(RequestBody.Size);
-
-      RequestBody.Position := 0;
-      RequestBody.Write(RequestData.mutableBytes^, RequestBody.Size);
-
-      urlRequest.setHTTPBody(RequestData);
+    try
+      Result := DoRequest('GET', URL, '', '', Headers, Stream);
+    finally
+      Stream.Free();
     end;
+  except
+    DeleteFile(FileName);
+    raise;
+  end;
 
-    for I := 0 to RequestHeaders.Count - 1 do
-      urlRequest.addValue_forHTTPHeaderField(NSSTR(RequestHeaders.ValueFromIndex[I]), NSSTR(RequestHeaders.Names[I]));
+  if (Result.Status < 200) or (Result.Status > 299) then
+    DeleteFile(FileName);
+end;
 
-    urlData := NSURLConnection.sendSynchronousRequest_returningResponse_error(urlRequest, @urlResponse, @error);
-    if not Assigned(urlData) then
-      Exit;
+function TSimbaHTTPClient.Post(URL, Data: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := Request('POST', URL, Data, Headers);
+end;
 
-    FResponseCode := urlResponse.statusCode;
-    if Assigned(OnResponseCode) then
-      OnResponseCode(Self, EHTTPStatus(FResponseCode));
+function TSimbaHTTPClient.Put(URL, Data: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := Request('PUT', URL, Data, Headers);
+end;
 
-    ResponseKeys   := urlResponse.allHeaderFields.allKeys;
-    ResponseValues := urlResponse.allHeaderFields.allValues;
+function TSimbaHTTPClient.Patch(URL, Data: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := Request('PATCH', URL, Data, Headers);
+end;
 
-    for I := 0 to ResponseKeys.count - 1 do
-    begin
-      ResponseHeaders.AddPair(
-        NSStringToString(NSString(ResponseKeys.objectAtIndex(I))),
-        NSStringToString(NSString(ResponseValues.objectAtIndex(I)))
-      );
+function TSimbaHTTPClient.Delete(URL: String; Data: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := Request('DELETE', URL, Data, Headers);
+end;
+
+function TSimbaHTTPClient.Options(URL: String; Data: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := Request('OPTIONS', URL, Data, Headers);
+end;
+
+function TSimbaHTTPClient.PostForm(URL, Data: String; Headers: TStringArray): TSimbaHTTPResponse;
+begin
+  Result := DoRequest('POST', URL, Data, 'application/x-www-form-urlencoded', Headers);
+end;
+
+function TSimbaHTTPClient.PostFormFile(URL, FieldName, FileName: String; Headers: TStringArray): TSimbaHTTPResponse;
+
+  function Escape(const S: String): String;
+  begin
+    Result := S.Replace('"', '%22').Replace(#13, '%0D').Replace(#10, '%0A');
+  end;
+
+var
+  Boundary, Data: String;
+begin
+  if (not FileExists(FileName)) then
+    raise ESimbaHTTPError.CreateFmt('File "%s" does not exist', [FileName]);
+
+  Boundary := '----Boundary' + IntToHex(Random(MaxInt), 8) + IntToHex(Random(MaxInt), 8) + '----';
+  Data := '--' + Boundary + #13#10 +
+          'Content-Disposition: form-data; name="' + Escape(FieldName) + '"; filename="' + Escape(ExtractFileName(FileName)) + '"' + #13#10 +
+          'Content-Type: application/octet-stream' + #13#10 + #13#10 +
+          TSimbaFile.FileRead(FileName) + #13#10 +
+          '--' + Boundary + '--' + #13#10;
+
+  Result := DoRequest('POST', URL, Data, 'multipart/form-data; boundary=' + Boundary, Headers);
+end;
+
+function Download(URL: String): String;
+var
+  Client: TSimbaHTTPClient;
+begin
+  Client := TSimbaHTTPClient.Create();
+  try
+    Result := Client.Get(URL).Body;
+  finally
+    Client.Free();
+  end;
+end;
+
+function DownloadFile(URL, FileName: String): Boolean;
+var
+  Client: TSimbaHTTPClient;
+begin
+  Client := TSimbaHTTPClient.Create();
+  try
+    case Client.DownloadFile(URL, FileName).Status of
+      200..299:
+        Result := True;
+      else
+        Result := False;
     end;
-
-    if (Stream <> nil) then // Can be nil for HEAD request etc.
-      Stream.Write(urlData.bytes^, urlData.length);
-    if Assigned(OnFinished) then
-      OnFinished(Self);
   finally
-    LocalPool.release;
-  end;
-end;
-{$ELSE}
-begin
-  if Assigned(OnConnecting) then
-    OnConnecting(Self, AURL);
-
-  inherited;
-  if Assigned(OnFinished) then
-    OnFinished(Self);
-end;
-
-function TSimbaHTTPClient.TInternalClient.ReadResponseHeaders: Integer;
-begin
-  Result := inherited ReadResponseHeaders();
-
-  if Assigned(OnResponseCode) then
-    OnResponseCode(Self, EHTTPStatus(Result));
-end;
-
-function TSimbaHTTPClient.TInternalClient.GetSocketHandler(const UseSSL: Boolean): TSocketHandler;
-begin
-  if UseSSL then
-    LoadSSL();
-
-  Result := inherited GetSocketHandler(UseSSL);
-end;
-{$ENDIF}
-
-function URLFetch(URL: String): String;
-begin
-  with TSimbaHTTPClient.Create() do
-  try
-    Result := Get(URL);
-  finally
-    Free();
+    Client.Free();
   end;
 end;
 
-function URLFetchToFile(URL, DestFile: String): Boolean;
-begin
-  with TSimbaHTTPClient.Create() do
-  try
-    Result := GetFile(URL, DestFile);
-  finally
-    Free();
-  end;
-end;
-
-function URLEncode(URL: String): String;
-begin
-  Result := EncodeURLElement(URL);
-end;
-
-function URLDecode(URL: String): String;
-begin
-  Result := DecodeURLElement(URL);
-end;
+initialization
+  HTTP_USER_AGENT := Format('Mozilla/5.0 (compatible; Simba/%d; Target/%s', [SIMBA_VERSION, {$I %FPCTARGETOS%} + '-' + {$I %FPCTARGETCPU%}]);
+  if (SIMBA_COMMIT <> '') then // empty in non github actions built builds
+    HTTP_USER_AGENT := HTTP_USER_AGENT + '; Commit/' + SIMBA_COMMIT;
+  HTTP_USER_AGENT := HTTP_USER_AGENT + ')';
 
 end.
-

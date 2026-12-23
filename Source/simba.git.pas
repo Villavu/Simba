@@ -19,9 +19,9 @@ uses
 type
   EGitHTTPError = class(Exception)
   public
-    Status: EHTTPStatus;
+    Status: Int32;
 
-    constructor Create(AStatus: EHTTPStatus);
+    constructor Create(AStatus: Int32);
   end;
 
   TGitRef = record
@@ -71,9 +71,9 @@ type
 const
   OBJECT_NAMES: array[EPackObject] of String = ('', 'commit', 'tree', 'blob', 'tag', '', 'ofs-delta', 'ref-delta');
 
-constructor EGitHTTPError.Create(AStatus: EHTTPStatus);
+constructor EGitHTTPError.Create(AStatus: Int32);
 begin
-  inherited Create('Server replied ' + IntToStr(Ord(AStatus)));
+  inherited Create('Server replied ' + IntToStr(AStatus));
 
   Status := AStatus;
 end;
@@ -469,15 +469,17 @@ function GitGetRefs(Client: TSimbaHTTPClient; URL: String): TGitRefs;
   end;
 
 var
+  Response: TSimbaHTTPResponse;
   Data, Line, Name: String;
   P, Len: Integer;
   Ref: TGitRef;
 begin
   Result := Default(TGitRefs);
 
-  Data := Client.Get(URL + '/info/refs?service=git-upload-pack');
-  if (Client.ResponseStatus <> EHTTPStatus.OK) then
-    raise EGitHTTPError.Create(Client.ResponseStatus);
+  Response := Client.Get(URL + '/info/refs?service=git-upload-pack');
+  if (Response.Status <> HTTP_OK) then
+    raise EGitHTTPError.Create(Response.Status);
+  Data := Response.Body;
 
   // the newline is optional on every line (Bitbucket leaves it off)
   P := 1;
@@ -525,7 +527,8 @@ end;
 function UploadPack(Client: TSimbaHTTPClient; URL, SHA, Capabilities: String): TPackObjectArray;
 var
   Caps, Asked: TStringArray;
-  Request, Reply: String;
+  Request: String;
+  Reply: TSimbaHTTPResponse;
   Shallow, SideBand: Boolean;
 begin
   Caps := Capabilities.Split(' ');
@@ -553,13 +556,14 @@ begin
     Request += PktLine('deepen 1'#10);
   Request += '0000' + PktLine('done'#10);
 
-  Client.RequestHeader['Content-Type'] := 'application/x-git-upload-pack-request';
-  Client.RequestHeader['Accept'] := 'application/x-git-upload-pack-result';
-  Reply := Client.Post(URL + '/git-upload-pack', Request);
-  if (Client.ResponseStatus <> EHTTPStatus.OK) then
-    raise EGitHTTPError.Create(Client.ResponseStatus);
+  Reply := Client.Post(URL + '/git-upload-pack', Request, [
+    'Content-Type: application/x-git-upload-pack-request',
+    'Accept: application/x-git-upload-pack-result'
+  ]);
+  if (Reply.Status <> HTTP_OK) then
+    raise EGitHTTPError.Create(Reply.Status);
 
-  Result := ParsePack(ReplyPack(Reply, SideBand));
+  Result := ParsePack(ReplyPack(Reply.Body, SideBand));
 end;
 
 function GitGetFiles(Client: TSimbaHTTPClient; URL, Ref: String): TGitFileArray;

@@ -342,15 +342,15 @@ object EditorColorsFrame: TEditorColorsFrame
     end
     object SaveAsButton: TButton
       AnchorSideLeft.Control = Panel1
-      AnchorSideTop.Control = ButtonLoadFromURL
+      AnchorSideTop.Control = LoadButton
       AnchorSideTop.Side = asrBottom
-      AnchorSideRight.Control = ButtonLoadFromURL
+      AnchorSideRight.Control = LoadButton
       AnchorSideRight.Side = asrBottom
       AnchorSideBottom.Control = TreeView
       AnchorSideBottom.Side = asrBottom
       Left = 0
       Height = 30
-      Top = 112
+      Top = 38
       Width = 345
       Anchors = [akTop, akLeft, akRight]
       AutoSize = True
@@ -362,54 +362,36 @@ object EditorColorsFrame: TEditorColorsFrame
     object LoadButton: TButton
       AnchorSideLeft.Control = Panel1
       AnchorSideTop.Control = Panel1
-      AnchorSideRight.Control = ButtonLoadFromURL
-      AnchorSideRight.Side = asrBottom
+      AnchorSideRight.Control = Panel3
       Left = 0
       Height = 30
       Top = 0
       Width = 345
       Anchors = [akTop, akLeft, akRight]
       AutoSize = True
+      BorderSpacing.Right = 16
       BorderSpacing.Bottom = 8
       Caption = 'Load From File'
       TabOrder = 2
       OnClick = LoadButtonClick
     end
-    object ButtonLoadFromURL: TButton
-      AnchorSideLeft.Control = Panel1
-      AnchorSideTop.Control = LoadButton
-      AnchorSideTop.Side = asrBottom
-      AnchorSideRight.Control = Panel3
-      Left = 3
-      Height = 30
-      Top = 56
-      Width = 343
-      Anchors = [akTop, akLeft, akRight]
-      AutoSize = True
-      BorderSpacing.Left = 3
-      BorderSpacing.Top = 8
-      BorderSpacing.Right = 16
-      Caption = 'Load From URL'
-      TabOrder = 3
-      OnClick = ButtonLoadFromURLClick
-    end
     object ResetButton: TButton
       AnchorSideLeft.Control = Panel1
       AnchorSideTop.Control = SaveAsButton
       AnchorSideTop.Side = asrBottom
-      AnchorSideRight.Control = ButtonLoadFromURL
+      AnchorSideRight.Control = LoadButton
       AnchorSideRight.Side = asrBottom
       AnchorSideBottom.Control = TreeView
       AnchorSideBottom.Side = asrBottom
       Left = 0
       Height = 30
-      Top = 168
+      Top = 76
       Width = 345
       Anchors = [akTop, akLeft, akRight]
       AutoSize = True
       BorderSpacing.Top = 8
       Caption = 'Reset'
-      TabOrder = 4
+      TabOrder = 3
       OnClick = DoResetButtonClick
     end
     object Panel3: TPanel
