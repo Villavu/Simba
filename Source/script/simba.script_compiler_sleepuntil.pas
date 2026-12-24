@@ -18,7 +18,7 @@ procedure InitializeSleepUntil(Compiler: TLapeCompiler);
 implementation
 
 uses
-  lptypes, lptree, lpvartypes, lpmessages, lpinternalmethods;
+  lptypes, lptree, lpvartypes, lpmessages;
 
 type
   TLapeTree_SleepUntil_Operator = class(TLapeTree_Operator) // Dont take ownership of FLeft
@@ -45,11 +45,15 @@ begin
   Result := inherited;
 end;
 
+// Compiles to:
+//   Limit := PerformanceTime() + Timeout;
+//   while (not (Result := Condition)) and (PerformanceTime() < Limit) do
+//     PreciseSleep(Min(Interval, Limit - PerformanceTime()));
 function TLapeTree_InternalMethod_SleepUntil.Compile: TResVar;
 var
   Loop: TLapeTree_While;
-  Assignment: TLapeTree_Operator;
-  Condition: TLapeTree_Operator;
+  Condition, Assignment, NotResult, InTime, LoopCondition, Remaining: TLapeTree_Operator;
+  SleepCall, MinCall: TLapeTree_Invoke;
   Interval, Timeout, Limit: TResVar;
 begin
   Result := NullResVar;
@@ -70,23 +74,10 @@ begin
   Interval := FParams[1].Compile();
   Timeout := FParams[2].Compile();
 
-  Condition := TLapeTree_SleepUntil_Operator.Create(op_cmp_Equal, Self);
-  Condition.Left := FParams[0];
-  Condition.Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(1, ltBoolean), Self);
-
-  // Limit := Time();
-  with TLapeTree_Invoke.Create('Time', Self) do
+  // Limit := PerformanceTime() + Timeout;
+  with TLapeTree_Operator.Create(op_Plus, Self) do
   try
-    Limit := Compile();
-    Limit.Writeable := True;
-  finally
-    Free();
-  end;
-
-  // Limit := Limit + Timeout;
-  with TLapeTree_Operator.Create(op_AssignPlus, Self) do
-  try
-    Left := TLapeTree_ResVar.Create(Limit, Self);
+    Left := TLapeTree_Invoke.Create('PerformanceTime', Self);
     Right := TLapeTree_ResVar.Create(Timeout, Self);
     Limit := Compile();
   finally
@@ -94,38 +85,41 @@ begin
   end;
 
   Loop := TLapeTree_While.Create(Self);
-
   try
-    // while Time() < Limit do
-    Loop.Condition := TLapeTree_Operator.Create(op_cmp_LessThan, Self);
-    with TLapeTree_Operator(Loop.Condition) do
-    begin
-      Left := TLapeTree_Invoke.Create('Time', Self);
-      Right := TLapeTree_ResVar.Create(Limit, Self);
-    end;
+    // Result := Condition = True (it can be another boolean type)
+    Condition := TLapeTree_SleepUntil_Operator.Create(op_cmp_Equal, Self);
+    Condition.Left := FParams[0];
+    Condition.Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(1, ltBoolean), Self);
 
-    Loop.Body := TLapeTree_If.Create(Self);
+    Assignment := TLapeTree_Operator.Create(op_Assign, Self);
+    Assignment.Left := TLapeTree_ResVar.Create(Result, Self);
+    Assignment.Right := Condition;
 
-    TLapeTree_If(Loop.Body).Condition := Condition;
-    TLapeTree_If(Loop.Body).Body := TLapeTree_StatementList.Create(Self);
+    // while (not Assignment) and (PerformanceTime() < Limit) do
+    NotResult := TLapeTree_Operator.Create(op_NOT, Self);
+    NotResult.Left := Assignment;
 
-    // If Condition then
-    // Result := True
-    // Break;
-    with TLapeTree_If(Loop.Body) do
-    begin
-      Assignment := TLapeTree_Operator.Create(op_Assign, Self);
-      Assignment.Left := TLapeTree_ResVar.Create(Result, Self);
-      Assignment.Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(1, ltBoolean), Self);
+    InTime := TLapeTree_Operator.Create(op_cmp_LessThan, Self);
+    InTime.Left := TLapeTree_Invoke.Create('PerformanceTime', Self);
+    InTime.Right := TLapeTree_ResVar.Create(Limit, Self);
 
-      TLapeTree_StatementList(Body).addStatement(Assignment);
-      TLapeTree_StatementList(Body).addStatement(TLapeTree_InternalMethod_Break.Create(Body));
-    end;
+    LoopCondition := TLapeTree_Operator.Create(op_AND, Self);
+    LoopCondition.Left := NotResult;
+    LoopCondition.Right := InTime;
+    Loop.Condition := LoopCondition;
 
-    // Else Sleep(Interval)
-    TLapeTree_If(Loop.Body).ElseBody := TLapeTree_Invoke.Create('Sleep', Self);
-    with TLapeTree_If(Loop.Body) do
-      TLapeTree_Invoke(ElseBody).addParam(TLapeTree_ResVar.Create(Interval, Self));
+    // PreciseSleep(Min(Interval, Limit - PerformanceTime()));
+    Remaining := TLapeTree_Operator.Create(op_Minus, Self);
+    Remaining.Left := TLapeTree_ResVar.Create(Limit, Self);
+    Remaining.Right := TLapeTree_Invoke.Create('PerformanceTime', Self);
+
+    MinCall := TLapeTree_Invoke.Create('Min', Self);
+    MinCall.addParam(TLapeTree_ResVar.Create(Interval, Self));
+    MinCall.addParam(Remaining);
+
+    SleepCall := TLapeTree_Invoke.Create('PreciseSleep', Self);
+    SleepCall.addParam(MinCall);
+    Loop.Body := SleepCall;
 
     Loop.Compile();
   finally

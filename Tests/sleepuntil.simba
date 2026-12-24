@@ -1,0 +1,73 @@
+{$assertions on}
+
+var
+  Count: Integer;
+
+function CountTo(N: Integer): Boolean;
+begin
+  Inc(Count);
+  Result := Count >= N;
+end;
+
+function Once(Value: Integer): Integer;
+begin
+  Inc(Count);
+  Result := Value;
+end;
+
+function Raiser: Boolean;
+begin
+  raise 'boom';
+end;
+
+var
+  Start: Double;
+  I, Total: Integer;
+  L: LongBool;
+  Raised: Boolean;
+begin
+  Assert(SleepUntil(CountTo(3), 1, 5000));
+  Assert(Count = 3);
+
+  // checked at least once
+  Assert(SleepUntil(True, 10, 0));
+  Assert(SleepUntil(True, 10, -1));
+  Assert(not SleepUntil(False, 10, 0));
+
+  // doesn't sleep past the timeout, which is still waited for
+  Start := PerformanceTime();
+  Assert(not SleepUntil(False, 5000, 100));
+  Assert(PerformanceTime() - Start >= 100);
+  Assert(PerformanceTime() - Start < 2000);
+
+  // checked again after the last sleep
+  Start := PerformanceTime();
+  Assert(SleepUntil(PerformanceTime() - Start >= 50, 5000, 100));
+
+  // a negative interval doesn't sleep
+  Assert(not SleepUntil(False, -1, 20));
+
+  // interval and timeout are evaluated once
+  Count := 0;
+  Assert(not SleepUntil(False, Once(1), Once(20)));
+  Assert(Count = 2);
+
+  L := LongBool(5);
+  Assert(SleepUntil(L, 10, 0));
+
+  // nested, and in a loop
+  for I := 1 to 3 do
+  begin
+    if SleepUntil(SleepUntil(I = 2, 1, 5), 1, 10) then
+      Continue;
+    Total += I;
+  end;
+  Assert(Total = 4);
+
+  try
+    SleepUntil(Raiser(), 1, 10);
+  except
+    Raised := GetExceptionMessage() = 'boom';
+  end;
+  Assert(Raised);
+end.

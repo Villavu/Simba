@@ -223,6 +223,8 @@ SleepUntil
 ```
 function SleepUntil(Condition: BoolExpr; Interval, Timeout: Int32): Boolean;
 ```
+Checks `Condition` every `Interval` milliseconds until it is True, or returns False after `Timeout`
+milliseconds. It is always checked at least once, and a last time when the timeout is reached.
 *)
 
 (*
