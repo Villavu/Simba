@@ -1,0 +1,177 @@
+{$assertions on}
+
+var
+  Count: Integer;
+  Lock: TThreadLock;
+  Finished: Boolean;
+
+procedure Increment;
+var
+  I: Integer;
+begin
+  for I := 1 to 1000 do
+  begin
+    Lock.Enter();
+    Inc(Count);
+    Lock.Leave();
+  end;
+end;
+
+procedure Raiser;
+begin
+  raise 'boom';
+end;
+
+procedure OnDone(Thread: TThread);
+begin
+  Finished := Thread.FatalException = 'boom';
+end;
+
+procedure Nothing;
+begin
+end;
+
+procedure OnDoneRaiser(Thread: TThread);
+begin
+  raise 'finish boom';
+end;
+
+var
+  Looper: TThread;
+
+procedure Endless;
+begin
+  while not Looper.Terminated do
+    Sleep(5);
+end;
+
+procedure Join(Text: String; const Parts: TStringArray; var Joined: String);
+var
+  Part: String;
+begin
+  for Part in Parts do
+    Text += Part;
+  Joined := Text;
+end;
+
+type
+  TCounter = record
+    Value: Integer;
+  end;
+
+procedure TCounter.Add(Amount: Integer);
+begin
+  Self.Value += Amount;
+end;
+
+procedure TCounter.AddDone(Thread: TThread);
+begin
+  Self.Value += 100;
+end;
+
+type
+  TProbe = object
+    Name: String;
+  end;
+
+var
+  ProbesFreed: Integer;
+
+procedure TProbe.Destroy;
+begin
+  Inc(ProbesFreed);
+end;
+
+procedure UseProbe(Probe: TProbe);
+begin
+  Assert(Probe.Name = 'probe');
+end;
+
+procedure ProbeThread(Run: Boolean);
+var
+  Probe: TProbe;
+  Thread: TThread;
+begin
+  Probe := new TProbe();
+  Probe.Name := 'probe';
+  Thread := new TThread(@UseProbe, Probe);
+  if Run then
+  begin
+    Thread.Start();
+    Thread.WaitFor();
+    Assert(Thread.FatalException = '');
+  end;
+end;
+
+var
+  Threads: array of TThread;
+  T: TThread;
+  I: Integer;
+  Text, Joined: String;
+  Parts: TStringArray;
+  Counter: TCounter;
+begin
+  Lock := new TThreadLock();
+
+  for I := 1 to 4 do
+  begin
+    T := new TThread(@Increment);
+    T.Start();
+    Threads += T;
+  end;
+  for T in Threads do
+    T.WaitFor();
+  Assert(Count = 4000);
+
+  T := new TThread(@Raiser);
+  T.OnFinish := @OnDone;
+  Assert(not T.Running);
+  T.Start();
+  T.WaitFor();
+  Assert(not T.Running);
+  Assert(T.FatalException = 'boom');
+  Assert(Finished);
+
+  // an exception in OnFinish, which doesn't replace the method's
+  T := new TThread(@Nothing);
+  T.OnFinish := @OnDoneRaiser;
+  T.Start();
+  T.WaitFor();
+  Assert(T.FatalException = 'finish boom');
+
+  T := new TThread(@Raiser);
+  T.OnFinish := @OnDoneRaiser;
+  T.Start();
+  T.WaitFor();
+  Assert(T.FatalException = 'boom');
+
+  Looper := new TThread(@Endless);
+  Looper.Start();
+  Assert(not Looper.WaitFor(50));
+  Looper.Terminate();
+  Assert(Looper.WaitFor(1000));
+
+  // copied when the thread is made, except for var
+  Text := 'a';
+  Parts := ['b', 'c'];
+  T := new TThread(@Join, Text, Parts, Joined);
+  Text := 'x';
+  Parts := ['y'];
+  T.Start();
+  T.WaitFor();
+  Assert(T.FatalException = '');
+  Assert(Joined = 'abc');
+
+  // methods of a record
+  T := new TThread(@Counter.Add, 5);
+  T.OnFinish := @Counter.AddDone;
+  T.Start();
+  T.WaitFor();
+  Assert(Counter.Value = 105);
+
+  // arguments are released once, if the thread was started or not
+  ProbeThread(True);
+  Assert(ProbesFreed = 1);
+  ProbeThread(False);
+  Assert(ProbesFreed = 2);
+end.

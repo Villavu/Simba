@@ -1,7 +1,10 @@
 // A thread runs a procedure at the same time as the rest of the script.
+// Arguments after the procedure are copied, and passed to it when the thread starts.
+// A var parameter is not copied: the thread writes to the variable itself, so it must stay in scope
+// until the thread has finished.
 
 var
-  Lock: TLock;
+  Lock: TThreadLock;
 
 // Only one thread at a time can be inside a lock, so the lines do not mix
 procedure Print(Text: String);
@@ -14,33 +17,34 @@ begin
   end;
 end;
 
-procedure Worker;
+procedure Worker(Name: String; Count: Integer; var Total: Integer);
 var
   I: Integer;
 begin
-  for I := 1 to 5 do
+  for I := 1 to Count do
   begin
-    Print('Worker: ' + ToString(I));
+    Print(Name + ': ' + ToString(I));
+    Total += I;
     Sleep(100);
   end;
 end;
 
 var
   Thread: TThread;
-  I: Integer;
+  I, Total: Integer;
 begin
-  Lock := TLock.Create();
-  Thread := TThread.Create(@Worker); // Starts running straight away
+  Lock := new TThreadLock();
+  Thread := new TThread(@Worker, 'Worker', 5, Total);
+  Thread.Start();
 
   for I := 1 to 3 do
   begin
     Print('Main: ' + ToString(I));
+    WriteLn(Thread);
     Sleep(150);
   end;
 
-  Thread.WaitForTerminate(); // Wait here until Worker has finished
-  Thread.Free();
-  Lock.Free();
+  Thread.WaitFor(); // Wait here until Worker has finished, then Total is safe to read
 
-  WriteLn('Done');
+  WriteLn('Done, Total: ', Total);
 end.

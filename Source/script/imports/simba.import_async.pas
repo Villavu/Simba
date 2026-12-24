@@ -28,7 +28,7 @@ type
 (*
 ASync
 =====
-Run a method on a schedule, or move the mouse, in the background on another thread.
+Moves the mouse in the background on another thread.
 *)
 
 (*
@@ -119,42 +119,6 @@ begin
   PASyncMouseWrapper(Params^[0])^.Instance.Stop();
 end;
 
-(*
-ASync.Schedules
----------------
-```
-function ASync.Schedules: TStringArray; static;
-```
-Returns all running schedules.
-*)
-
-(*
-ASync.ScheduleEvery
--------------------
-```
-function ASync.ScheduleEvery(Name: String; Method: procedure of object; Interval: Integer); static;
-```
-Schedule a method to be called every `interval` (in milliseconds).
-*)
-
-(*
-ASync.ScheduleEvery
--------------------
-```
-function ASync.ScheduleEvery(Name: String; Method: procedure(Params: TPointerArray) of object; Params: TPointerArray; Interval: Integer); static;
-```
-ScheduleEvery with passing parameters to the method (as TPointerArray).
-*)
-
-(*
-ASync.ScheduleStop
-------------------
-```
-procedure ASync.ScheduleStop(Name: String); static;
-```
-Stop a scheduled method.
-*)
-
 procedure ImportASync(Script: TSimbaScript);
 begin
   with Script.Compiler do
@@ -170,34 +134,6 @@ begin
     addGlobalFunc('function TASyncMouse.Wait(Timeout: Integer = -1): Boolean;', @_LapeASyncMouse_Wait);
     addGlobalFunc('procedure TASyncMouse.Stop;', @_LapeASyncMouse_Stop);
     addGlobalFunc('procedure TASyncMouse.Move(Dest: TPoint; Accuracy: Single = 0.5); overload;', @_LapeASyncMouse_Move);
-
-    // namespace
-    addGlobalType('record end;', 'ASync');
-
-    addGlobalFunc(
-      'function ASync.Schedules: TStringArray; static;', [
-      'begin',
-      '  Result := _ScheduleNames();',
-      'end;'
-    ]);
-    addGlobalFunc(
-      'procedure ASync.ScheduleEvery(Name: String; Method: procedure of object; Interval: Integer); static; overload;', [
-      'begin',
-      '  _ScheduleEvery(Name, @Method, Interval);',
-      'end;'
-    ]);
-    addGlobalFunc(
-      'procedure ASync.ScheduleEvery(Name: String; Method: procedure(Params: TPointerArray) of object; Params: TPointerArray; Interval: Integer); static; overload;', [
-      'begin',
-      '  _ScheduleEveryEx(Name, @Method, Params, Interval);',
-      'end;'
-    ]);
-    addGlobalFunc(
-      'procedure ASync.ScheduleStop(Name: String); static;', [
-      'begin',
-      '  _ScheduleStop(Name);',
-      'end;'
-    ]);
 
     DumpSection := '';
   end;

@@ -11,275 +11,395 @@ interface
 
 uses
   Classes, SysUtils, syncobjs,
-  lptypes, lpvartypes, lpinterpreter,
-  simba.base, simba.baseclass, simba.threading;
+  lptypes, lpvartypes, lpinterpreter, lpcompiler,
+  simba.base, simba.baseclass;
 
 type
-  TPointerArray = array of Pointer;
-
-  TSimbaLock = class(TSimbaBaseClass)
+  // The script's TThread. Each script object holds a reference, and the thread its own while running.
+  //
+  // Terminate and Terminated hide TThread's, as FPC would skip Execute if terminated before it runs.
+  TSimbaScriptSpawnedThread = class(TSimbaBaseThread)
   protected
-    FCriticalSection: TCriticalSection;
-  public
-    constructor Create(AFreeOnTerminate: Boolean = False); reintroduce;
-    destructor Destroy; override;
-
-    function TryEnter: Boolean;
-    procedure Enter;
-    procedure Leave;
-  end;
-
-  TSimbaThread = class(TSimbaBaseThread)
-  protected
+    FEmitter: TLapeCodeEmitter;
     FCodeRunner: TLapeCodeRunner;
-    FMethod: TMethod;
-    FTerminateMethod: TMethod;
+    FExecute: TMethod;
+    FExecuteParams: TByteArray; // nil once run, else we will call dispose
+    FDisposeParams: Pointer; // _Dispose(var Params), nil if there is nothing to release
+    FOnFinish: TMethod;
+    FRefCount: Int32;
+    FTerminated: Boolean;
+    FFatalException: String;
+    FDone: TSimpleEvent; // FPC's WaitForThreadTerminate ignores the timeout on Unix
 
-    procedure Invoke(Method: TMethod; Params: array of Pointer);
-
-    procedure DoMethod; virtual;
-    procedure DoTerminateMethod; virtual;
-
-    procedure DoTerminate; override;
+    // The method releases Params. An exception is stored in FatalException
+    procedure RunMethod(const Method: TMethod; const Params; ParamsSize: Int32);
     procedure Execute; override;
 
-    function GetName: String;
     procedure SetName(Value: String);
+    procedure SetOnFinish(Value: TMethod);
   public
-    constructor Create(Emitter: TLapeCodeEmitter; Method, TerminateMethod: TMethod); reintroduce;
-    constructor Create(Emitter: TLapeCodeEmitter; Method: TMethod); reintroduce;
+    // Takes Params from the caller, who holds the first reference
+    constructor Create(Emitter: TLapeCodeEmitter; const Method: TMethod; var Params; ParamsSize: Int32; DisposeParams: Pointer); reintroduce;
     destructor Destroy; override;
 
-    function WaitForTerminate(Timeout: Int32): Boolean;
-    // also stops the script method it runs
+    procedure IncRef;
+    procedure DecRef;
+
+    procedure Start;
+    procedure Terminate;
     procedure Stop; override;
+    function WaitFor(Timeout: UInt32 = INFINITE): Boolean;
+    function ToString: String; override;
 
-    property Name: String read GetName write SetName;
-    property Terminated;
+    class function Current: TSimbaScriptSpawnedThread;
+
+    property Name: String read FName write SetName;
+    property Terminated: Boolean read FTerminated;
+    property FatalException: String read FFatalException;
+    property OnFinish: TMethod read FOnFinish write SetOnFinish;
   end;
 
-  TSimbaThreadEx = class(TSimbaThread)
-  protected
-    FParams: TPointerArray;
-
-    function getParamsAsParam: Pointer;
-
-    procedure DoMethod; override;
-    procedure DoTerminateMethod; override;
-  public
-    property Params: TPointerArray read FParams write FParams;
-  end;
-
-  TSimbaThreadSchedule = class(TSimbaThread)
-  protected
-    FInterval: Integer;
-    FTerminateLock: TWaitableLock;
-
-    procedure TerminatedSet; override;
-
-    procedure DoMethod; override;
-    procedure DoTerminateMethod; override;
-  public
-    property Interval: Integer read FInterval write FInterval;
-  end;
-
-  TSimbaThreadScheduleEx = class(TSimbaThread)
-  protected
-    FInterval: Integer;
-    FTerminateLock: TWaitableLock;
-    FParams: TPointerArray;
-
-    function getParamsAsParam: Pointer;
-    procedure TerminatedSet; override;
-    procedure DoMethod; override;
-    procedure DoTerminateMethod; override;
-  public
-    property Interval: Integer read FInterval write FInterval;
-    property Params: TPointerArray read FParams write FParams;
-  end;
+// Adds `new TThread(@Proc, Args...)`
+procedure InitializeThreading(Compiler: TLapeCompiler);
 
 implementation
 
-constructor TSimbaLock.Create(AFreeOnTerminate: Boolean);
-begin
-  inherited Create();
+uses
+  lpmessages, lpinterpreter_types, lptree, lpvartypes_record, lpeval, lpinternalmethods,
+  simba.vartype_string, simba.script_classwrapper;
 
-  FCriticalSection := TCriticalSection.Create();
-  FFreeOnTerminate := AFreeOnTerminate;
+type
+  TThreadWrapper = specialize TClassWrapper<TSimbaScriptSpawnedThread>;
+  PThreadWrapper = ^TThreadWrapper;
+
+  TLapeTree_InternalMethod_SimbaNew = class(TLapeTree_InternalMethod_New)
+  protected
+    // The method to run, checked to be one a thread can
+    function ResolveProc: TLapeType_Method;
+    function CompileThread: TResVar;
+  public
+    function Compile: TResVar; override;
+  end;
+
+// A script method's pointer is its offset in the emitter's code
+function IsScriptMethod(Emitter: TLapeCodeEmitter; Code: Pointer): Boolean;
+begin
+  Result := (PtrUInt(Code) < PtrUInt(Emitter.CodeLen)) and (POpCode(Emitter.Code + PtrUInt(Code))^ = ocFrame);
 end;
 
-destructor TSimbaLock.Destroy;
+procedure TSimbaScriptSpawnedThread.RunMethod(const Method: TMethod; const Params; ParamsSize: Int32);
 begin
-  FreeAndNil(FCriticalSection);
-
-  inherited Destroy();
-end;
-
-function TSimbaLock.TryEnter: Boolean;
-begin
-  Result := FCriticalSection.TryEnter();
-end;
-
-procedure TSimbaLock.Enter;
-begin
-  FCriticalSection.Enter();
-end;
-
-procedure TSimbaLock.Leave;
-begin
-  FCriticalSection.Leave();
-end;
-
-function TSimbaThreadScheduleEx.getParamsAsParam: Pointer;
-begin
-  Result := Pointer(FParams);
-  // inc ref count
-  Inc(PSizeInt(Result - SizeOf(SizeInt) * 2)^);
-end;
-
-procedure TSimbaThreadScheduleEx.TerminatedSet;
-begin
-  inherited TerminatedSet;
-
-  FTerminateLock.Unlock();
-end;
-
-procedure TSimbaThreadScheduleEx.DoMethod;
-begin
-  FTerminateLock.Lock();
-
-  while not Terminated do
-  begin
-    Invoke(FMethod, [getParamsAsParam()]);
-
-    FTerminateLock.WaitLocked(FInterval);
+  try
+    FCodeRunner.Write(Method.Data, SizeOf(Pointer));
+    FCodeRunner.Write(Params, ParamsSize);
+    FCodeRunner.Run(TCodePos(Method.Code));
+  except
+    on E: Exception do
+    begin
+      if (FFatalException <> '') then
+        Exit; // OnFinish raised too, keep the first
+      if (E is lpException) then
+        FFatalException := lpException(E).Error
+      else
+        FFatalException := E.Message;
+    end;
   end;
 end;
 
-procedure TSimbaThreadScheduleEx.DoTerminateMethod;
-begin
-  { nothing }
-end;
-
-procedure TSimbaThreadSchedule.TerminatedSet;
-begin
-  inherited TerminatedSet();
-
-  FTerminateLock.Unlock();
-end;
-
-procedure TSimbaThreadSchedule.DoMethod;
-begin
-  FTerminateLock.Lock();
-
-  while not Terminated do
-  begin
-    Invoke(FMethod, []);
-
-    FTerminateLock.WaitLocked(FInterval);
-  end;
-end;
-
-procedure TSimbaThreadSchedule.DoTerminateMethod;
-begin
-  { nothing }
-end;
-
-function TSimbaThreadEx.getParamsAsParam: Pointer;
-begin
-  Result := Pointer(FParams);
-  // inc ref count
-  Inc(PSizeInt(Result - SizeOf(SizeInt) * 2)^);
-end;
-
-procedure TSimbaThreadEx.DoMethod;
-begin
-  Invoke(FMethod, [getParamsAsParam()]);
-end;
-
-procedure TSimbaThreadEx.DoTerminateMethod;
-begin
-  Invoke(FTerminateMethod, [Self, getParamsAsParam()]);
-end;
-
-procedure TSimbaThread.Invoke(Method: TMethod; Params: array of Pointer);
+procedure TSimbaScriptSpawnedThread.Execute;
 var
-  VarStack: TByteArray = nil;
-  I: Integer;
+  Thread: Pointer; // TThreadWrapper
 begin
-  SetLength(VarStack, SizeOf(Pointer) + (Length(Params) * SizeOf(Pointer)));
-  PPointer(@VarStack[0])^ := Method.Data;
-  for I := 0 to High(Params) do
-    PPointer(@VarStack[SizeOf(Pointer) * (I + 1)])^ := Params[I];
+  try
+    RunMethod(FExecute, Pointer(FExecuteParams)^, Length(FExecuteParams));
+    FExecuteParams := nil;
 
-  FCodeRunner.Write(VarStack[0], Length(VarStack));
-  FCodeRunner.Run(TCodePos(Method.Code));
+    if Assigned(FOnFinish.Code) then
+    begin
+      IncRef(); // for Thread, the script will DecRef when it releases it
+      PThreadWrapper(@Thread)^.Instance := Self;
+      RunMethod(FOnFinish, Thread, SizeOf(Thread));
+    end;
+  finally
+    FDone.SetEvent();
+    DecRef();
+  end;
 end;
 
-procedure TSimbaThread.DoMethod;
-begin
-  Invoke(FMethod, []);
-end;
-
-procedure TSimbaThread.DoTerminateMethod;
-begin
-  Invoke(FTerminateMethod, [Self]);
-end;
-
-procedure TSimbaThread.DoTerminate;
-begin
-  if Assigned(FTerminateMethod.Code) then
-    DoTerminateMethod();
-end;
-
-procedure TSimbaThread.Execute;
-begin
-  if Assigned(FMethod.Code) then
-    DoMethod();
-end;
-
-function TSimbaThread.GetName: String;
-begin
-  Result := FName;
-end;
-
-procedure TSimbaThread.SetName(Value: String);
+procedure TSimbaScriptSpawnedThread.SetName(Value: String);
 begin
   FName := Value;
   NameThreadForDebugging(FName, ThreadID);
 end;
 
-constructor TSimbaThread.Create(Emitter: TLapeCodeEmitter; Method, TerminateMethod: TMethod);
+procedure TSimbaScriptSpawnedThread.SetOnFinish(Value: TMethod);
+begin
+  if FStarted then
+    SimbaException('OnFinish must be set before the thread is started');
+  if Assigned(Value.Code) and (not IsScriptMethod(FEmitter, Value.Code)) then
+    SimbaException('OnFinish must be a script method');
+
+  FOnFinish := Value;
+end;
+
+constructor TSimbaScriptSpawnedThread.Create(Emitter: TLapeCodeEmitter; const Method: TMethod; var Params; ParamsSize: Int32; DisposeParams: Pointer);
 begin
   inherited Create();
 
-  FCodeRunner := TLapeCodeRunner.Create(Emitter);
-  FMethod := Method;
-  FTerminateMethod := TerminateMethod;
+  FRefCount := 1;
+  FEmitter := Emitter;
+  FCodeRunner := TLapeCodeRunner.Create(Emitter, 512 * 1024); // ~5000 calls deep
+  FDone := TSimpleEvent.Create();
+
+  FExecute := Method;
+  SetLength(FExecuteParams, ParamsSize);
+  Move(Params, Pointer(FExecuteParams)^, ParamsSize);
+  FillChar(Params, ParamsSize, 0); // the thread owns them now, so the script doesn't release them
+  FDisposeParams := DisposeParams;
 end;
 
-constructor TSimbaThread.Create(Emitter: TLapeCodeEmitter; Method: TMethod);
+destructor TSimbaScriptSpawnedThread.Destroy;
 begin
-  Create(Emitter, Method, Default(TMethod));
+  inherited Destroy(); // first, it waits for the thread
+
+  try
+    // never run, so nothing has released the parameters
+    if (FExecuteParams <> nil) and (FDisposeParams <> nil) then
+    begin
+      FCodeRunner.Write(FExecuteParams, SizeOf(Pointer));
+      FCodeRunner.Run(TCodePos(FDisposeParams));
+    end;
+  finally
+    FreeAndNil(FCodeRunner);
+    FreeAndNil(FDone);
+  end;
 end;
 
-destructor TSimbaThread.Destroy;
+procedure TSimbaScriptSpawnedThread.IncRef;
 begin
-  inherited Destroy(); // WaitFor's the thread first - the worker may still be inside FCodeRunner.Run
-
-  FreeAndNil(FCodeRunner);
+  InterLockedIncrement(FRefCount);
 end;
 
-function TSimbaThread.WaitForTerminate(Timeout: Int32): Boolean;
+procedure TSimbaScriptSpawnedThread.DecRef;
 begin
-  Result := WaitForThreadTerminate(ThreadID, Timeout) = 0;
+  if (InterLockedDecrement(FRefCount) > 0) then
+    Exit;
+
+  // Destroy waits for the thread, so the thread can't call it
+  if (GetCurrentThreadID() = ThreadID) then
+    FreeOnTerminate := True
+  else
+    Free();
 end;
 
-procedure TSimbaThread.Stop;
+procedure TSimbaScriptSpawnedThread.Start;
 begin
+  if FStarted then
+    SimbaException('Thread has already been started');
+
+  IncRef(); // the thread's own, released by Execute
+  inherited Start();
+end;
+
+procedure TSimbaScriptSpawnedThread.Terminate;
+begin
+  FTerminated := True;
+end;
+
+procedure TSimbaScriptSpawnedThread.Stop;
+begin
+  FTerminated := True;
   inherited Stop();
 
   FCodeRunner.Stop();
+end;
+
+function TSimbaScriptSpawnedThread.WaitFor(Timeout: UInt32): Boolean;
+begin
+  if not FStarted then
+    SimbaException('Thread has not been started');
+
+  Result := (Timeout = INFINITE) or (FDone.WaitFor(Timeout) = wrSignaled);
+  if Result and (not Finished) then // Unix: a second join is undefined
+    inherited WaitFor();
+end;
+
+function TSimbaScriptSpawnedThread.ToString: String;
+begin
+  Result := 'TThread(Name="%s", Running=%s, Terminated=%s'.Format([FName, BoolToStr(Running(), True), BoolToStr(FTerminated, True)]);
+  if (FFatalException <> '') then
+    Result := Result + ', FatalException="' + FFatalException + '"';
+  Result := Result + ')';
+end;
+
+class function TSimbaScriptSpawnedThread.Current: TSimbaScriptSpawnedThread;
+begin
+  Result := nil;
+  if (TThread.CurrentThread is TSimbaScriptSpawnedThread) then
+    Result := TSimbaScriptSpawnedThread(TThread.CurrentThread);
+end;
+
+function TLapeTree_InternalMethod_SimbaNew.ResolveProc: TLapeType_Method;
+var
+  ProcType: TLapeType;
+  Overload: TLapeGlobalVar;
+  ArgTypes: TLapeTypeArray;
+  i: Integer;
+begin
+  if (FParams.Count < 2) then
+    LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
+
+  ProcType := FParams[1].resType();
+  if (ProcType is TLapeType_OverloadedMethod) then
+  begin
+    SetLength(ArgTypes, FParams.Count - 2);
+    for i := 0 to High(ArgTypes) do
+      ArgTypes[i] := FParams[i + 2].resType();
+
+    Overload := TLapeType_OverloadedMethod(ProcType).getMethod(ArgTypes);
+    if (Overload = nil) then
+      LapeException('No overload of the thread method matches these arguments', FParams[1].DocPos);
+    ProcType := Overload.VarType;
+  end;
+
+  if (not (ProcType is TLapeType_Method)) then
+    LapeException('Thread method expected', FParams[1].DocPos);
+  Result := TLapeType_Method(ProcType);
+
+  if (Result.Res <> nil) then
+    LapeException('Thread method must be a procedure', FParams[1].DocPos);
+  if (Result.ImplicitParams > 0) then
+    LapeException('Thread method cannot use the variables of the method it is nested in', FParams[1].DocPos);
+  if (Result.Params.Count <> FParams.Count - 2) then
+    LapeExceptionFmt(lpeWrongNumberParams, [Result.Params.Count + 1], DocPos);
+end;
+
+// Compiles to:
+//   Method := @Proc; // or Objectify(@Proc) if a plain procedure
+//   Args: record Arg0: Param0Type; ..; end;
+//   Args.Arg0 := <first argument>; ..
+//   Result := _ThreadCreate(Method, Args, SizeOf(Args), _Dispose<record>);
+function TLapeTree_InternalMethod_SimbaNew.CompileThread: TResVar;
+var
+  Proc: TLapeType_Method;
+  Args: TLapeType_Record;
+  MethodVar, ArgsVar, Field, Dispose: TResVar;
+  i: Integer;
+
+  // Frees Arg
+  function AddressOf(Arg: TLapeTree_ExprBase; Index: Integer): TLapeTree_ExprBase;
+  var
+    Param: TLapeParameter;
+    ArgVar, Address: TResVar;
+  begin
+    try
+      Param := Proc.Params[Index];
+
+      ArgVar := Arg.Compile();
+      if (Param.ParType in [lptVar, lptOut]) and (not ArgVar.Writeable) then
+        LapeException(lpeVariableExpected, Arg.DocPos);
+      if (ArgVar.VarPos.MemPos = mpVar) and (ArgVar.VarPos.LocalVar is TLapeTempVar) then
+        LapeExceptionFmt('Argument %d is passed by reference, so must be a variable', [Index + 1], Arg.DocPos);
+      if (not Param.VarType.Equals(ArgVar.VarType)) then
+        LapeExceptionFmt(lpeVariableOfTypeExpected, [Param.VarType.AsString, ArgVar.VarType.AsString], Arg.DocPos);
+
+      Address := _ResVar.New(FCompiler.getTempVar(ltPointer));
+      FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), Address, ArgVar, NullResVar, Arg.DocPos);
+    finally
+      Arg.Free();
+    end;
+
+    Result := TLapeTree_ResVar.Create(Address, Self);
+  end;
+
+  // Frees Source
+  procedure Assign(Dest: TResVar; Source: TLapeTree_ExprBase);
+  begin
+    with TLapeTree_Operator.Create(op_Assign, Self) do
+    try
+      Left := TLapeTree_ResVar.Create(Dest, Self);
+      Right := Source;
+      Compile();
+    finally
+      Free();
+    end;
+  end;
+
+begin
+  Proc := ResolveProc();
+
+  Args := TLapeType_Record(FCompiler.addManagedType(TLapeType_Record.Create(FCompiler, nil, '')));
+  for i := 0 to Proc.Params.Count - 1 do
+  begin
+    if (Proc.Params[i].VarType = nil) then
+      LapeExceptionFmt('Thread method parameter %d needs a type', [i + 1], DocPos);
+
+    if (Proc.Params[i].ParType in Lape_RefParams) then
+      Args.addField(FCompiler.getBaseType(ltPointer), 'Arg' + IntToStr(i))
+    else
+      Args.addField(Proc.Params[i].VarType, 'Arg' + IntToStr(i));
+  end;
+
+  // FParams: [TThread, @Proc, Arg0, ..]
+  MethodVar := _ResVar.New(FCompiler.getTempVar(Proc));
+  MethodVar.Writeable := True;
+  Assign(MethodVar, FParams.Delete(1));
+
+  // A plain procedure as a method of object, so there is always a Self
+  if (not (Proc is TLapeType_MethodOfObject)) then
+    with TLapeTree_InternalMethod_Objectify.Create(Self) do
+    try
+      addParam(TLapeTree_ResVar.Create(MethodVar, Self));
+      MethodVar := Compile();
+    finally
+      Free();
+    end;
+  Assert(Args.Size + SizeOf(Pointer) = TLapeType_Method(MethodVar.VarType).ParamSize); // Self is not in Args
+  MethodVar.VarType := FCompiler.getGlobalType('TMethod');
+
+  if (Args.Size > 0) then
+    ArgsVar := _ResVar.New(FCompiler.getTempVar(Args))
+  else
+    ArgsVar := _ResVar.New(FCompiler.getTempVar(ltPointer)); // unused, but a variable can't be empty
+  ArgsVar.Writeable := True;
+
+  for i := 0 to Proc.Params.Count - 1 do
+  begin
+    Field := ArgsVar;
+    Field.VarType := Args.FieldMap.ItemsI[i].FieldType;
+    Field.IncOffset(Args.FieldMap.ItemsI[i].Offset);
+
+    if (Proc.Params[i].ParType in Lape_RefParams) then
+      Assign(Field, AddressOf(FParams.Delete(1), i))
+    else
+      Assign(Field, FParams.Delete(1));
+  end;
+
+  Dispose := GetMagicMethodOrNil(FCompiler, '_Dispose', [Args]); // nil if nothing in the record is managed
+
+  with TLapeTree_Invoke.Create('_ThreadCreate', Self) do
+  try
+    addParam(TLapeTree_ResVar.Create(MethodVar, Self));
+    addParam(TLapeTree_ResVar.Create(ArgsVar, Self));
+    addParam(TLapeTree_Integer.Create(Args.Size, Self));
+    addParam(TLapeTree_ResVar.Create(Dispose, Self));
+    Result := Compile();
+  finally
+    Free();
+  end;
+end;
+
+function TLapeTree_InternalMethod_SimbaNew.Compile: TResVar;
+begin
+  if (resType() = FCompiler.getGlobalType('TThread')) then
+    Result := CompileThread()
+  else
+    Result := inherited;
+end;
+
+procedure InitializeThreading(Compiler: TLapeCompiler);
+begin
+  Compiler.InternalMethodMap['New'] := TLapeTree_InternalMethod_SimbaNew;
 end;
 
 end.

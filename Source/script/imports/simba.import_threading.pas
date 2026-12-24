@@ -11,69 +11,176 @@ interface
 
 uses
   Classes, SysUtils,
-  simba.base, simba.script, simba.vartype_string, simba.script_threading;
+  simba.base, simba.script;
 
 procedure ImportThreading(Script: TSimbaScript);
 
 implementation
 
 uses
-  lptypes, lpvartypes, lpmessages,
-  simba.threading;
+  syncobjs, lptypes, lpvartypes,
+  simba.threading, simba.script_classwrapper, simba.script_threading;
 
 type
-  PSimbaThread = ^TSimbaThread;
-  PSimbaLock = ^TSimbaLock;
+  TThreadWrapper = specialize TClassWrapper<TSimbaScriptSpawnedThread>;
+  PThreadWrapper = ^TThreadWrapper;
+
+  TLockWrapper = specialize TClassWrapper<TCriticalSection>;
+  PLockWrapper = ^TLockWrapper;
 
 (*
 Threading
 =========
 Multithreading methods.
+
+A thread runs a script method at the same time as the rest of the script:
+
+```
+var
+  Thread: TThread;
+begin
+  Thread := new TThread(@Worker);
+  Thread.Start();
+  Thread.WaitFor();
+end;
+```
+
+A thread is a managed object, there is no `Free`. One that is running carries on when the
+script drops it, and is freed once it finishes. Threads still running when the script ends are
+stopped.
 *)
 
-procedure _LapeCreateThread(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+(*
+new TThread
+-----------
+```
+Thread := new TThread(@Method, Args...);
+```
+A thread that runs `Method` once started. `Method` is a script procedure, or a method of a record
+or object (`@Rec.Method`).
+
+Arguments for `Method` follow it, one for each parameter (defaults are not used), and are copied
+when the thread is made:
+```
+procedure Worker(N: Int32; S: String);
+
+Thread := new TThread(@Worker, 5, 'abc');
+```
+An array or object argument still refers to the same array or object, use `Copy` if the thread
+needs its own.
+
+A `var`, `out` or `constref` parameter is not copied, the thread uses the variable itself:
+```
+procedure Find(Img: TImage; var TPA: TPointArray);
+
+Thread := new TThread(@Find, Img, TPA);
+Thread.Start();
+Thread.WaitFor();
+WriteLn(TPA);
+```
+The variable must stay in scope until the thread has finished, or the thread writes over other
+memory. Use `WaitFor` or a `TThreadLock` before reading it.
+*)
+
+procedure _LapeThread_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaThread(Result^) := TSimbaThread.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^, PMethod(Params^[2])^);
-  TSimbaThread(Result^).Start();
+  PThreadWrapper(Result)^.Instance := TSimbaScriptSpawnedThread.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^, Params^[2]^, PInt32(Params^[3])^, PPointer(Params^[4])^);
 end;
 
-procedure _LapeCreateThreadEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeThread_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaThreadEx(Result^) := TSimbaThreadEx.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^, PMethod(Params^[2])^);
-  TSimbaThreadEx(Result^).Params := Copy(TPointerArray(Params^[3]^));
-  TSimbaThreadEx(Result^).Start();
+  with PThreadWrapper(Params^[0])^ do
+    if (Instance <> nil) then
+    begin
+      Instance.DecRef();
+      Instance := nil;
+    end;
 end;
 
-procedure _LapeCreateThreadAnon(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+(*
+TThread.Start
+-------------
+```
+procedure TThread.Start;
+```
+Starts running the method. A thread can only be started once.
+*)
+procedure _LapeThread_Start(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaThread(Result^) := TSimbaThread.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^, PMethod(Params^[2])^);
-  TSimbaThread(Result^).FreeOnTerminate := True;
-  TSimbaThread(Result^).Start();
+  PThreadWrapper(Params^[0])^.Instance.Start();
 end;
 
-procedure _LapeCreateThreadAnonEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+(*
+TThread.WaitFor
+---------------
+```
+procedure TThread.WaitFor;
+function TThread.WaitFor(Timeout: Int32): Boolean;
+```
+Waits for the thread to finish. With a timeout (in milliseconds), returns False if it has not
+finished by then.
+*)
+procedure _LapeThread_WaitFor1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaThreadEx(Result^) := TSimbaThreadEx.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^, PMethod(Params^[2])^);
-  TSimbaThreadEx(Result^).Params := Copy(TPointerArray(Params^[3]^));
-  TSimbaThreadEx(Result^).FreeOnTerminate := True;
-  TSimbaThreadEx(Result^).Start();
+  PThreadWrapper(Params^[0])^.Instance.WaitFor();
 end;
 
-procedure _LapeCreateThreadSchedule(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeThread_WaitFor2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaThreadSchedule(Result^) := TSimbaThreadSchedule.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^);
-  TSimbaThreadSchedule(Result^).Interval := PInteger(Params^[2])^;
-  TSimbaThreadSchedule(Result^).Name := PString(Params^[3])^;
-  TSimbaThreadSchedule(Result^).Start();
+  PBoolean(Result)^ := PThreadWrapper(Params^[0])^.Instance.WaitFor(PInt32(Params^[1])^);
 end;
 
-procedure _LapeCreateThreadScheduleEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+(*
+TThread.Terminate
+-----------------
+```
+procedure TThread.Terminate;
+```
+Asks the thread to stop: sets `Terminated`, which the method should check. A thread terminated
+before it starts still runs the method once started.
+*)
+procedure _LapeThread_Terminate(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  TSimbaThreadScheduleEx(Result^) := TSimbaThreadScheduleEx.Create(TLapeCodeEmitter(Params^[0]), PMethod(Params^[1])^);
-  TSimbaThreadScheduleEx(Result^).Params := Copy(TPointerArray(Params^[2]^));
-  TSimbaThreadScheduleEx(Result^).Interval := PInteger(Params^[3])^;
-  TSimbaThreadScheduleEx(Result^).Name := PString(Params^[4])^;
-  TSimbaThreadScheduleEx(Result^).Start();
+  PThreadWrapper(Params^[0])^.Instance.Terminate();
+end;
+
+(*
+TThread.Terminated
+------------------
+```
+property TThread.Terminated: Boolean;
+```
+True once `Terminate` has been called, or the script is ending.
+*)
+procedure _LapeThread_Terminated_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PBoolean(Result)^ := PThreadWrapper(Params^[0])^.Instance.Terminated;
+end;
+
+(*
+TThread.Running
+---------------
+```
+property TThread.Running: Boolean;
+```
+True once started, until the method (and OnFinish) has finished.
+*)
+procedure _LapeThread_Running_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PBoolean(Result)^ := PThreadWrapper(Params^[0])^.Instance.Running;
+end;
+
+(*
+TThread.ThreadID
+----------------
+```
+property TThread.ThreadID: UInt64;
+```
+The operating system's id for the thread.
+*)
+procedure _LapeThread_ThreadID_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PUInt64(Result)^ := UInt64(PThreadWrapper(Params^[0])^.Instance.ThreadID);
 end;
 
 (*
@@ -83,51 +190,16 @@ TThread.Name
 property TThread.Name: String;
 property TThread.Name(Value: String);
 ```
+A name to tell threads apart, empty by default. Debuggers show it too.
 *)
 procedure _LapeThread_Name_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PString(Result)^ := PSimbaThread(Params^[0])^.Name;
+  PString(Result)^ := PThreadWrapper(Params^[0])^.Instance.Name;
 end;
 
 procedure _LapeThread_Name_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaThread(Params^[0])^.Name := PString(Params^[1])^;
-end;
-
-(*
-TThread.Running
----------------
-```
-property TThread.Running: Boolean;
-```
-*)
-procedure _LapeThread_Running_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PBoolean(Result)^ := not PSimbaThread(Params^[0])^.Finished;
-end;
-
-(*
-TThread.ThreadID
-----------------
-```
-property TThread.ThreadID: UInt64;
-```
-*)
-procedure _LapeThread_ThreadID_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PUInt64(Result)^ := UInt64(PSimbaThread(Params^[0])^.ThreadID);
-end;
-
-(*
-TThread.IsTerminated
---------------------
-```
-property TThread.IsTerminated: Boolean;
-```
-*)
-procedure _LapeThread_IsTerminated_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PBoolean(Result)^ := PSimbaThread(Params^[0])^.Terminated;
+  PThreadWrapper(Params^[0])^.Instance.Name := PString(Params^[1])^;
 end;
 
 (*
@@ -136,125 +208,56 @@ TThread.FatalException
 ```
 property TThread.FatalException: String;
 ```
+The message of the exception that ended the method (or else OnFinish), empty if there was none.
 *)
 procedure _LapeThread_FatalException_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  with PSimbaThread(Params^[0])^ do
-  begin
-    if (FatalException is lpException) then
-    begin
-      PString(Result)^ := lpException(FatalException).Error;
-
-      // todo: fix lape adding "Runtime error:" to `Error`
-      if PString(Result)^.StartsWith('Runtime error: "') then
-        PString(Result)^ := PString(Result)^.CopyRange(Length('Runtime error: "') + 1, Length(PString(Result)^) - 1);
-    end else if (FatalException is Exception) then
-      PString(Result)^ := Exception(FatalException).Message
-    else
-      PString(Result)^ := '';
-  end;
+  PString(Result)^ := PThreadWrapper(Params^[0])^.Instance.FatalException;
 end;
 
 (*
-TThread.Terminate
+ToString(TThread)
 -----------------
 ```
-procedure TThread.Terminate;
+function ToString(constref Thread: TThread): String; override;
 ```
+The name and state, and the fatal exception if there is one. `WriteLn(Thread)` prints it.
 *)
-procedure _LapeThread_Terminate(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeThread_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaThread(Params^[0])^.Terminate();
+  PString(Result)^ := PThreadWrapper(Params^[0])^.Instance.ToString();
 end;
 
 (*
-TThread.WaitForTerminate
-------------------------
+TThread.OnFinish
+----------------
 ```
-procedure TThread.WaitForTerminate;
-function TThread.WaitForTerminate(Timeout: Int32): Boolean;
+property TThread.OnFinish: TThreadEvent;
+property TThread.OnFinish(Value: TThreadEvent);
 ```
-*)
-procedure _LapeThread_WaitForTerminate1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+Runs on the thread after the method, even if the method raised. Set it before `Start`.
+```
+type
+  TThreadEvent = procedure(Thread: TThread) of object;
+```
+`Thread` is the thread that finished:
+```
+procedure Finished(Thread: TThread);
 begin
-  PSimbaThread(Params^[0])^.WaitFor();
+  WriteLn(Thread.Name, ' finished ', Thread.FatalException);
 end;
 
-procedure _LapeThread_WaitForTerminate2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PBoolean(Result)^ := PSimbaThread(Params^[0])^.WaitForTerminate(PInteger(Params^[1])^);
-end;
-
-(*
-TThread.Free
-------------
-```
-procedure TThread.Free;
+Thread.OnFinish := @Finished;
 ```
 *)
-procedure _LapeThread_Free(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeThread_OnFinish_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaThread(Params^[0])^.Free();
+  PMethod(Result)^ := PThreadWrapper(Params^[0])^.Instance.OnFinish;
 end;
 
-(*
-TLock.Create
-------------
-```
-function TLock.Create: TLock; static;
-```
-*)
-procedure _LapeLock_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeThread_OnFinish_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
-  PSimbaLock(Result)^ := TSimbaLock.Create();
-end;
-
-(*
-TLock.TryEnter
---------------
-```
-function TLock.TryEnter: Boolean;
-```
-*)
-procedure _LapeLock_TryEnter(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PBoolean(Result)^ := PSimbaLock(Params^[0])^.TryEnter();
-end;
-
-(*
-TLock.Enter
------------
-```
-procedure TLock.Enter;
-```
-*)
-procedure _LapeLock_Enter(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PSimbaLock(Params^[0])^.Enter();
-end;
-
-(*
-TLock.Leave
------------
-```
-procedure TLock.Leave;
-```
-*)
-procedure _LapeLock_Leave(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PSimbaLock(Params^[0])^.Leave();
-end;
-
-(*
-TLock.Free
-----------
-```
-procedure TLock.Free;
-```
-*)
-procedure _LapeLock_Free(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
-begin
-  PSimbaLock(Params^[0])^.Free();
+  PThreadWrapper(Params^[0])^.Instance.OnFinish := PMethod(Params^[1])^;
 end;
 
 (*
@@ -263,56 +266,84 @@ CurrentThread
 ```
 function CurrentThread: TThread;
 ```
-Returns the current thread instance.
-
-```{note}
-This will return nil if called outside of a script created thread.
+The thread running the calling code, so its method can read `Terminated`, `Name` and so on.
+Nil on the script's main thread.
+```
+procedure Worker;
+begin
+  while not CurrentThread.Terminated do
+    Sleep(100);
+end;
 ```
 *)
 procedure _LapeCurrentThread(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+var
+  Thread: TSimbaScriptSpawnedThread;
 begin
-  if (TThread.CurrentThread is TSimbaThread) then
-    TThread(Result^) := TThread.CurrentThread
-  else
-    TThread(Result^) := nil;
+  Thread := TSimbaScriptSpawnedThread.Current;
+  if (Thread <> nil) then
+  begin
+    Thread.IncRef();
+    PThreadWrapper(Result)^.Instance := Thread;
+  end;
 end;
 
 (*
-TThread.Create
---------------
+TThreadLock.Construct
+---------------------
 ```
-function TThread.Create(Method: procedure of object): TThread; static;
-function TThread.Create(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object): TThread; static;
-
+function TThreadLock.Construct: TThreadLock; static;
 ```
+A lock lets one thread at a time run the code between `Enter` and `Leave`. Use the `new` keyword.
 *)
+procedure _LapeLock_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLockWrapper(Result)^.Instance := TCriticalSection.Create();
+end;
 
-(*
-TThread.CreateEx
-----------------
-```
-function TThread.CreateEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray): TThread; static;
-function TThread.CreateEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread; static;
-```
-*)
-
-(*
-RunInThread
------------
-```
-procedure RunInThread(Method: procedure of object);
-procedure RunInThread(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object);
-```
-*)
+procedure _LapeLock_Destroy(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLockWrapper(Params^[0])^.Free();
+end;
 
 (*
-RunInThreadEx
--------------
+TThreadLock.TryEnter
+--------------------
 ```
-procedure RunInThreadEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray);
-procedure RunInThreadEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray);
+function TThreadLock.TryEnter: Boolean;
 ```
+Enters the lock if no other thread is inside it, else returns False without waiting.
 *)
+procedure _LapeLock_TryEnter(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PBoolean(Result)^ := PLockWrapper(Params^[0])^.Instance.TryEnter();
+end;
+
+(*
+TThreadLock.Enter
+-----------------
+```
+procedure TThreadLock.Enter;
+```
+Enters the lock, waiting for any other thread to leave it first.
+*)
+procedure _LapeLock_Enter(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLockWrapper(Params^[0])^.Instance.Enter();
+end;
+
+(*
+TThreadLock.Leave
+-----------------
+```
+procedure TThreadLock.Leave;
+```
+Call once for each `Enter`, or `TryEnter` that returned True.
+*)
+procedure _LapeLock_Leave(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PLockWrapper(Params^[0])^.Instance.Leave();
+end;
 
 procedure ImportThreading(Script: TSimbaScript);
 begin
@@ -331,169 +362,34 @@ begin
        'CPUInfo'
     ).isConstant := True;
 
-    addGlobalType('type Pointer', 'TThread');
-    addGlobalFunc('property TThread.Name: String', @_LapeThread_Name_Read);
-    addGlobalFunc('property TThread.Name(Value: String)', @_LapeThread_Name_Write);
-    addGlobalFunc('property TThread.Running: Boolean', @_LapeThread_Running_Read);
-    addGlobalFunc('property TThread.ThreadID: UInt64', @_LapeThread_ThreadID_Read);
-    addGlobalFunc('property TThread.FatalException: String', @_LapeThread_FatalException_Read);
-    addGlobalFunc('property TThread.IsTerminated: Boolean', @_LapeThread_IsTerminated_Read);
+    ClassWrapperImport(Script.Compiler, 'TThread');
+    addGlobalType('procedure(Thread: TThread) of object', 'TThreadEvent');
+    addGlobalFunc('procedure TThread.Destroy;', @_LapeThread_Destroy);
+    addGlobalFunc('procedure TThread.Start;', @_LapeThread_Start);
+    addGlobalFunc('procedure TThread.WaitFor; overload;', @_LapeThread_WaitFor1);
+    addGlobalFunc('function TThread.WaitFor(Timeout: Int32): Boolean; overload;', @_LapeThread_WaitFor2);
     addGlobalFunc('procedure TThread.Terminate;', @_LapeThread_Terminate);
-    addGlobalFunc('procedure TThread.WaitForTerminate; overload', @_LapeThread_WaitForTerminate1);
-    addGlobalFunc('function TThread.WaitForTerminate(Timeout: Int32): Boolean; overload', @_LapeThread_WaitForTerminate2);
-    addGlobalFunc('procedure TThread.Free;', @_LapeThread_Free);
+    addProperty('TThread', 'Terminated', 'Boolean', @_LapeThread_Terminated_Read);
+    addProperty('TThread', 'Running', 'Boolean', @_LapeThread_Running_Read);
+    addProperty('TThread', 'ThreadID', 'UInt64', @_LapeThread_ThreadID_Read);
+    addProperty('TThread', 'Name', 'String', @_LapeThread_Name_Read, @_LapeThread_Name_Write);
+    addProperty('TThread', 'FatalException', 'String', @_LapeThread_FatalException_Read);
+    addProperty('TThread', 'OnFinish', 'TThreadEvent', @_LapeThread_OnFinish_Read, @_LapeThread_OnFinish_Write);
+    addGlobalFunc('function CurrentThread: TThread;', @_LapeCurrentThread);
+    addGlobalFunc('function ToString(constref Thread: TThread): String; override;', @_LapeThread_ToString);
 
-    addGlobalType('type TBaseClass', 'TLock');
-    addGlobalFunc('function TLock.Create: TLock; static;', @_LapeLock_Create);
-    addGlobalFunc('function TLock.TryEnter: Boolean;', @_LapeLock_TryEnter);
-    addGlobalFunc('procedure TLock.Enter;', @_LapeLock_Enter);
-    addGlobalFunc('procedure TLock.Leave;', @_LapeLock_Leave);
-    addGlobalFunc('procedure TLock.Free;', @_LapeLock_Free);
-
-    addGlobalFunc('function CurrentThread: TThread', @_LapeCurrentThread);
-
-    DumpSection := '!Hidden';
-
-    addGlobalFunc('function _CreateThread(Method: procedure of object; OnTerminate: procedure(Thread: TThread) of object): TThread;', @_LapeCreateThread, [Script.Compiler.Emitter]);
-    addGlobalFunc('function _CreateThreadEx(Method: procedure(Params: TPointerArray) of object; OnTerminate: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread;', @_LapeCreateThreadEx, [Script.Compiler.Emitter]);
-    addGlobalFunc('function _CreateThreadAnon(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object): TThread;', @_LapeCreateThreadAnon, [Script.Compiler.Emitter]);
-    addGlobalFunc('function _CreateThreadAnonEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread;', @_LapeCreateThreadAnonEx, [Script.Compiler.Emitter]);
-    addGlobalFunc('function _CreateThreadSchedule(Method: procedure of object; Interval: Integer; Name: String): TThread', @_LapeCreateThreadSchedule, [Script.Compiler.Emitter]);
-    addGlobalFunc('function _CreateThreadScheduleEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray; Interval: Integer; Name: String): TThread', @_LapeCreateThreadScheduleEx, [Script.Compiler.Emitter]);
-
-    addGlobalVar('array of TThread', nil, '_ScheduleThreads');
-    with addGlobalVar('TLock', nil, '_ScheduleLock') do
-      PPointer(Ptr)^ := TSimbaLock.Create(True);
-
-    addGlobalFunc(
-      'procedure _ScheduleEvery(Name: String; Method: procedure of object; Interval: Integer);', [
-      'begin',
-      '  _ScheduleLock.Enter();',
-      '  try',
-      '    if (not IsScriptMethod(Method)) then',
-      '      raise "Script method expected";',
-      '    _ScheduleThreads += _CreateThreadSchedule(Method, Interval, Name);',
-      '  finally',
-      '    _ScheduleLock.Leave();',
-      '  end;',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'procedure _ScheduleEveryEx(Name: String; Method: procedure(Params: TPointerArray) of object; Params: TPointerArray; Interval: Integer);', [
-      'begin',
-      '  _ScheduleLock.Enter();',
-      '  try',
-      '    if (not IsScriptMethod(Method)) then',
-      '      raise "Script method expected";',
-      '    _ScheduleThreads += _CreateThreadScheduleEx(Method, Params, Interval, Name);',
-      '  finally',
-      '    _ScheduleLock.Leave();',
-      '  end;',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'procedure _ScheduleStop(Name: String);', [
-      'var I: Integer;',
-      'begin',
-      '  _ScheduleLock.Enter();',
-      '  try',
-      '    for I := 0 to High(_ScheduleThreads) do',
-      '      if (_ScheduleThreads[i].Name = Name) then',
-      '      begin',
-      '        _ScheduleThreads[i].Terminate();',
-      '        _ScheduleThreads[i].WaitForTerminate();',
-      '        _ScheduleThreads[I].Free();',
-      '      end;',
-      '  finally',
-      '    _ScheduleLock.Leave();',
-      '  end;',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'function _ScheduleNames: TStringArray;', [
-      'var I: Integer;',
-      'begin',
-      '  _ScheduleLock.Enter();',
-      '  try',
-      '    for I := 0 to High(_ScheduleThreads) do',
-      '      if _ScheduleThreads[I].Running then',
-      '        Result += _ScheduleThreads[I].Name;',
-      '  finally',
-      '    _ScheduleLock.Leave();',
-      '  end;',
-      'end;'
-    ]);
-
-    DumpSection := 'Threading';
-
-    addGlobalFunc(
-      'function TThread.Create(Method: procedure of object): TThread; static; overload;', [
-      'begin',
-      '  if (not IsScriptMethod(Method)) then',
-      '    raise "Script method expected";',
-      '  Result := _CreateThread(Method, nil);',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'function TThread.Create(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object): TThread; static; overload;', [
-      'begin',
-      '  if (not IsScriptMethod(Method)) or (not IsScriptMethod(OnTerminateMethod)) then',
-      '    raise "Script method expected";',
-      '  Result := _CreateThread(Method, OnTerminateMethod);',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'function TThread.CreateEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray): TThread; static; overload;', [
-      'begin',
-      '  if (not IsScriptMethod(Method)) then',
-      '    raise "Script method expected";',
-      '  Result := _CreateThreadEx(Method, nil, Params);',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'function TThread.CreateEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray): TThread; static; overload;', [
-      'begin',
-      '  if (not IsScriptMethod(Method)) or (not IsScriptMethod(OnTerminateMethod)) then',
-      '    raise "Script method expected";',
-      '  Result := _CreateThreadEx(Method, OnTerminateMethod, Params);',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'procedure RunInThread(Method: procedure of object); overload;', [
-      'begin',
-      '  _CreateThreadAnon(Method, nil);',
-      'end;'
-    ]);
-    addGlobalFunc(
-      'procedure RunInThread(Method: procedure of object; OnTerminateMethod: procedure(Thread: TThread) of object); overload;', [
-      'begin',
-      '  _CreateThreadAnon(Method, OnTerminateMethod);',
-      'end;'
-    ]);
-
-    addGlobalFunc(
-      'procedure RunInThreadEx(Method: procedure(Params: TPointerArray) of object; Params: TPointerArray); overload;', [
-      'begin',
-      '  _CreateThreadAnonEx(Method, nil, Params);',
-      'end;'
-    ]);
-    addGlobalFunc(
-      'procedure RunInThreadEx(Method: procedure(Params: TPointerArray) of object; OnTerminateMethod: procedure(Thread: TThread; Params: TPointerArray) of object; Params: TPointerArray); overload;', [
-      'begin',
-      '  _CreateThreadAnonEx(Method, OnTerminateMethod, Params);',
-      'end;'
-    ]);
+    ClassWrapperImport(Script.Compiler, 'TThreadLock');
+    addGlobalFunc('function TThreadLock.Construct: TThreadLock; static;', @_LapeLock_Construct);
+    addGlobalFunc('procedure TThreadLock.Destroy;', @_LapeLock_Destroy);
+    addGlobalFunc('function TThreadLock.TryEnter: Boolean;', @_LapeLock_TryEnter);
+    addGlobalFunc('procedure TThreadLock.Enter;', @_LapeLock_Enter);
+    addGlobalFunc('procedure TThreadLock.Leave;', @_LapeLock_Leave);
 
     DumpSection := '';
+
+    // called by `new TThread`, see simba.script_threading
+    addGlobalFunc('function _ThreadCreate(Method: TMethod; var Params; ParamsSize: Int32; constref DisposeParams): TThread;', @_LapeThread_Create, [Emitter]);
   end;
 end;
 
 end.
-

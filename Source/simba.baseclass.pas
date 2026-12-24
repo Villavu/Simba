@@ -36,14 +36,17 @@ type
   TSimbaBaseThread = class(TThread)
   protected
     FName: String;
+    FStarted: Boolean; // Suspended can still be True when the thread is already running
 
     procedure NotifyUnfreed; virtual; // also used for unfinished
   public
     constructor Create; reintroduce; virtual;
     destructor Destroy; override;
 
+    procedure Start;
     // At script end: Terminate, and whatever else ends the thread sooner
     procedure Stop; virtual;
+    function Running: Boolean;
 
     property Terminated;
   end;
@@ -52,8 +55,8 @@ type
   procedure PrintUnfinishedThreads;
   procedure PrintUnfreedThreads;
 
-  // Stops running threads, waiting up to Timeout ms. True if all finished.
-  function StopThreads(Timeout: Int32): Boolean;
+  // Lists and stops running threads, waiting up to Timeout ms for them to finish.
+  procedure StopThreads(Timeout: Int32);
 
 implementation
 
@@ -100,10 +103,10 @@ begin
   TrackedThreads.Lock();
   try
     for I := 0 to TrackedThreads.Count - 1 do
-      if not TrackedThreads[I].Finished then
+      if TrackedThreads[I].Running then
       begin
         if NeedHeader then
-          DebugLn(DEBUG_YELLOW + 'The following threads were still running:' + DEBUG_RESET);
+          DebugLn(DEBUG_YELLOW + 'The following threads could not be stopped:' + DEBUG_RESET);
         NeedHeader := False;
 
         TrackedThreads[I].NotifyUnfreed();
@@ -140,7 +143,7 @@ begin
   end;
 end;
 
-function StopThreads(Timeout: Int32): Boolean;
+procedure StopThreads(Timeout: Int32);
 
   function AnyRunning: Boolean;
   var
@@ -149,7 +152,7 @@ function StopThreads(Timeout: Int32): Boolean;
     TrackedThreads.Lock();
     try
       for I := 0 to TrackedThreads.Count - 1 do
-        if not TrackedThreads[I].Finished then
+        if TrackedThreads[I].Running then
           Exit(True);
       Result := False;
     finally
@@ -158,14 +161,22 @@ function StopThreads(Timeout: Int32): Boolean;
   end;
 
 var
+  NeedHeader: Boolean = True;
   I: Integer;
   Deadline: UInt64;
 begin
   TrackedThreads.Lock();
   try
     for I := 0 to TrackedThreads.Count - 1 do
-      if not TrackedThreads[I].Finished then
+      if TrackedThreads[I].Running then
+      begin
+        if NeedHeader then
+          DebugLn(DEBUG_YELLOW + 'The following threads were still running and have been terminated:' + DEBUG_RESET);
+        NeedHeader := False;
+
+        TrackedThreads[I].NotifyUnfreed();
         TrackedThreads[I].Stop();
+      end;
   finally
     TrackedThreads.Unlock();
   end;
@@ -174,8 +185,6 @@ begin
   Deadline := GetTickCount64() + Timeout;
   while AnyRunning() and (GetTickCount64() < Deadline) do
     Sleep(5);
-
-  Result := not AnyRunning();
 end;
 
 procedure TSimbaBaseClass.NotifyUnfreed;
@@ -229,15 +238,33 @@ end;
 
 destructor TSimbaBaseThread.Destroy;
 begin
+  {$IFDEF WINDOWS}
+  // The thread still uses the object after setting Finished, and TThread only waits if it is not set
+  if FStarted and (GetCurrentThreadID() <> ThreadID) then
+    WaitFor();
+  {$ENDIF}
+
   inherited Destroy();
 
   if (TrackedThreads <> nil) then
     TrackedThreads.Delete(Self);
 end;
 
+procedure TSimbaBaseThread.Start;
+begin
+  FStarted := True;
+
+  inherited Start();
+end;
+
 procedure TSimbaBaseThread.Stop;
 begin
   Terminate();
+end;
+
+function TSimbaBaseThread.Running: Boolean;
+begin
+  Result := FStarted and (not Finished);
 end;
 
 initialization

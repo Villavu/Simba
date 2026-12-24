@@ -21,10 +21,10 @@ begin
 
   Target.SetImage(img);
 
-  t := TThread.Create(@DoModifyTarget);
+  t := new TThread(@DoModifyTarget);
+  t.Start();
   Result := Target.GetPixelDifference(600, Bounds);
-  t.WaitForTerminate();
-  t.Free();
+  t.WaitFor();
 end;
 
 begin

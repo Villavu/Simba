@@ -21,6 +21,7 @@ uses
   lpffi,
   // Lape Internal methods
   simba.script_compiler_sleepuntil,
+  simba.script_threading,
   simba.script_compiler_rtti,
   simba.script_compiler_imagefromstring,
   simba.script_genericmap,
@@ -54,6 +55,7 @@ procedure AddSimbaInternalMethods(Script: TSimbaScript);
 begin
   InitializeImageFromString(Script.Compiler);
   InitializeSleepUntil(Script.Compiler);
+  InitializeThreading(Script.Compiler);
   InitializeFFI(Script.Compiler);
   InitializeRTTI(Script.Compiler);
   InitializeMap(Script.Compiler);
