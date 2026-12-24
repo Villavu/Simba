@@ -914,6 +914,8 @@ procedure ImportSimbaCanvas(Script: TSimbaScript);
 begin
   with Script.Compiler do
   begin
+    DumpSection := 'Canvas';
+
     addGlobalType('set of enum(LEFT, CENTER, RIGHT, TOP, BOTTOM)', 'ECanvasTextAlign');
 
     addGlobalType('set of enum(ANTIALIASED, BOLD, ITALIC, UNDERLINE)', 'ECanvasFontStyle');
@@ -977,6 +979,8 @@ begin
     addGlobalFunc('procedure TCanvas.DrawPolygonArray(Polygons: TPolygonArray);', @_LapeCanvas_DrawPolygonArray);
     addGlobalFunc('procedure TCanvas.DrawCircleArray(Centers: TPointArray; Radius: Integer);', @_LapeCanvas_DrawCircleArray);
     addGlobalFunc('procedure TCanvas.DrawCrossArray(Points: TPointArray; Radius: Integer);', @_LapeCanvas_DrawCrossArray);
+
+    DumpSection := '';
   end;
 end;
 

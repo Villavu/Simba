@@ -110,12 +110,6 @@ type
     destructor Destroy; override;
   end;
 
-  TSimbaStringPair = record
-    Name: String;
-    Value: String;
-  end;
-  TSimbaStringPairList = specialize TSimbaList<TSimbaStringPair>;
-
   generic TSimbaStack<_T> = class(TObject)
   public type
     TArr = array of _T;

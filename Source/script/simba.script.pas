@@ -74,6 +74,7 @@ uses
   simba.env, simba.fs, simba.datetime,
   simba.target,
   simba.vartype_string,
+  simba.script_compiler_dump,
   simba.script_pluginloader,
   simba.script_imports;
 
@@ -233,24 +234,13 @@ begin
 end;
 
 procedure TSimbaScript.Dump(FileName: String);
-var
-  I: Integer;
 begin
-  FCompiler := TScriptCompiler.CreateDump();
+  FCompiler := TScriptCompilerDump.Create();
 
   AddSimbaInternalMethods(Self);
   AddSimbaImports(Self);
 
-  with TStringList.Create() do
-  try
-    LineBreak := #0;
-    for I := 0 to FCompiler.Dump.Count - 1 do
-      Values[FCompiler.Dump[I].Name] := Values[FCompiler.Dump[I].Name] + FCompiler.Dump[I].Value + LineEnding;
-
-    SaveToFile(FileName);
-  finally
-    Free();
-  end;
+  TScriptCompilerDump(FCompiler).SaveToFile(FileName);
 end;
 
 constructor TSimbaScript.Create;

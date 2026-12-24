@@ -253,7 +253,7 @@ begin
   begin
     //DumpSection := 'KDPointTree';
 
-    addGlobalType('record Split: TPoint; L, R: Integer; idden: Boolean; end;', 'TKDPointNode');
+    addGlobalType('record Split: TPoint; L, R: Integer; Hidden: Boolean; end;', 'TKDPointNode');
     addGlobalType('record Data: array of TKDPointNode; Size: Integer; end;', 'TKDPointTree');
 
     addGlobalFunc('function TKDPointTree.Create(TPA: TPointArray): TKDPointTree; static;', @_LapeKDPointTreeCreate);

@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils,
   lpcompiler, lptypes, lpvartypes, lptree, lpffiwrappers, ffi,
-  simba.base, simba.containers;
+  simba.base;
 
 type
   TScriptCompiler = class(TLapeCompiler)
@@ -26,53 +26,23 @@ type
     end;
   protected
     FDumpSection: String;
-    FDump: TSimbaStringPairList;
-
-    procedure DumpCode(const Section, Code: String);
-    procedure DumpMethod(Str: String);
-    procedure DumpType(Name, Str: String);
-    procedure DumpVar(Name, Typ: String);
 
     procedure InitBaseFile; override;
     procedure InitBaseVariant; override;
     procedure InitBaseMath; override;
     procedure InitBaseString; override;
     procedure InitBaseDateTime; override;
-
-    function GetDumpSection: String;
   public
     constructor Create(Doc: String; FileName: String = ''); reintroduce;
-    constructor CreateDump;
-    destructor Destroy; override;
-
-    // Overrides for dumping
-    function addGlobalVar(Typ: lpString; Value: Pointer; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Typ: lpString; Value: lpString; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Typ: ELapeBaseType; Value: Pointer; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: Int32; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: UInt32; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: Int64; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: UInt64; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: Single; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: Double; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: AnsiString; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: UnicodeString; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: Variant; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalVar(Value: Pointer; AName: lpString): TLapeGlobalVar; override;
-    function addGlobalFunc(Header: lpString; Value: Pointer): TLapeGlobalVar; override;
-    function addGlobalFunc(Header: lpString; Value: Pointer; const Implicit: array of Pointer): TLapeGlobalVar; override;
-    function addGlobalType(Str: lpString; AName: lpString): TLapeType; override;
-    function addGlobalType(Typ: TLapeType; AName: lpString = ''; ACopy: Boolean = True): TLapeType; override;
-    function addCode(ACode: lpString; AFileName: lpString = ''): TLapeTree_Base; override;
 
     // Compiler addons
     procedure pushCode(Code: String);
     procedure addCode(Code: TStringArray; AFileName: lpString = ''); overload;
-    procedure addGlobalFunc(Header: lpString; Body: TStringArray); overload;
+    procedure addGlobalFunc(Header: lpString; Body: TStringArray); overload; virtual;
     function addGlobalFunc(Header: lpString; Value: Pointer; ABI: TFFIABI): TLapeGlobalVar; overload;
     function addGlobalType(Str: lpString; AName: lpString; ABI: TFFIABI): TLapeType; overload;
     function addGlobalType(Str: TStringArray; Name: String): TLapeType;  overload;
-    function addClass(Name, Parent: String; LazClassType: TClass): TLapeType;
+    function addClass(Name, Parent: String; LazClassType: TClass): TLapeType; virtual;
     function addClassConstructor(Obj, Params: lpString; Func: Pointer; IsOverload: Boolean = False): TLapeGlobalVar;
     procedure addProperty(Obj, Name, Typ: String; ReadFunc: Pointer; WriteFunc: Pointer = nil);
     procedure addPropertyIndexed(Obj, Name, Params, Typ: String; ReadFunc: Pointer; WriteFunc: Pointer = nil);
@@ -80,8 +50,8 @@ type
     function Compile: Boolean; override;
     procedure CallProc(ProcName: String);
 
-    property DumpSection: String read GetDumpSection write FDumpSection;
-    property Dump: TSimbaStringPairList read FDump;
+    // The function list section that following imports are listed in
+    property DumpSection: String read FDumpSection write FDumpSection;
   end;
 
 implementation
@@ -103,58 +73,6 @@ begin
     Result := Self
   else
     Result := inherited EvalRes(Op, Right);
-end;
-
-procedure TScriptCompiler.DumpCode(const Section, Code: String);
-var
-  Item: TSimbaStringPair;
-begin
-  Item.Name := Section;
-  Item.Value := Code;
-
-  FDump.Add(Item);
-end;
-
-procedure TScriptCompiler.DumpMethod(Str: String);
-begin
-  Str := Str.Trim();
-  if not Str.EndsWith(';') then
-    Str := Str + ';';
-  Str := Str + ' external;';
-
-  DumpCode(DumpSection, Str);
-end;
-
-procedure TScriptCompiler.DumpType(Name, Str: String);
-begin
-  if Name.StartsWith('!') then
-    Exit;
-  Str := 'type ' + Name + ' = ' + Str;
-  if not Str.EndsWith(';') then
-    Str := Str + ';';
-
-  DumpCode(DumpSection, Str);
-end;
-
-procedure TScriptCompiler.DumpVar(Name, Typ: String);
-var
-  Str: String;
-begin
-  if Name.StartsWith('!') then
-    Exit;
-  Str := 'var ' + Name + ': ' + Typ;
-  if not Str.EndsWith(';') then
-    Str := Str + ';';
-
-  DumpCode(DumpSection, Str);
-end;
-
-function TScriptCompiler.GetDumpSection: String;
-begin
-  if (FDumpSection = '') then
-    FDumpSection := '!Simba';
-
-  Result := FDumpSection;
 end;
 
 procedure TScriptCompiler.InitBaseFile;
@@ -349,254 +267,6 @@ begin
   inherited Create(Doc, FileName);
 end;
 
-constructor TScriptCompiler.CreateDump;
-
-  procedure AddBaseTypes;
-  const
-    Types: TStringArray = (
-      'UInt8', 'Int8', 'UInt16', 'Int16', 'UInt32', 'Int32', 'UInt64', 'Int64',
-      'Currency', 'Single', 'Double',
-      'Boolean', 'ByteBool', 'WordBool', 'LongBool',
-      'AnsiChar', 'WideChar',
-      'ShortString', 'AnsiString', 'WideString', 'UnicodeString',
-      'Variant',
-      'Pointer',
-      'String', 'Char',
-      'SizeInt', 'SizeUInt',
-      'NativeInt', 'NativeUInt',
-      'PtrInt', 'PtrUInt'
-    );
-  var
-    Typ: String;
-  begin
-    for Typ in Types do
-      DumpCode('Base', 'type ' + Typ + ' = ' + Typ + ';');
-  end;
-
-  procedure AddBaseMethods;
-  begin
-    DumpCode('Base', 'function GetMem(i: SizeInt): Pointer; external;');
-    DumpCode('Base', 'function AllocMem(i: SizeInt): Pointer; external;');
-    DumpCode('Base', 'procedure FreeMem(p: Pointer); external;');
-    DumpCode('Base', 'procedure ReallocMem(var p: Pointer; s: SizeInt); external;');
-    DumpCode('Base', 'procedure FillMem(var p; s: SizeInt; b: UInt8 = 0); external;');
-    DumpCode('Base', 'procedure Move(constref Src; var Dst; s: SizeInt); external;');
-    DumpCode('Base', 'function CompareMem(constref p1, p2; Length: SizeInt): Boolean; external;');
-    DumpCode('Base', 'function Assigned(constref p): Boolean; external;');
-    DumpCode('Base', 'function BitCount(constref Value; Size: UInt8): UInt32; external;');
-    DumpCode('Base', 'procedure RaiseException(Message: string); overload; external;');
-    DumpCode('Base', 'procedure RaiseException(Message: String; DocPos: Pointer); overload; external;');
-    DumpCode('Base', 'procedure UniqueString(var Str: AnsiString); overload; external;');
-    DumpCode('Base', 'procedure UniqueString(var Str: WideString); overload; external;');
-    DumpCode('Base', 'procedure UniqueString(var Str: UnicodeString); overload; external;');
-  end;
-
-  procedure AddInternalMethods;
-  begin
-    DumpCode('Base', 'procedure Delete(A: array; Index: Int32; Count: Int32 = Length(A)); external;');
-    DumpCode('Base', 'procedure Insert(Item: Anything; A: array; Index: Int32); external;');
-    DumpCode('Base', 'procedure Copy(A: array; Index: Int32 = 0; Count: Int32 = Length(A)); external;');
-    DumpCode('Base', 'procedure SetLength(A: array; Length: Int32); external;');
-    DumpCode('Base', 'function Low(A: array): Int32; external;');
-    DumpCode('Base', 'function High(A: array): Int32; external;');
-    DumpCode('Base', 'function Length(A: array): Int32; external;');
-    DumpCode('Base', 'procedure WriteLn(Args: Anything); external;');
-    DumpCode('Base', 'procedure Write(Args: Anything); external;');
-    DumpCode('Base', 'procedure Swap(var A, B: Anything); external;');
-    DumpCode('Base', 'function SizeOf(A: Anything): Int32; external;');
-    DumpCode('Base', 'function ToString(A: Anything): String; external;');
-    DumpCode('Base', 'function ToStr(A: Anything): String; external;');
-    DumpCode('Base', 'function Inc(var X: Ordinal; Amount: SizeInt = 1): Ordinal; external;');
-    DumpCode('Base', 'function Dec(var X: Ordinal; Amount: SizeInt = 1): Ordinal; external;');
-    DumpCode('Base', 'function Ord(X: Ordinal): Int32; external;');
-    DumpCode('Base', 'function SleepUntil(Condition: BoolExpr; Interval, Timeout: Int32): Boolean; external;');
-    DumpCode('Base', 'function Default(T: AnyType): AnyType; external;');
-    DumpCode('Base', 'procedure Sort(var A: array); overload; external;');
-    DumpCode('Base', 'procedure Sort(var A: array; Weights: array of Ordinal; LowToHigh: Boolean); overload; external;');
-    DumpCode('Base', 'procedure Sort(var A: array; CompareFunc: function(L, R: Anything): Int32); overload; external;');
-    DumpCode('Base', 'function Sorted(const A: array): array; overload; external;');
-    DumpCode('Base', 'function Sorted(const A: array; CompareFunc: function(L, R: Anything): Int32): array; overload; external;');
-    DumpCode('Base', 'function Sorted(const A: array; Weights: array of Ordinal; LowToHigh: Boolean): array; overload; external;');
-    DumpCode('Base', 'function Unique(const A: array): array; external;');
-    DumpCode('Base', 'procedure Reverse(var A: array); external;');
-    DumpCode('Base', 'function Reversed(const A: array): array; external;');
-    DumpCode('Base', 'function IndexOf(const Item: T; const A: array): Integer; external;');
-    DumpCode('Base', 'function IndicesOf(const Item: T; const A: array): TIntegerArray; external;');
-    DumpCode('Base', 'function Contains(const Item: T; const A: array): Boolean; external;');
-    DumpCode('Base', 'function RTTIFields(constref RecordTypeOrVar): TRTTIFields; external;');
-    DumpCode('Base', 'function GetExceptionLocationStr: String; external;');
-    DumpCode('Base', 'function GetExceptionMessage: String; external;');
-    DumpCode('Base', 'function GetScriptMethodName(Address: Pointer): String; external;');
-    DumpCode('Base', 'function DumpCallStack(Start: Integer = 0): String; external;');
-
-    DumpCode('Base', 'function TMap(KeyType: T; ValueType: V): TMap; external;');
-    DumpCode('Base', 'function TStringMap(ValueType: V): TStringMap; external;');
-    DumpCode('Base', 'function THeap(ValueType: V): THeap; external;');
-    DumpCode('Base', 'function TArrayBuffer(ValueType: V): TArrayBuffer; external;');
-  end;
-
-begin
-  FDump := TSimbaStringPairList.Create();
-
-  inherited Create('');
-
-  AddBaseTypes();
-  AddBaseMethods();
-  AddInternalMethods();
-end;
-
-destructor TScriptCompiler.Destroy;
-begin
-  if (FDump <> nil) then
-    FreeAndNil(FDump);
-
-  inherited Destroy;
-end;
-
-function TScriptCompiler.addGlobalVar(Typ: lpString; Value: Pointer; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, Typ);
-end;
-
-function TScriptCompiler.addGlobalVar(Typ: lpString; Value: lpString; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, Typ);
-end;
-
-function TScriptCompiler.addGlobalVar(Typ: ELapeBaseType; Value: Pointer; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, LapeTypeToString(Typ));
-end;
-
-function TScriptCompiler.addGlobalVar(Value: Int32; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'Int32');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: UInt32; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'UInt32');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: Int64; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'Int64');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: UInt64; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'UInt64');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: Single; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'Single');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: Double; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'Double');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: AnsiString; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'String');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: UnicodeString; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'UnicodeString');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: Variant; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'Variant');
-end;
-
-function TScriptCompiler.addGlobalVar(Value: Pointer; AName: lpString): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpVar(AName, 'Pointer');
-end;
-
-function TScriptCompiler.addGlobalFunc(Header: lpString; Value: Pointer): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpMethod(Header);
-end;
-
-function TScriptCompiler.addGlobalFunc(Header: lpString; Value: Pointer; const Implicit: array of Pointer): TLapeGlobalVar;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpMethod(Header);
-end;
-
-function TScriptCompiler.addGlobalType(Str: lpString; AName: lpString): TLapeType;
-begin
-  Result := inherited;
-
-  if (FDump <> nil) then
-    DumpType(AName, Str);
-end;
-
-function TScriptCompiler.addGlobalType(Typ: TLapeType; AName: lpString; ACopy: Boolean): TLapeType;
-begin
-  if (FDump <> nil) and (Typ <> nil) and (Typ.Name <> '') then
-    DumpType(AName, Typ.Name);
-
-  Result := inherited;
-end;
-
-function TScriptCompiler.addCode(ACode: lpString; AFileName: lpString): TLapeTree_Base;
-begin
-  if (FDump <> nil) and (AFileName <> '') and (not AFileName.StartsWith('!')) then
-    DumpCode(AFileName, ACode);
-
-  Result := inherited addCode(ACode, AFileName);
-end;
-
 procedure TScriptCompiler.pushCode(Code: String);
 begin
   Tokenizer.Push(Code);
@@ -656,14 +326,8 @@ begin
 end;
 
 procedure TScriptCompiler.addGlobalFunc(Header: lpString; Body: TStringArray);
-var
-  Decl: lpString;
 begin
-  Decl := Header + LineEnding + LineEnding.Join(Body);
-  inherited addCode(LapeDelayedFlags + Decl, '!' + Header);
-
-  if (FDump <> nil) then
-    DumpCode(DumpSection, Decl);
+  addCode(LapeDelayedFlags + Header + LineEnding + LineEnding.Join(Body), '!' + Header);
 end;
 
 destructor TScriptCompiler.TManagedImportClosure.Destroy;
@@ -726,9 +390,6 @@ begin
   TClassPointer(Result).ClassTyp := LazClassType;
 
   GlobalDeclarations.Add(Result);
-
-  if (FDump <> nil) then
-    DumpType(Name, 'type ' + Parent);
 end;
 
 function TScriptCompiler.Compile: Boolean;
