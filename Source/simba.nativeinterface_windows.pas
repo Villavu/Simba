@@ -16,15 +16,9 @@ uses
 type
   TSimbaNativeInterface_Windows = class(TSimbaNativeInterface)
   protected
-    FHasWaitableTimer: Boolean;
-    FWaitableTimer: THandle;
-
     procedure ApplyDPI(Window: TWindowHandle; var X1, Y1, X2, Y2: Integer);
     procedure RemoveDPI(Window: TWindowHandle; var X1, Y1, X2, Y2: Integer);
   public
-    constructor Create;
-    destructor Destroy; override;
-
     function GetWindowBounds(Window: TWindowHandle; out Bounds: TBox): Boolean; override;
     function GetWindowBounds(Window: TWindowHandle): TBox; override; overload;
     procedure SetWindowBounds(Window: TWindowHandle; Bounds: TBox); override;
@@ -114,27 +108,6 @@ const
   TIMER_QUERY_STATE  = $0001;
   TIMER_MODIFY_STATE = $0002;
   TIMER_ALL_ACCESS   = STANDARD_RIGHTS_REQUIRED or SYNCHRONIZE or TIMER_QUERY_STATE or TIMER_MODIFY_STATE;
-
-constructor TSimbaNativeInterface_Windows.Create;
-begin
-  FHasWaitableTimer := Assigned(CreateWaitableTimerExW);
-  if FHasWaitableTimer then
-  begin
-    FWaitableTimer := CreateWaitableTimerExW(nil, nil, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    if (FWaitableTimer = 0) then
-      FWaitableTimer := CreateWaitableTimerExW(nil, nil, 0, TIMER_ALL_ACCESS);
-
-    FHasWaitableTimer := FWaitableTimer <> 0;
-  end;
-end;
-
-destructor TSimbaNativeInterface_Windows.Destroy;
-begin
-  if FHasWaitableTimer then
-    CloseHandle(FWaitableTimer);
-
-  inherited Destroy();
-end;
 
 procedure TSimbaNativeInterface_Windows.ApplyDPI(Window: TWindowHandle; var X1, Y1, X2, Y2: Integer);
 var
@@ -877,6 +850,7 @@ procedure TSimbaNativeInterface_Windows.PreciseSleep(Milliseconds: Double);
 var
   Target: Double;
   Time: Int64;
+  Timer: THandle;
 begin
   if (Milliseconds <= 0) then
   begin
@@ -886,12 +860,18 @@ begin
 
   Target := HighResolutionTime() + Milliseconds;
 
-  if FHasWaitableTimer then
+  // One for each call, as threads can't share a timer
+  Timer := 0;
+  if Assigned(CreateWaitableTimerExW) then
+    Timer := CreateWaitableTimerExW(nil, nil, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+
+  if (Timer <> 0) then
   begin
-    Time := -Round(Milliseconds * 10000.0);
-    if (not SetWaitableTimer(FWaitableTimer, Time, 0, nil, nil, False)) or
-       (WaitForSingleObject(FWaitableTimer, INFINITE) <> WAIT_OBJECT_0) then
+    Time := -Round(Milliseconds * 10000.0); // in 100 ns units, negative is relative to now
+    if (not SetWaitableTimer(Timer, Time, 0, nil, nil, False)) or
+       (WaitForSingleObject(Timer, INFINITE) <> WAIT_OBJECT_0) then
       inherited PreciseSleep(Milliseconds); // fallback to normal sleep
+    CloseHandle(Timer);
   end else
     inherited PreciseSleep(Milliseconds);
 
