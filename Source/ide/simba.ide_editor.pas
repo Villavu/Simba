@@ -469,7 +469,8 @@ begin
   InRound := 0;
   InSquare := 0;
 
-  for I := X downto 1 do
+  I := X;
+  while (I > 0) do
   begin
     case Line[I] of
       ')': Inc(InRound);
@@ -495,6 +496,7 @@ begin
           Break;
       end;
     end;
+    Dec(I);
   end;
 
   Result := Copy(Line, I+1, X-I);

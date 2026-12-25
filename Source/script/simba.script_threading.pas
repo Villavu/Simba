@@ -108,7 +108,7 @@ end;
 
 procedure TSimbaScriptSpawnedThread.Execute;
 var
-  Thread: Pointer; // TThreadWrapper
+  Thread: Pointer = nil; // TThreadWrapper, which allocates if nil
 begin
   try
     RunMethod(FExecute, Pointer(FExecuteParams)^, Length(FExecuteParams));

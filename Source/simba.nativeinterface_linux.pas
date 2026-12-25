@@ -528,7 +528,7 @@ begin
   Code := VirtualKeyToNativeKeyCode(Key);
 
   SimbaXLib.XSync(False);
-  SimbaXLib.XQueryKeymap(CharArr32(Keys));
+  SimbaXLib.XQueryKeymap(Keys);
 
   Result := (Keys[Code shr 3] shr (Code and $07)) and $01 > 0;
 end;
@@ -790,6 +790,7 @@ function TSimbaNativeInterface_Linux.IsWindowVisible(Window: TWindowHandle): Boo
 var
   Attr: TXWindowAttributes;
 begin
+  Result := False;
   if (Window = 0) then
     Exit;
 

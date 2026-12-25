@@ -246,7 +246,8 @@ end;
 
 procedure EIOSTarget_MouseDown(Target: Pointer; Button: EMouseButton);
 var
-  X,Y: Integer;
+  X: Integer = 0;
+  Y: Integer = 0;
 begin
   with PEIOSTarget(Target)^ do
   begin
@@ -259,7 +260,8 @@ end;
 
 procedure EIOSTarget_MouseUp(Target: Pointer; Button: EMouseButton);
 var
-  X, Y: Integer;
+  X: Integer = 0;
+  Y: Integer = 0;
 begin
   with PEIOSTarget(Target)^ do
   begin
@@ -272,7 +274,8 @@ end;
 
 procedure EIOSTarget_MouseScroll(Target: Pointer; Scrolls: Integer);
 var
-  X, Y: Integer;
+  X: Integer = 0;
+  Y: Integer = 0;
 begin
   with PEIOSTarget(Target)^ do
   begin

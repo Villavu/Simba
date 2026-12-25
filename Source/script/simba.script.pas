@@ -78,8 +78,9 @@ uses
   simba.script_pluginloader,
   simba.script_imports;
 
-function TSimbaScript.{%H-}DoCompilerPreprocessorFunc(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean;
+function TSimbaScript.DoCompilerPreprocessorFunc(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean;
 begin
+  Result := True;
   Value := '';
 
   case Name of

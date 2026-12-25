@@ -207,7 +207,7 @@ type
     _XSetErrorHandler: function(para1: TXErrorHandler): TXErrorHandler; cdecl;
     _XStringToKeysym: function(para1: PChar): TKeySym; cdecl;
     _XMoveResizeWindow: function(ADisplay:PDisplay; AWindow:TWindow; AX:Integer; AY:Integer; AWidth:UInt32;AHeight:UInt32):Integer; cdecl;
-    _XQueryKeymap: function(Display: PDisplay; para2: CharArr32):Integer; cdecl;
+    _XQueryKeymap: function(Display: PDisplay; var para2: CharArr32):Integer; cdecl;
     _XGetWMName: function(Display: PDisplay; para2:TWindow; para3:PXTextProperty):TStatus; cdecl;
     _XFree: function(Data: Pointer):Integer; cdecl;
     _XGetClassHint: function(Display: PDisplay; para2:TWindow; para3:PXClassHint):TStatus; cdecl;
@@ -250,7 +250,7 @@ type
     function XGetWindowProperty(para2:TWindow; para3:TAtom; para4:SizeInt; para5:SizeInt; para6:Boolean; para7:TAtom; para8:PAtom; para9:PInteger; para10:Pculong; para11:Pculong; para12:PPcuchar): Boolean;
     function XStringToKeysym(para1: PChar): TKeySym;
     function XMoveResizeWindow(AWindow:TWindow; AX:Integer; AY:Integer; AWidth:UInt32;AHeight:UInt32):Integer;
-    function XQueryKeymap(para2: CharArr32):Integer;
+    function XQueryKeymap(var para2: CharArr32):Integer;
     function XGetWMName(para2:TWindow; para3:PXTextProperty):TStatus;
     function XFree(para1:pointer):Integer;
     function XGetClassHint(para2:TWindow; para3:PXClassHint):TStatus;
@@ -373,7 +373,7 @@ begin
   Result := _XMoveResizeWindow(Display, AWindow, AX, AY, AWidth, AHeight);
 end;
 
-function TSimbaXLib.XQueryKeymap(para2: CharArr32): Integer;
+function TSimbaXLib.XQueryKeymap(var para2: CharArr32): Integer;
 begin
   Result := _XQueryKeymap(Display, para2);
 end;
