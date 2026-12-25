@@ -22,19 +22,18 @@ type
 (*
 KDPointTree
 ===========
+
 A 2D version of a KDTree for TPoint datatype
 
-Note:
-  For more dimensions, and/or floating point values, along with category or
-  index reference see TKDTree.
+@note For more dimensions, and/or floating point values, along with category or
+index reference see TKDTree.
 *)
 
 (*
 TKDPointTree.Create
 -------------------
-```
 function TKDPointTree.Create(TPA: TPointArray): TKDPointTree; static;
-```
+
 Builds the KDTree.
 Time complexity average is O(n log n)
 *)
@@ -46,9 +45,7 @@ end;
 (*
 TKDPointTree.IndexOf
 --------------------
-```
 function TKDPointTree.IndexOf(P: TPoint): Integer;
-```
 
 Search and find the index for use in TKDPointTree.Data for a given point `p`
 
@@ -62,9 +59,7 @@ end;
 (*
 TKDPointTree.Find
 -----------------
-```
 function TKDPointTree.Find(P: TPoint): PSlackNode;
-```
 
 Search and find the given point `p`, returns a node, a pointer to the tree node.
 
@@ -78,9 +73,7 @@ end;
 (*
 TKDPointTree.Hide
 -----------------
-```
 procedure TKDPointTree.Hide(idx:Integer);
-```
 
 Hide the node (by index) so that queries will not return it.
 
@@ -94,9 +87,7 @@ end;
 (*
 TKDPointTree.Hide
 -----------------
-```
 function TKDPointTree.Hide(P: TPoint): Boolean; overload;
-```
 
 Hide the node (by TPoint) so that queries will not return it.
 
@@ -111,9 +102,7 @@ end;
 (*
 TKDPointTree.RawNearest
 -----------------------
-```
 function TKDPointTree.RawNearest(P: TPoint; NotEqual: Boolean = False): PSlackNode;
-```
 
 Returns the closest node to the point given.
 
@@ -128,9 +117,7 @@ end;
 (*
 TKDPointTree.Nearest
 --------------------
-```
 function TKDPointTree.Nearest(P: TPoint; NotEqual :Boolean = False): TPoint;
-```
 
 Returns the closest point to the point given.
 
@@ -145,11 +132,9 @@ end;
 (*
 TKDPointTree.RawKNearest
 ------------------------
-```
 function TKDPointTree.RawKNearest(P: TPoint; k:Integer; NotEqual: Boolean = False): TSlackRefArray;
-```
 
-Returns the **k** closest node to the point given.
+Returns the `k` closest node to the point given.
 
 Time complexity average is O(k * log n)
 *)
@@ -162,11 +147,9 @@ end;
 (*
 TKDPointTree.KNearest
 ---------------------
-```
 function TKDPointTree.KNearest(P: TPoint; k:Integer; NotEqual: Boolean = False): TPointArray;
-```
 
-Returns the **k** closest points to the point given.
+Returns the `k` closest points to the point given.
 
 Time complexity average is O(k * log n)
 *)
@@ -178,14 +161,12 @@ end;
 (*
 TKDPointTree.RangeQuery
 -----------------------
-```
 function TKDPointTree.RangeQuery(B:TBox; hide:Boolean = False): TPointArray;
-```
 
 Returns all the points that are within the given box.
 
 Time complexity average is O(k * log n)
-where **k** is the number of points returned
+where `k` is the number of points returned
 *)
 procedure _LapeKDPointTreeRangeQuery(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -196,14 +177,12 @@ end;
 (*
 TKDPointTree.RangeQueryEx
 -------------------------
-```
 function TKDPointTree.RangeQueryEx(query:TPoint; xRad,yRad:Double; hide: Boolean = False): TPointArray;
-```
 
-Returns all the points that are within the given range **xRad** and **yRad**.
+Returns all the points that are within the given range `xRad` and `yRad`.
 
 Time complexity average is O(k * log n)
-where **k** is the number of points returned
+where `k` is the number of points returned
 *)
 procedure _LapeKDPointTreeRangeQueryEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -214,14 +193,12 @@ end;
 (*
 TKDPointTree.RangeQueryEx
 -------------------------
-```
 function TKDPointTree.RangeQueryEx(query:TPoint; xmin,ymin,xmax,ymax: Double; hide: Boolean = False): TPointArray;
-```
 
 Returns all the points that are further away than xmin, and ymin, but closer than xmax, and ymax from the query.
 
 Time complexity average is O(k * log n)
-where **k** is the number of points returned
+where `k` is the number of points returned
 *)
 procedure _LapeKDPointTreeRangeQueryEx2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -231,9 +208,7 @@ end;
 (*
 TKDPointTree.Clusters
 ---------------------
-```
 function TKDPointTree.Clusters(xRad,yRad: Single): T2DPointArray;
-```
 
 Like TPA.Cluster, but acts on the points in the tree, and allows you to use floats for xRad, and yRad.
 This methods also exists in TKDTree and works in n dimensions.

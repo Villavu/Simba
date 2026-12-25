@@ -28,15 +28,14 @@ type
 (*
 File
 ====
+
 File, Path, Directory related methods.
 *)
 
 (*
 FileAppend
 ----------
-```
 function FileAppend(FileName: String; Text: String): Boolean;
-```
 *)
 procedure _LapeFileAppend(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -46,9 +45,7 @@ end;
 (*
 FileWrite
 ---------
-```
 function FileWrite(FileName: String; Text: String): Boolean;
-```
 *)
 procedure _LapeFileWrite(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -58,9 +55,7 @@ end;
 (*
 FileCopy
 --------
-```
 function FileCopy(SourceFileName, DestFileName: String; OverwriteIfExists: Boolean = True): Boolean;
-```
 *)
 procedure _LapeFileCopy(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -70,9 +65,7 @@ end;
 (*
 FileRename
 ----------
-```
 function FileRename(SourceFileName, DestFileName: String): Boolean;
-```
 *)
 procedure _LapeFileRename(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -82,9 +75,7 @@ end;
 (*
 FileDelete
 ----------
-```
 function FileDelete(FileName: String): Boolean;
-```
 *)
 procedure _LapeFileDelete(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -94,13 +85,9 @@ end;
 (*
 FileRead
 --------
-```
 function FileRead(FileName: String): String;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileRead(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -110,13 +97,9 @@ end;
 (*
 FileReadEx
 ----------
-```
 function FileReadEx(FileName: String; Start, Stop: Integer): String;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileReadEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -126,13 +109,9 @@ end;
 (*
 FileReadLines
 -------------
-```
 function FileReadLines(FileName: String): TStringArray;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileReadLines(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -142,13 +121,9 @@ end;
 (*
 FileReadBytes
 -------------
-```
 function FileReadBytes(FileName: String): TByteArray;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileReadBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -158,13 +133,9 @@ end;
 (*
 FileReadBytesEx
 ---------------
-```
 function FileReadBytesEx(FileName: String; Start, Stop: Integer): TByteArray;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileReadBytesEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -174,13 +145,9 @@ end;
 (*
 FileWriteBytes
 --------------
-```
 function FileWriteBytes(FileName: String; Bytes: TByteArray): Boolean;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileWriteBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -190,13 +157,9 @@ end;
 (*
 FileAppendBytes
 ---------------
-```
 function FileAppendBytes(FileName: String; Bytes: TByteArray): Boolean;
-```
 
-```{note}
-Other processes could modify the file while this function is being called.
-```
+@note Other processes could modify the file while this function is being called.
 *)
 procedure _LapeFileAppendBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -206,9 +169,7 @@ end;
 (*
 FileCreate
 ----------
-```
 function FileCreate(FileName: String): Boolean;
-```
 *)
 procedure _LapeFileCreate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -218,9 +179,7 @@ end;
 (*
 FileExists
 ----------
-```
 function FileExists(FileName: String): Boolean;
-```
 *)
 procedure _LapeFileExists(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -230,9 +189,7 @@ end;
 (*
 FileCreationTime
 ----------------
-```
 function FileCreationTime(FileName: String): TDateTime;
-```
 *)
 procedure _LapeFileCreationTime(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -242,9 +199,7 @@ end;
 (*
 FileLastWriteTime
 -----------------
-```
 function FileLastWriteTime(FileName: String): TDateTime;
-```
 *)
 procedure _LapeFileLastWriteTime(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -254,9 +209,7 @@ end;
 (*
 FileSize
 --------
-```
 function FileSize(FileName: String): Int64;
-```
 *)
 procedure _LapeFileSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -266,9 +219,7 @@ end;
 (*
 FileSizeInMegaBytes
 -------------------
-```
 function FileSizeInMegaBytes(FileName: String): Single;
-```
 *)
 procedure _LapeFileSizeInMegaBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -278,9 +229,7 @@ end;
 (*
 PathExists
 ----------
-```
 function PathExists(Path: String): Boolean;
-```
 *)
 procedure _LapePathExists(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -290,9 +239,7 @@ end;
 (*
 PathNormalize
 -------------
-```
 function PathNormalize(Path: String): String;
-```
 *)
 procedure _LapePathNormalize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -302,9 +249,7 @@ end;
 (*
 PathIsFile
 ----------
-```
 function PathIsFile(Path: String): Boolean;
-```
 *)
 procedure _LapePathIsFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -314,9 +259,7 @@ end;
 (*
 PathIsDirectory
 ---------------
-```
 function PathIsDirectory(Path: String): Boolean;
-```
 *)
 procedure _LapePathIsDirectory(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -326,9 +269,7 @@ end;
 (*
 PathExtractName
 ---------------
-```
 function PathExtractName(Path: String): String;
-```
 *)
 procedure _LapePathExtractName(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -338,9 +279,7 @@ end;
 (*
 PathExtractNameWithoutExt
 -------------------------
-```
 function PathExtractNameWithoutExt(Path: String): String;
-```
 *)
 procedure _LapePathExtractNameWithoutExt(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -350,9 +289,7 @@ end;
 (*
 PathExtractExt
 --------------
-```
 function PathExtractExt(Path: String): String;
-```
 *)
 procedure _LapePathExtractExt(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -362,9 +299,7 @@ end;
 (*
 PathExtractDir
 --------------
-```
 function PathExtractDir(Path: String): String;
-```
 *)
 procedure _LapePathExtractDir(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -374,9 +309,7 @@ end;
 (*
 PathJoin
 --------
-```
 function PathJoin(Paths: TStringArray): String;
-```
 *)
 procedure _LapePathJoin(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -386,9 +319,7 @@ end;
 (*
 PathSetSeperators
 -----------------
-```
 function PathSetSeperators(Path: String): String;
-```
 *)
 procedure _LapePathSetSeperators(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -398,9 +329,7 @@ end;
 (*
 PathExcludeTrailingSep
 ----------------------
-```
 function PathExcludeTrailingSep(Path: String): String;
-```
 *)
 procedure _LapePathExcludeTrailingSep(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -410,9 +339,7 @@ end;
 (*
 PathIncludeTrailingSep
 ----------------------
-```
 function PathIncludeTrailingSep(Path: String): String;
-```
 *)
 procedure _LapePathIncludeTrailingSep(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -422,9 +349,7 @@ end;
 (*
 PathExcludeLeadingSep
 ---------------------
-```
 function PathExcludeLeadingSep(Path: String): String;
-```
 *)
 procedure _LapePathExcludeLeadingSep(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -434,9 +359,7 @@ end;
 (*
 PathIncludeLeadingSep
 ---------------------
-```
 function PathIncludeLeadingSep(Path: String): String;
-```
 *)
 procedure _LapePathIncludeLeadingSep(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -446,9 +369,7 @@ end;
 (*
 PathExtractRelative
 -------------------
-```
 function PathExtractRelative(BasePath, DestPath: String): String;
-```
 *)
 procedure _LapePathExtractRelative(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -458,9 +379,7 @@ end;
 (*
 PathChangeExt
 -------------
-```
 function PathChangeExt(Path, NewExt: String): String;
-```
 *)
 procedure _LapePathChangeExt(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -469,10 +388,8 @@ end;
 
 (*
 PathIsInDir
--------------
-```
+-----------
 function PathIsInDir(Path, Directory: String): Boolean;
-```
 *)
 procedure _LapePathIsInDir(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -482,9 +399,7 @@ end;
 (*
 DirList
 -------
-```
 function DirList(Path: String; Recursive: Boolean = False): TStringArray;
-```
 *)
 procedure _LapeDirList(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -494,9 +409,7 @@ end;
 (*
 DirSearch
 ---------
-```
 function DirSearch(Path: String; Mask: String; Recursive: Boolean = False): TStringArray;
-```
 *)
 procedure _LapeDirSearch(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -506,9 +419,7 @@ end;
 (*
 DirCreate
 ---------
-```
 function DirCreate(Path: String): Boolean;
-```
 *)
 procedure _LapeDirCreate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -518,9 +429,7 @@ end;
 (*
 DirDelete
 ---------
-```
 function DirDelete(Path: String; OnlyChildren: Boolean): Boolean;
-```
 *)
 procedure _LapeDirDelete(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -530,9 +439,7 @@ end;
 (*
 DirExists
 ---------
-```
 function DirExists(Path: String): Boolean;
-```
 *)
 procedure _LapeDirExists(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -542,9 +449,7 @@ end;
 (*
 DirParent
 ---------
-```
 function DirParent(Path: String): String;
-```
 *)
 procedure _LapeDirParent(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -554,9 +459,7 @@ end;
 (*
 DirIsEmpty
 ----------
-```
 function DirIsEmpty(Path: String): Boolean;
-```
 *)
 procedure _LapeDirIsEmpty(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -566,9 +469,7 @@ end;
 (*
 DirSize
 -------
-```
 function DirSize(Path: String): Int64;
-```
 *)
 procedure _LapeDirSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -578,9 +479,7 @@ end;
 (*
 DirSizeInMegaBytes
 ------------------
-```
 function DirSizeInMegaBytes(Path: String): Single;
-```
 *)
 procedure _LapeDirSizeInMegaBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -590,9 +489,7 @@ end;
 (*
 INIFileWrite
 ------------
-```
 function INIFileWrite(FileName: String; Section, Key, Value: String): Boolean
-```
 *)
 procedure _LapeINIFileWrite(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -602,9 +499,8 @@ end;
 (*
 INIFileRead
 -----------
-```
 function INIFileRead(FileName: String; Section, Key, DefaultValue: String): String
-```
+
 Returns `DefaultValue` if the key isn't there.
 *)
 procedure _LapeINIFileRead(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -615,9 +511,7 @@ end;
 (*
 INIFileDelete
 -------------
-```
 function INIFileDelete(FileName: String; Section, Key: String): Boolean
-```
 *)
 procedure _LapeINIFileDelete(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -627,9 +521,7 @@ end;
 (*
 INIFileKeys
 -----------
-```
 function INIFileKeys(FileName: String; Section: String): TStringArray
-```
 *)
 procedure _LapeINIFileKeys(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -639,9 +531,7 @@ end;
 (*
 INIFileSections
 ---------------
-```
 function INIFileSections(FileName: String): TStringArray
-```
 *)
 procedure _LapeINIFileSections(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -651,6 +541,7 @@ end;
 (*
 TZipFile
 --------
+
 Example:
 ```
 var
@@ -678,17 +569,14 @@ end;
 (*
 TZipProgressEvent
 -----------------
-```
 type TZipProgressEvent = procedure(Sender: TZipFile; EntryName: String; Done, Total: Int64) of object;
-```
 *)
 
 (*
 TZipFile.Create
 ---------------
-```
 function TZipFile.Construct: TZipFile; static;
-```
+
 Constructs a empty zip file.
 *)
 
@@ -707,9 +595,8 @@ end;
 (*
 TZipFile.Load
 -------------
-```
 procedure TZipFile.Load(FileName: String);
-```
+
 Reads the zip `FileName` and all of entries.
 Raises if `FileName` does not exist.
 *)
@@ -721,9 +608,8 @@ end;
 (*
 TZipFile.Save
 -------------
-```
 procedure TZipFile.Save(FileName: String);
-```
+
 Saves the zip file to `FileName`
 *)
 procedure _LapeZipFile_Save(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -734,9 +620,8 @@ end;
 (*
 TZipFile.ExtractBytes
 ---------------------
-```
 function TZipFile.ExtractBytes(EntryName: String): TByteArray;
-```
+
 Returns the (uncompressed) bytes of the entry.
 *)
 procedure _LapeZipFile_ExtractBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -747,9 +632,8 @@ end;
 (*
 TZipFile.ExtractFile
 --------------------
-```
 procedure TZipFile.ExtractFile(EntryName, FileName: String);
-```
+
 Extracts the entry to `FileName`.
 *)
 procedure _LapeZipFile_ExtractFile(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -760,9 +644,8 @@ end;
 (*
 TZipFile.ExtractAll
 -------------------
-```
 procedure TZipFile.ExtractAll(DestDir: String);
-```
+
 Extracts the entire zip into `DestDir`.
 *)
 procedure _LapeZipFile_ExtractAll(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -773,9 +656,8 @@ end;
 (*
 TZipFile.AddBytes
 -----------------
-```
 procedure TZipFile.AddBytes(Data: TByteArray; EntryName: String);
-```
+
 Adds `Data` as `EntryName`, replacing an entry of that name if exists.
 *)
 procedure _LapeZipFile_AddBytes(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -786,9 +668,8 @@ end;
 (*
 TZipFile.AddFile
 ----------------
-```
 procedure TZipFile.AddFile(FileName: String; EntryName: String = '');
-```
+
 Adds the file `FileName` as `EntryName`, or as its own name if `EntryName` is empty, replacing an entry of that name.
 *)
 procedure _LapeZipFile_AddFile(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -799,9 +680,8 @@ end;
 (*
 TZipFile.ToString
 -----------------
-```
 function TZipFile.ToString: String;
-```
+
 The count, then each entry's name on a line of its own.
 *)
 procedure _LapeZipFile_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -812,9 +692,8 @@ end;
 (*
 TZipFile.Count
 --------------
-```
 property TZipFile.Count: Integer;
-```
+
 Total number of entires the zip contains.
 *)
 procedure _LapeZipFile_Count_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -825,9 +704,8 @@ end;
 (*
 TZipFile.Entries
 ----------------
-```
 property TZipFile.Entries: TZipEntryArray;
-```
+
 Every entry in the zip.
 *)
 procedure _LapeZipFile_Entries_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -838,10 +716,9 @@ end;
 (*
 TZipFile.OnExtractProgress
 --------------------------
-```
 property TZipFile.OnExtractProgress: TZipProgressEvent;
 property TZipFile.OnExtractProgress(Value: TZipProgressEvent);
-```
+
 Extract progress callback.
 *)
 procedure _LapeZipFile_OnExtractProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -857,10 +734,9 @@ end;
 (*
 TZipFile.OnCompressProgress
 ---------------------------
-```
 property TZipFile.OnCompressProgress: TZipProgressEvent;
 property TZipFile.OnCompressProgress(Value: TZipProgressEvent);
-```
+
 Compress progress callback.
 *)
 procedure _LapeZipFile_OnCompressProgress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -876,9 +752,7 @@ end;
 (*
 GetUserDir
 ----------
-```
 function GetUserDir: String;
-```
 *)
 procedure _LapeGetUserDir(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -888,9 +762,7 @@ end;
 (*
 GetTempDir
 ----------
-```
 function GetTempDir: String;
-```
 *)
 procedure _LapeGetTempDir(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -900,9 +772,7 @@ end;
 (*
 GetTempFileName
 ---------------
-```
 function GetTempFileName: String;
-```
 *)
 procedure _LapeGetTempFileName(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

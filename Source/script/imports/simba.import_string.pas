@@ -19,15 +19,14 @@ uses
 (*
 String
 ======
+
 String methods
 *)
 
 (*
 String.SetLength
 ----------------
-```
 procedure String.SetLength(NewLength: Integer);
-```
 *)
 procedure _LapeString_SetLength(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -37,9 +36,7 @@ end;
 (*
 String.Length
 -------------
-```
 property String.Length: Integer;
-```
 *)
 procedure _LapeString_Length(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -49,9 +46,7 @@ end;
 (*
 String.High
 -----------
-```
 property String.Low: Integer;
-```
 *)
 procedure _LapeString_Low(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -61,9 +56,7 @@ end;
 (*
 String.High
 -----------
-```
 property String.High: Integer;
-```
 *)
 procedure _LapeString_High(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -73,9 +66,7 @@ end;
 (*
 String.Pop
 ----------
-```
 property String.Pop: Char;
-```
 *)
 procedure _LapeString_Pop(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -94,9 +85,7 @@ end;
 (*
 String.First
 ------------
-```
 property String.First: Char;
-```
 *)
 procedure _LapeString_First(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -114,9 +103,7 @@ end;
 (*
 String.Last
 -----------
-```
 property String.Last: Char;
-```
 *)
 procedure _LapeString_Last(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -134,9 +121,7 @@ end;
 (*
 String.Before
 -------------
-```
 function String.Before(Value: String): String;
-```
 *)
 procedure _LapeString_Before(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -146,9 +131,7 @@ end;
 (*
 String.After
 ------------
-```
 function String.After(Value: String): String;
-```
 *)
 procedure _LapeString_After(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -158,9 +141,7 @@ end;
 (*
 String.StartsWith
 -----------------
-```
 function String.StartsWith(Value: String; CaseSensitive: Boolean = True): Boolean;
-```
 *)
 procedure _LapeString_StartsWith(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -170,9 +151,7 @@ end;
 (*
 String.Equals
 -------------
-```
 function String.EqualsIgnoreCase(Other: String; CaseSensitive: Boolean = True): Boolean;
-```
 *)
 procedure _LapeString_Equals(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -182,9 +161,7 @@ end;
 (*
 String.Compare
 --------------
-```
 function String.Compare(Other: String): Integer;
-```
 *)
 procedure _LapeString_Compare(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -194,9 +171,7 @@ end;
 (*
 String.Similarity
 -----------------
-```
 function String.Similarity(Other: String): Double;
-```
 *)
 procedure _LapeString_Similarity(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -206,9 +181,7 @@ end;
 (*
 String.EndsWith
 ---------------
-```
 function String.EndsWith(Value: String; CaseSensitive: Boolean = True): Boolean;
-```
 *)
 procedure _LapeString_EndsWith(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -218,9 +191,7 @@ end;
 (*
 String.IsUpper
 --------------
-```
 property String.IsUpper(): Boolean;
-```
 *)
 procedure _LapeString_IsUpper(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -230,9 +201,7 @@ end;
 (*
 String.IsLower
 --------------
-```
 property String.IsLower: Boolean;
-```
 *)
 procedure _LapeString_IsLower(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -242,9 +211,7 @@ end;
 (*
 String.ToUpper
 --------------
-```
 function String.ToUpper: String;
-```
 *)
 procedure _LapeString_ToUpper(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -254,9 +221,7 @@ end;
 (*
 String.ToLower
 --------------
-```
 function String.ToLower: String;
-```
 *)
 procedure _LapeString_ToLower(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -266,9 +231,7 @@ end;
 (*
 String.Capitalize
 -----------------
-```
 function String.Capitalize(): String;
-```
 *)
 procedure _LapeString_Capitalize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -278,9 +241,7 @@ end;
 (*
 String.CapitalizeWords
 ----------------------
-```
 function String.CapitalizeWords: String;
-```
 *)
 procedure _LapeString_CapitalizeWords(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -290,9 +251,7 @@ end;
 (*
 String.SwapCase
 ---------------
-```
 function String.SwapCase(): String;
-```
 *)
 procedure _LapeString_SwapCase(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -302,9 +261,7 @@ end;
 (*
 String.Join
 -----------
-```
 function String.Join(Values: TStringArray): String;
-```
 *)
 procedure _LapeString_Join(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -314,9 +271,7 @@ end;
 (*
 String.Split
 ------------
-```
 function String.Split(Seperator: String; ExcludeEmpty: Boolean = True): TStringArray;
-```
 *)
 procedure _LapeString_Split(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -326,9 +281,7 @@ end;
 (*
 String.SplitLines
 -----------------
-```
 function String.SplitLines: TStringArray;
-```
 *)
 procedure _LapeString_SplitLines(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -338,9 +291,7 @@ end;
 (*
 String.PadLeft
 --------------
-```
 function String.PadLeft(Count: Integer; PaddingChar: Char = #32): String;
-```
 *)
 procedure _LapeString_PadLeft(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -350,9 +301,7 @@ end;
 (*
 String.PadRight
 ---------------
-```
 function String.PadRight(Count: Integer; PaddingChar: Char = #32): String;
-```
 *)
 procedure _LapeString_PadRight(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -362,9 +311,7 @@ end;
 (*
 String.PadCenter
 ----------------
-```
 function String.PadCenter(Count: Integer; PaddingChar: Char = #32): String;
-```
 *)
 procedure _LapeString_PadCenter(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -374,9 +321,7 @@ end;
 (*
 String.Partition
 ----------------
-```
 function String.Partition(Value: String): TStringArray;
-```
 *)
 procedure _LapeString_Partition(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -386,9 +331,7 @@ end;
 (*
 String.Replace
 --------------
-```
 function String.Replace(OldValue: String; NewValue: String; CaseSensitive: Boolean = True): String;
-```
 *)
 procedure _LapeString_Replace(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -398,9 +341,7 @@ end;
 (*
 String.Trim
 -----------
-```
 function String.Trim: String;
-```
 *)
 procedure _LapeString_Trim(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -410,9 +351,7 @@ end;
 (*
 String.TrimLeft
 ---------------
-```
 function String.TrimLeft: String;
-```
 *)
 procedure _LapeString_TrimLeft(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -422,9 +361,7 @@ end;
 (*
 String.TrimRight
 ----------------
-```
 function String.TrimRight: String;
-```
 *)
 procedure _LapeString_TrimRight(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -434,9 +371,7 @@ end;
 (*
 String.Trim
 -----------
-```
 function String.Trim(TrimChars: array of Char): String;
-```
 *)
 procedure _LapeString_TrimEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 type
@@ -448,9 +383,7 @@ end;
 (*
 String.TrimLeft
 ---------------
-```
 function String.TrimLeft(TrimChars: array of Char): String;
-```
 *)
 procedure _LapeString_TrimLeftEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 type
@@ -462,9 +395,7 @@ end;
 (*
 String.TrimRight
 ----------------
-```
 function String.TrimRight(TrimChars: array of Char): String;
-```
 *)
 procedure _LapeString_TrimRightEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 type
@@ -476,9 +407,7 @@ end;
 (*
 String.RegExprSplit
 -------------------
-```
 function String.RegExprSplit(Pattern: String): TStringArray;
-```
 *)
 procedure _LapeString_RegExprSplit(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -488,9 +417,7 @@ end;
 (*
 String.RegExprFind
 ------------------
-```
 function String.RegExprFind(Pattern: String): TRegExprMatch;
-```
 *)
 procedure _LapeString_RegExprFind(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -500,9 +427,7 @@ end;
 (*
 String.RegExprFindAll
 ---------------------
-```
 function String.RegExprFindAll(Pattern: String): TRegExprMatchArray;
-```
 *)
 procedure _LapeString_RegExprFindAll(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -512,9 +437,7 @@ end;
 (*
 String.RegExprExists
 --------------------
-```
 function String.RegExprExists(Pattern: String): Boolean;
-```
 *)
 procedure _LapeString_RegExprExists(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -524,9 +447,7 @@ end;
 (*
 String.IndexOf
 --------------
-```
 function String.IndexOf(Value: String): Integer;
-```
 *)
 procedure _LapeString_IndexOf(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -536,9 +457,7 @@ end;
 (*
 String.IndexOf
 --------------
-```
 function String.IndexOf(Value: String; Offset: Integer): Integer;
-```
 *)
 procedure _LapeString_IndexOfEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -548,9 +467,7 @@ end;
 (*
 String.LastIndexOf
 ------------------
-```
 function String.LastIndexOf(Value: String): Integer;
-```
 *)
 procedure _LapeString_LastIndexOf(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -560,9 +477,7 @@ end;
 (*
 String.LastIndexOf
 ------------------
-```
 function String.LastIndexOf(Value: String; Offset: Integer): Integer;
-```
 *)
 procedure _LapeString_LastIndexOfEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -572,9 +487,7 @@ end;
 (*
 String.IndicesOf
 ----------------
-```
 function String.IndicesOf(Value: String): TIntegerArray;
-```
 *)
 procedure _LapeString_IndicesOf(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -584,9 +497,7 @@ end;
 (*
 String.IndicesOf
 ----------------
-```
 function String.IndicesOf(Value: String; Offset: Integer): TIntegerArray;
-```
 *)
 procedure _LapeString_IndicesOfEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -596,9 +507,7 @@ end;
 (*
 String.Between
 --------------
-```
 function String.Between(S1, S2: String): String;
-```
 *)
 procedure _LapeString_Between(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -608,9 +517,7 @@ end;
 (*
 String.BetweenAll
 -----------------
-```
 function String.BetweenAll(S1, S2: String): TStringArray;
-```
 *)
 procedure _LapeString_BetweenAll(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -620,9 +527,7 @@ end;
 (*
 String.Extract
 --------------
-```
 function String.Extract(Chars: array of Char): String;
-```
 *)
 procedure _LapeString_Extract(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 type
@@ -634,9 +539,7 @@ end;
 (*
 String.ExtractInteger
 ---------------------
-```
 function String.ExtractInteger(Default: Int64 = -1): Int64;
-```
 *)
 procedure _LapeString_ExtractInteger(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -646,9 +549,7 @@ end;
 (*
 String.ExtractFloat
 -------------------
-```
 function String.ExtractFloat(Default: Double = -1): Double;
-```
 *)
 procedure _LapeString_ExtractFloat(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -658,9 +559,8 @@ end;
 (*
 String.ExtractNumbers
 ---------------------
-```
 function String.ExtractNumbers(): TStringArray;
-```
+
 Extract all the numbers found in the string.
 The result is a an array of strings, where each string contains a number
 extracted from the string. You can now use .ToFloat or .ToInt on it.
@@ -673,9 +573,7 @@ end;
 (*
 String.IsAlpha
 --------------
-```
 property String.IsAlpha: Boolean;
-```
 *)
 procedure _LapeString_IsAlpha(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -685,9 +583,7 @@ end;
 (*
 String.IsAlphaNum
 -----------------
-```
 property String.IsAlphaNum: Boolean;
-```
 *)
 procedure _LapeString_IsAlphaNum(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -697,9 +593,7 @@ end;
 (*
 String.IsNumeric
 ----------------
-```
 property String.IsNumeric: Boolean;
-```
 *)
 procedure _LapeString_IsNumeric(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -709,9 +603,7 @@ end;
 (*
 String.IsInteger
 ----------------
-```
 property String.IsInteger: Boolean;
-```
 *)
 procedure _LapeString_IsInteger(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -721,9 +613,7 @@ end;
 (*
 String.IsFloat
 --------------
-```
 property String.IsFloat: Boolean;
-```
 *)
 procedure _LapeString_IsFloat(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -733,9 +623,7 @@ end;
 (*
 String.Insert
 -------------
-```
 procedure String.Insert(Value: String; Index: Integer);
-```
 *)
 procedure _LapeString_Insert(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -745,9 +633,7 @@ end;
 (*
 String.DeleteIndex
 ------------------
-```
 function String.DeleteIndex(Index: Integer): Char;
-```
 *)
 procedure _LapeString_DeleteIndex(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -757,9 +643,7 @@ end;
 (*
 String.DeleteRange
 ------------------
-```
 procedure String.DeleteRange(StartIndex, EndIndex: Integer);
-```
 *)
 procedure _LapeString_DeleteRange(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -769,9 +653,7 @@ end;
 (*
 String.Copy
 -----------
-```
 function String.Copy: String;
-```
 *)
 procedure _LapeString_Copy(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -781,9 +663,7 @@ end;
 (*
 String.CopyRange
 ----------------
-```
 function String.CopyRange(StartIndex, EndIndex: Integer): String;
-```
 *)
 procedure _LapeString_CopyRange(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -793,9 +673,7 @@ end;
 (*
 String.Count
 ------------
-```
 function String.Count(Value: String): Integer;
-```
 *)
 procedure _LapeString_Count(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -805,9 +683,7 @@ end;
 (*
 String.Contains
 ---------------
-```
 function String.Contains(Value: String; CaseSensitive: Boolean): Boolean;
-```
 *)
 procedure _LapeString_Contains(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -817,9 +693,7 @@ end;
 (*
 String.ContainsAny
 ------------------
-```
 function String.ContainsAny(Values: TStringArray; CaseSensitive: Boolean = True): Boolean;
-```
 *)
 procedure _LapeString_ContainsAny(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -829,9 +703,7 @@ end;
 (*
 String.Format
 -------------
-```
 function String.Format(Args: TVariantArray): String;
-```
 *)
 procedure _LapeString_Format(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 type
@@ -845,9 +717,7 @@ end;
 (*
 String.ToBytes
 --------------
-```
 function String.ToBytes: TByteArray;
-```
 *)
 procedure _LapeString_ToBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -857,9 +727,7 @@ end;
 (*
 String.ToBoolean
 ----------------
-```
 function String.ToBoolean: Boolean;
-```
 *)
 procedure _LapeString_ToBoolean(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -869,9 +737,7 @@ end;
 (*
 String.ToBoolean
 ----------------
-```
 function String.ToBoolean(Default: Boolean): Boolean;
-```
 *)
 procedure _LapeString_ToBooleanDef(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -881,9 +747,7 @@ end;
 (*
 String.ToInt
 ------------
-```
 function String.ToInt: Int64;
-```
 *)
 procedure _LapeString_ToInt(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -893,9 +757,7 @@ end;
 (*
 String.ToInt
 ------------
-```
 function String.ToInt(Default: Int64): Int64;
-```
 *)
 procedure _LapeString_ToIntDef(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -905,9 +767,7 @@ end;
 (*
 String.ToFloat
 --------------
-```
 function String.ToFloat: Double;
-```
 *)
 procedure _LapeString_ToFloat(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -917,9 +777,7 @@ end;
 (*
 String.ToFloat
 --------------
-```
 function String.ToFloat(Default: Double): Double;
-```
 *)
 procedure _LapeString_ToFloatDef(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -929,9 +787,7 @@ end;
 (*
 String.ToDateTime
 -----------------
-```
 function String.ToDateTime(Fmt: String; Def: TDateTime): TDateTime;
-```
 *)
 procedure _LapeString_ToDateTime(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -943,9 +799,7 @@ end;
 (*
 Char.IsAlpha
 ------------
-```
 property Char.IsAlpha: Boolean;
-```
 *)
 procedure _LapeChar_IsAlpha(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -955,9 +809,7 @@ end;
 (*
 Char.IsAlphaNum
 ---------------
-```
 property Char.IsAlphaNum: Boolean;
-```
 *)
 procedure _LapeChar_IsAlphaNum(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -967,9 +819,7 @@ end;
 (*
 Char.IsNumeric
 --------------
-```
 property Char.IsNumeric: Boolean;
-```
 *)
 procedure _LapeChar_IsNumeric(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -979,9 +829,7 @@ end;
 (*
 Char.IsUpper
 ------------
-```
 property Char.IsUpper: Boolean;
-```
 *)
 procedure _LapeChar_IsUpper(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -991,9 +839,7 @@ end;
 (*
 Char.IsLower
 ------------
-```
 property Char.IsLower: Boolean;
-```
 *)
 procedure _LapeChar_IsLower(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1003,9 +849,7 @@ end;
 (*
 Char.ToUpper
 ------------
-```
 function Char.ToUpper: String;
-```
 *)
 procedure _LapeChar_ToUpper(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1015,9 +859,7 @@ end;
 (*
 Char.ToLower
 ------------
-```
 function Char.ToLower: String;
-```
 *)
 procedure _LapeChar_ToLower(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1027,9 +869,7 @@ end;
 (*
 Char.Join
 ---------
-```
 function Char.Join(Values: TStringArray): String;
-```
 *)
 procedure _LapeChar_Join(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1039,9 +879,7 @@ end;
 (*
 TStringArray.Join
 -----------------
-```
 function TStringArray.Join(Glue: String): String;
-```
 *)
 procedure _LapeStringArray_Join(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

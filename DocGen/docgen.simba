@@ -1,0 +1,274 @@
+// Builds the docs into DocGen/build. Nothing else is needed, just run it.
+//
+// The pages are:
+//  - The .simbadoc files in PAGES_DIR. The index.simbadoc of a folder is its name, then the pages under it, each on its own line.
+//  - The (* *) comments of the source files in an index.simbadoc, such as in api/index.simbadoc
+//
+// How to write them is in pages/tutorials/Writing Docs.simbadoc
+//
+// Everything in STATIC_DIR is copied as it is. Images go in static/images.
+//
+// The script is:
+//  - TDocGen, here: finds the pages and writes them.
+//  - TBlock, docgen_block.simba: reads the text of a page.
+//  - TPage, docgen_page.simba: writes the html of a page.
+//  - THTML, docgen_html.simba: links and colored code.
+
+{$I docgen_html.simba}
+{$I docgen_block.simba}
+{$I docgen_page.simba}
+
+type
+  TDocGen = record
+    Pages: array of TPage; // in menu order
+    Output: String;        // the file being made, from Write
+
+    const NAME       = 'Simba';
+    const DOCGEN_DIR = {$MACRO DIR}; // the source files in an index.simbadoc are from here
+    const PAGES_DIR  = {$MACRO DIR} + 'pages/';
+    const STATIC_DIR = {$MACRO DIR} + 'static/';
+    const BUILD_DIR  = {$MACRO DIR} + 'build/';
+  end;
+
+function TDocGen.ReadPage(FileName: String): String;
+begin
+  if (not FileExists(FileName)) then
+    raise 'There is no file called ' + FileName;
+
+  Result := FileRead(FileName);
+  if (not Result.Contains(#10 + '===')) then
+    raise 'There is no name underlined with === in ' + FileName;
+end;
+
+// Name is the url without .html
+procedure TDocGen.AddPage(Page: TPage; Level: Integer; Name: String);
+begin
+  Page.Level := Level;
+  Page.Url   := Name + '.html';
+  Self.Pages += Page;
+end;
+
+// Adds the index.simbadoc of a folder, then the pages in it
+procedure TDocGen.AddIndex(Level: Integer; Dir: String);
+var
+  Index, Page: TPage;
+  Name: String;
+begin
+  Index := TPage.ParseIndex(Self.ReadPage(Self.PAGES_DIR + Dir + 'index.simbadoc'));
+  Self.AddPage(Index, Level, Dir + 'index');
+
+  for Name in Index.Children do
+    if Name.EndsWith('/index') then
+      Self.AddIndex(Level + 1, Dir + Name.Before('index'))
+    else if Name.EndsWith('.pas') or Name.EndsWith('.simba') then
+    begin
+      Page := TPage.ParseComments(Self.ReadPage(Self.DOCGEN_DIR + Name));
+      Self.AddPage(Page, Level + 1, Dir + Page.Title);
+    end else
+    begin
+      Page := TPage.Parse(Self.ReadPage(Self.PAGES_DIR + Dir + Name + '.simbadoc'));
+      Self.AddPage(Page, Level + 1, Dir + Name);
+    end;
+end;
+
+// The link of a @see
+function TDocGen.FindLink(Title: String): String;
+var
+  Page: TPage;
+begin
+  for Page in Self.Pages do
+    if (Page.Title = Title) then
+      Exit(Page.Link());
+
+  raise 'There is no page called ' + Title + ' to @see';
+end;
+
+procedure TDocGen.Write(Line: String);
+begin
+  Self.Output += Line + LINE_SEP;
+end;
+
+// The menu for a page, with the sections it is in open
+procedure TDocGen.WriteMenu(Current: TPage);
+var
+  Page: TPage;
+  Link: String;
+  Level: Integer = 1;
+begin
+  for Page in Copy(Self.Pages, 1) do // not the home page
+  begin
+    if (Page.Level < Level) then
+      Self.Write('</details>' * (Level - Page.Level));
+    Level := Page.Level;
+
+    if (Page.Url = Current.Url) then
+      Link := Page.Link('current')
+    else
+      Link := Page.Link();
+
+    if Page.Url.EndsWith('/index.html') then
+    begin
+      if Current.Url.StartsWith(Page.Url.Before('index.html')) then
+        Self.Write('<details open>')
+      else
+        Self.Write('<details>');
+      Self.Write('<summary>' + Link + '</summary>');
+      Inc(Level);
+    end else
+      Self.Write(Link);
+  end;
+  Self.Write('</details>' * (Level - 1));
+end;
+
+// The pages under one, and what is on them
+procedure TDocGen.WriteContents(Index: Integer);
+var
+  Page: TPage;
+  Heading: THeading;
+  Level: Integer;
+begin
+  Self.Write('<ul class="contents">');
+  for Page in Copy(Self.Pages, Index + 1) do
+  begin
+    Level := Page.Level - Self.Pages[Index].Level;
+    if (Level < 1) then
+      Break;
+
+    if (Level <= 2) then
+      Self.Write('<li class="level' + ToString(Level) + '">' + Page.Link() + '</li>');
+    if (Level = 1) and (Index > 0) then
+      for Heading in Page.Headings do
+        Self.Write('<li class="level2">' + THTML.Link('{root}' + Page.Url + '#' + Heading.ID, THTML.Escape(Heading.Title)) + '</li>');
+  end;
+  Self.Write('</ul>');
+end;
+
+procedure TDocGen.WritePage(Index: Integer);
+var
+  Page: TPage;
+  Heading: THeading;
+  Title: String;
+begin
+  Page := Self.Pages[Index];
+  for Title in Page.See do
+    Page.Body := Page.Body.Replace('{see ' + Title + '}', Self.FindLink(Title));
+
+  Self.Output := '';
+  Self.Write('<!doctype html>');
+  Self.Write('<html lang="en" data-root="{root}">');
+  Self.Write('<head>');
+  Self.Write('<meta charset="utf-8">');
+  Self.Write('<meta name="viewport" content="width=device-width, initial-scale=1">');
+  Self.Write('<title>' + THTML.Escape(Page.Title) + ' - ' + Self.NAME + '</title>');
+  Self.Write('<link rel="icon" href="{root}static/icon.ico">');
+  Self.Write('<link rel="stylesheet" href="{root}static/style.css">');
+  Self.Write('<script>document.documentElement.style.colorScheme = localStorage.getItem("theme") || "";</script>');
+  Self.Write('<script defer src="{root}static/search.js"></script>');
+  Self.Write('<script defer src="{root}static/docs.js"></script>');
+  if ('class="math"' in Page.Body) then
+    Self.Write('<script defer src="{root}static/mathjax.js"></script>'); // tex-svg.js of MathJax 3.2.2
+  Self.Write('</head>');
+  Self.Write('<body>');
+
+  // The bar at the top of a small screen
+  Self.Write('<header>');
+  Self.Write('<button id="open-menu" title="Menu">&#9776;</button>');
+  Self.Write('<a href="{root}index.html">' + Self.NAME + '</a>');
+  Self.Write('</header>');
+
+  Self.Write('<aside class="menu">');
+  Self.Write('<div>');
+  Self.Write('<a class="brand" href="{root}index.html">' + Self.NAME + '</a>');
+  Self.Write('<input id="search" type="search" placeholder="Search" autocomplete="off">');
+  Self.Write('<nav id="results" hidden></nav>');
+  Self.Write('<nav id="pages">');
+  Self.WriteMenu(Page);
+  Self.Write('</nav>');
+  Self.Write('</div>');
+  Self.Write('</aside>');
+
+  Self.Write('<main>');
+  Self.Write('<button id="theme" title="Light / dark theme"></button>');
+  Self.Write('<article>');
+  Self.Write(Page.Body);
+  if Page.Url.EndsWith('index.html') then
+    Self.WriteContents(Index);
+  Self.Write('</article>');
+  Self.Write('<footer>');
+  Self.Write('<nav>');
+  if (Index > 0) then
+    Self.Write(Self.Pages[Index - 1].Link('previous', '<small>Previous</small>'));
+  if (Index < High(Self.Pages)) then
+    Self.Write(Self.Pages[Index + 1].Link('next', '<small>Next</small>'));
+  Self.Write('</nav>');
+  Self.Write('<p>Copyright &copy; ' + TDateTime.CreateFromSystem().ToString('yyyy') + ', ' + Self.NAME + '</p>');
+  Self.Write('</footer>');
+  Self.Write('</main>');
+
+  Self.Write('<aside class="toc">');
+  Self.Write('<nav>');
+  if (Length(Page.Headings) > 0) then
+    Self.Write('<p>On this page</p>');
+  for Heading in Page.Headings do
+    Self.Write(THTML.Link('#' + Heading.ID, THTML.Escape(Heading.Title)));
+  Self.Write('</nav>');
+  Self.Write('</aside>');
+  Self.Write('</body>');
+  Self.Write('</html>');
+
+  DirCreate(PathExtractDir(Self.BUILD_DIR + Page.Url));
+  FileWrite(Self.BUILD_DIR + Page.Url, Self.Output.Replace('{root}', '../' * Page.Url.Count('/')));
+end;
+
+// Every page and heading, for the search box
+procedure TDocGen.WriteSearch;
+var
+  Page: TPage;
+  Heading: THeading;
+begin
+  Self.Output := '';
+  Self.Write('const SEARCH = [');
+  for Page in Self.Pages do
+  begin
+    Self.Write('["%s","","%s"],'.Format([Page.Title, Page.Url]));
+    for Heading in Page.Headings do
+      Self.Write('["%s","%s","%s"],'.Format([Heading.Title.Replace('"', '\"'), Page.Title, Page.Url + '#' + Heading.ID]));
+  end;
+  Self.Write('];');
+
+  FileWrite(Self.BUILD_DIR + 'static/search.js', Self.Output);
+end;
+
+procedure TDocGen.CopyDir(Source, Dest: String);
+var
+  Path: String;
+begin
+  DirCreate(Dest);
+  for Path in DirList(Source) do
+    if PathIsDirectory(Path) then
+      Self.CopyDir(Path, Dest + '/' + PathExtractName(Path))
+    else
+      FileCopy(Path, Dest + '/' + PathExtractName(Path));
+end;
+
+procedure TDocGen.Build;
+var
+  I: Integer;
+begin
+  Self.AddIndex(0, '');
+
+  DirDelete(Self.BUILD_DIR, True); // what is in it, so old pages do not stay
+  Self.CopyDir(Self.STATIC_DIR, Self.BUILD_DIR + 'static');
+  Self.WriteSearch();
+  for I := 0 to High(Self.Pages) do
+    Self.WritePage(I);
+
+  WriteLn('Built ', Length(Self.Pages), ' pages');
+  WriteLn('Link: "' + PathNormalize(Self.BUILD_DIR + 'index.html') + '"');
+end;
+
+var
+  DocGen: TDocGen;
+begin
+  DocGen.Build();
+end;

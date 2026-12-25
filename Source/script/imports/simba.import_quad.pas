@@ -28,9 +28,10 @@ type
 (*
 Quad
 ====
+
 The TQuad type is a record which stores four TPoints (Top, Right, Bottom, Left)
 
-See: <https://en.wikipedia.org/wiki/Quadrilateral>
+See: https://en.wikipedia.org/wiki/Quadrilateral
 
  - `Top` is the "most" top point (lowest Y)
  - `Right` is the "most" right point (highest X)
@@ -41,9 +42,7 @@ See: <https://en.wikipedia.org/wiki/Quadrilateral>
 (*
 TQuad.Create
 ------------
-```
 function TQuad.Create(ATop, ARight, ABottom, ALeft: TPoint): TQuad; static;
-```
 *)
 procedure _LapeQuad_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -53,9 +52,7 @@ end;
 (*
 TQuad.Create
 ------------
-```
 function TQuad.Create(Box: TBox): TQuad; static;
-```
 *)
 procedure _LapeQuad_CreateFromBox(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -65,9 +62,7 @@ end;
 (*
 TQuad.Create
 ------------
-```
 function TQuad.Create(Points: TPointArray): TQuad; static;
-```
 *)
 procedure _LapeQuad_CreateFromPoints(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -77,9 +72,7 @@ end;
 (*
 TQuad.Rotate
 ------------
-```
 function TQuad.Rotate(Angle: Double): TQuad;
-```
 *)
 procedure _LapeQuad_Rotate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -89,9 +82,7 @@ end;
 (*
 TQuad.Contains
 --------------
-```
 function TQuad.Contains(P: TPoint): Boolean;
-```
 *)
 procedure _LapeQuad_Contains(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -101,9 +92,7 @@ end;
 (*
 TQuad.Offset
 ------------
-```
 function TQuad.Offset(P: TPoint): TQuad;
-```
 *)
 procedure _LapeQuad_Offset(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -113,9 +102,7 @@ end;
 (*
 TQuad.Expand
 ------------
-```
 function TQuad.Expand(Amount: Integer): TQuad;
-```
 *)
 procedure _LapeQuad_Expand(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -125,9 +112,7 @@ end;
 (*
 TQuad.NearestEdge
 -----------------
-```
 function TQuad.NearestEdge(P: TPoint): TPoint;
-```
 *)
 procedure _LapeQuad_NearestEdge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -137,9 +122,7 @@ end;
 (*
 TQuad.Normalize
 ---------------
-```
 function TQuad.Normalize: TQuad;
-```
 *)
 procedure _LapeQuad_Normalize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -149,9 +132,7 @@ end;
 (*
 TQuad.RandomPoint
 -----------------
-```
 function TQuad.RandomPoint: TPoint;
-```
 
 Returns a completely random point in the quad.
 *)
@@ -163,9 +144,7 @@ end;
 (*
 TQuad.RandomPointCenter
 -----------------------
-```
 function TQuad.RandomPointCenter: TPoint;
-```
 
 Returns a random point in the quad which is weighted torwards the quad's center.
 *)
@@ -177,9 +156,7 @@ end;
 (*
 TQuad.Area
 ----------
-```
 property TQuad.Area: Int64;
-```
 *)
 procedure _LapeQuad_Area_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -189,9 +166,7 @@ end;
 (*
 TQuad.Corners
 -------------
-```
 property TQuad.Corners: TPointArray;
-```
 *)
 procedure _LapeQuad_Corners_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -201,9 +176,7 @@ end;
 (*
 TQuad.Bounds
 ------------
-```
 property TQuad.Bounds: TBox;
-```
 *)
 procedure _LapeQuad_Bounds_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -213,9 +186,7 @@ end;
 (*
 TQuad.ShortSideLen
 ------------------
-```
 property TQuad.ShortSideLen: Integer;
-```
 *)
 procedure _LapeQuad_ShortSideLen_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -225,9 +196,7 @@ end;
 (*
 TQuad.LongSideLen
 -----------------
-```
 property TQuad.LongSideLen: Integer;
-```
 *)
 procedure _LapeQuad_LongSideLen_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -237,9 +206,7 @@ end;
 (*
 TQuad.Mean
 ----------
-```
 property TQuad.Mean: TPoint;
-```
 *)
 procedure _LapeQuad_Mean_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -249,9 +216,7 @@ end;
 (*
 TQuadArray.Merge
 ----------------
-```
 function TQuadArray.Merge: TQuadArray;
-```
 *)
 procedure _LapeQuadArray_Merge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -261,9 +226,7 @@ end;
 (*
 TQuadArray.Means
 ----------------
-```
 function TQuadArray.Means: TPointArray;
-```
 *)
 procedure _LapeQuadArray_Means(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -273,9 +236,7 @@ end;
 (*
 TQuadArray.Offset
 -----------------
-```
 function TQuadArray.Offset(P: TPoint): TQuadArray;
-```
 *)
 procedure _LapeQuadArray_Offset(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -285,9 +246,7 @@ end;
 (*
 TQuadArray.Expand
 -----------------
-```
 function TQuadArray.Expand(Amount: Integer): TQuadArray;
-```
 *)
 procedure _LapeQuadArray_Expand(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -297,9 +256,7 @@ end;
 (*
 TQuadArray.ContainsPoint
 ------------------------
-```
 function TQuadArray.ContainsPoint(P: TPoint): Integer;
-```
 *)
 procedure _LapeQuadArray_ContainsPoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -309,9 +266,7 @@ end;
 (*
 TQuadArray.SortFrom
 -------------------
-```
 function TQuadArray.SortFrom(P: TPoint): TQuadArray;
-```
 *)
 procedure _LapeQuadArray_SortFrom(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -321,9 +276,7 @@ end;
 (*
 TQuadArray.SortByShortSide
 --------------------------
-```
 function TQuadArray.SortByShortSide(LowToHigh: Boolean = True): TQuadArray;
-```
 *)
 procedure _LapeQuadArray_SortByShortSide(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -333,9 +286,7 @@ end;
 (*
 TQuadArray.SortByLongSide
 -------------------------
-```
 function TQuadArray.SortByLongSide(LowToHigh: Boolean = True): TQuadArray;
-```
 *)
 procedure _LapeQuadArray_SortByLongSide(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -345,9 +296,7 @@ end;
 (*
 TQuadArray.SortByArea
 ---------------------
-```
 function TQuadArray.SortByArea(LowToHigh: Boolean = True): TQuadArray;
-```
 *)
 procedure _LapeQuadArray_SortByArea(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -356,10 +305,8 @@ end;
 
 (*
 in
---
-```
+---
 operator in(Left: TPoint; Right: TQuad): Boolean;
-```
 *)
 procedure _LapePoint_IN_Quad(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

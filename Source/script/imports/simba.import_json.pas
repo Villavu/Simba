@@ -26,17 +26,17 @@ type
 (*
 JSON
 ====
+
 JSON parsing.
 *)
 
 (*
 TJSONParser.Construct
 ---------------------
-```
 function TJSONArray.Construct: TJSONArray; static;
 function TJSONObject.Construct: TJSONObject; static;
 function TJSONParser.Construct: TJSONParser; static;
-```
+
 Constructors for JSON. Use the `new` keyword for these.
 
 ```
@@ -78,9 +78,8 @@ end;
 (*
 TJSONParser.Parse
 -----------------
-```
 procedure TJSONParser.Parse(Str: String);
-```
+
 Parse a json string.
 *)
 procedure _LapeJSONParser_Parse(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -96,9 +95,8 @@ end;
 (*
 TJSONParser.Load
 ----------------
-```
 procedure TJSONParser.Load(FileName: String);
-```
+
 Parse json from a file.
 *)
 procedure _LapeJSONParser_Load(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -113,9 +111,8 @@ end;
 (*
 TJSONParser.Save
 ----------------
-```
 procedure TJSONParser.Save(FileName: String; Options: EJSONFormatOptions = []; Indent: Integer = 2);
-```
+
 Formats the json parser to a string and saves to file.
 *)
 procedure _LapeJSONParser_Save(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -126,9 +123,8 @@ end;
 (*
 TJSONItem.Typ
 -------------
-```
 property TJSONItem.Typ: EJSONType
-```
+
 Returns json type of the item.
 
 This can be any of:
@@ -356,9 +352,8 @@ end;
 (*
 TJSONItem.Format
 ----------------
-```
 function TJSONItem.Format(Options: EJSONFormatOptions = []; Indent: Integer = 2): String;
-```
+
 Formats the json item into a JSON string.
 
 Options can be a set of:

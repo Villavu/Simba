@@ -26,15 +26,14 @@ type
 (*
 Point
 =====
+
 The TPoint type is a record which defines a X,Y integer coordinate.
 *)
 
 (*
 Point
 -----
-```
 function Point(X, Y: Integer): TPoint;
-```
 *)
 procedure _LapePoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -44,9 +43,7 @@ end;
 (*
 TPoint.Create
 -------------
-```
 function TPoint.Create(X, Y: Integer): TPoint; static;
-```
 *)
 procedure _LapePoint_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -56,9 +53,7 @@ end;
 (*
 TPoint.DistanceTo
 -----------------
-```
 function TPoint.DistanceTo(Other: TPoint): Double;
-```
 *)
 procedure _LapePoint_DistanceTo(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -68,9 +63,7 @@ end;
 (*
 TPoint.Rotate
 -------------
-```
 function TPoint.Rotate(Radians: Double; Center: TPoint): TPoint;
-```
 *)
 procedure _LapePoint_Rotate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -80,9 +73,7 @@ end;
 (*
 TPoint.Magnitude
 ----------------
-```
 function TPoint.Magnitude: Double;
-```
 *)
 procedure _LapePoint_Magnitude(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -92,9 +83,7 @@ end;
 (*
 TPoint.AngleBetween
 -------------------
-```
 function TPoint.AngleBetween(Other: TPoint): Double;
-```
 *)
 procedure _LapePoint_AngleBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -104,9 +93,7 @@ end;
 (*
 TPoint.Offset
 -------------
-```
 function TPoint.Offset(X, Y: Integer): TPoint;
-```
 *)
 procedure _LapePoint_Offset1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -116,9 +103,7 @@ end;
 (*
 TPoint.Offset
 -------------
-```
 function TPoint.Offset(P: TPoint): TPoint;
-```
 *)
 procedure _LapePoint_Offset2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -128,9 +113,7 @@ end;
 (*
 TPoint.Random
 -------------
-```
 function TPoint.Random(Min, Max: Integer): TPoint;
-```
 *)
 procedure _LapePoint_Random1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -140,9 +123,7 @@ end;
 (*
 TPoint.Random
 -------------
-```
 function TPoint.Random(Value: Integer): TPoint;
-```
 *)
 procedure _LapePoint_Random2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -162,9 +143,7 @@ end;
 (*
 TPoint +
 --------
-```
 operator + (L, R: TPoint): TPoint;
-```
 *)
 procedure _LapePoint_Plus_Point(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -174,9 +153,7 @@ end;
 (*
 TPoint +=
 ---------
-```
 operator += (var L: TPoint; R: TPoint): TPoint;
-```
 *)
 procedure _LapePoint_PlusAssign_Point(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -187,9 +164,7 @@ end;
 (*
 TPoint *
 --------
-```
 operator * (L: TPoint; R: Double): TPoint;
-```
 *)
 procedure _LapePoint_Multiply_Double(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -198,11 +173,9 @@ end;
 
 
 (*
-TPoint \*=
-----------
-```
+TPoint *=
+---------
 operator *= (var L: TPoint; R: Double): TPoint;
-```
 *)
 procedure _LapePoint_MultiplyAssign_Double(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -213,9 +186,7 @@ end;
 (*
 TPoint -
 --------
-```
 operator - (L, R: TPoint): TPoint;
-```
 *)
 procedure _LapePoint_Minus_Point(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -225,9 +196,7 @@ end;
 (*
 TPoint -=
 ---------
-```
 operator -= (var L: TPoint; R: TPoint): TPoint;
-```
 *)
 procedure _LapePoint_MinusAssign_Point(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -238,9 +207,7 @@ end;
 (*
 TPointArray.CreateFromBox
 -------------------------
-```
 function TPointArray.CreateFromBox(Box: TBox; Filled: Boolean): TPointArray; static;
-```
 *)
 procedure _LapeTPACreateFromBox(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -250,9 +217,7 @@ end;
 (*
 TPointArray.CreateFromEllipse
 -----------------------------
-```
 function TPointArray.CreateFromEllipse(Center: TPoint; RadiusX, RadiusY: Integer; Filled: Boolean): TPointArray; static;
-```
 *)
 procedure _LapeTPACreateFromEllipse(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -262,9 +227,7 @@ end;
 (*
 TPointArray.CreateFromCircle
 ----------------------------
-```
 function TPointArray.CreateFromCircle(Center: TPoint; Radius: Integer; Filled: Boolean): TPointArray; static;
-```
 *)
 procedure _LapeTPACreateFromCircle(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -274,9 +237,7 @@ end;
 (*
 TPointArray.CreateFromLine
 --------------------------
-```
 function TPointArray.CreateFromLine(Start, Stop: TPoint): TPointArray; static;
-```
 *)
 procedure _LapeTPACreateFromLine(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -286,9 +247,7 @@ end;
 (*
 TPointArray.CreateFromPolygon
 -----------------------------
-```
 function TPointArray.CreateFromPolygon(Poly: TPointArray; Filled: Boolean): TPointArray; static;
-```
 *)
 procedure _LapeTPACreateFromPolygon1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -298,9 +257,8 @@ end;
 (*
 TPointArray.CreateFromPolygon
 -----------------------------
-```
 function TPointArray.CreateFromPolygon(Center: TPoint; Sides: Integer; Size: Integer; Filled: Boolean): TPointArray; static;
-```
+
 A regular polygon with `Sides` sides of the given `Size` around `Center`.
 *)
 procedure _LapeTPACreateFromPolygon2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -311,9 +269,7 @@ end;
 (*
 TPointArray.CreateFromAxes
 --------------------------
-```
 function TPointArray.CreateFromAxes(X, Y: TIntegerArray): TPointArray; static;
-```
 *)
 procedure _LapeTPACreateFromAxes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -323,9 +279,7 @@ end;
 (*
 TPointArray.Rows
 ----------------
-```
 function TPointArray.Rows: T2DPointArray;
-```
 *)
 procedure _LapeTPARows(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -335,9 +289,7 @@ end;
 (*
 TPointArray.Columns
 -------------------
-```
 function TPointArray.Columns: T2DPointArray;
-```
 *)
 procedure _LapeTPAColumns(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -347,9 +299,7 @@ end;
 (*
 TPointArray.Offset
 ------------------
-```
 function TPointArray.Offset(P: TPoint): TPointArray;
-```
 *)
 procedure _LapeTPAOffset(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -359,9 +309,7 @@ end;
 (*
 TPointArray.FloodFill
 ---------------------
-```
 function TPointArray.FloodFill(const StartPoint: TPoint; const EightWay: Boolean): TPointArray;
-```
 *)
 procedure _LapeTPAFloodFill(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -371,9 +319,7 @@ end;
 (*
 TPointArray.Invert
 ------------------
-```
 function TPointArray.Invert(Bounds: TBox): TPointArray;
-```
 *)
 procedure _LapeTPAInvert1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -383,9 +329,7 @@ end;
 (*
 TPointArray.Invert
 ------------------
-```
 function TPointArray.Invert: TPointArray;
-```
 *)
 procedure _LapeTPAInvert2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -395,9 +339,7 @@ end;
 (*
 TPointArray.Bounds
 ------------------
-```
 function TPointArray.Bounds: TBox;
-```
 *)
 procedure _LapeTPABounds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -407,9 +349,7 @@ end;
 (*
 TPointArray.ReduceByDistance
 ----------------------------
-```
 function TPointArray.ReduceByDistance(Dist: Integer): TPointArray;
-```
 *)
 procedure _LapeTPAReduceByDistance(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -419,9 +359,7 @@ end;
 (*
 TPointArray.PointsNearby
 ------------------------
-```
 function TPointArray.PointsNearby(Other: TPointArray; MinDist, MaxDist: Double): TPointArray;
-```
 *)
 procedure _LapeTPAPointsNearby1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -431,9 +369,7 @@ end;
 (*
 TPointArray.PointsNearby
 ------------------------
-```
 function TPointArray.PointsNearby(Other: TPointArray; MinDistX, MinDistY, MaxDistX, MaxDistY: Double): TPointArray;
-```
 *)
 procedure _LapeTPAPointsNearby2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -443,9 +379,7 @@ end;
 (*
 TPointArray.IsPointNearby
 -------------------------
-```
 function TPointArray.IsPointNearby(Other: TPoint; MinDist, MaxDist: Double): Boolean;
-```
 *)
 procedure _LapeTPAIsPointNearby1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -455,9 +389,7 @@ end;
 (*
 TPointArray.IsPointNearby
 -------------------------
-```
 function TPointArray.IsPointNearby(Other: TPoint; MinDistX, MinDistY, MaxDistX, MaxDistY: Double): Boolean;
-```
 *)
 procedure _LapeTPAIsPointNearby2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -467,9 +399,7 @@ end;
 (*
 TPointArray.FurthestPoints
 --------------------------
-```
 procedure TPointArray.FurthestPoints(out A, B: TPoint);
-```
 *)
 procedure _LapeTPAFurthestPoints(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -479,9 +409,7 @@ end;
 (*
 TPointArray.NearestPoint
 ------------------------
-```
 function TPointArray.NearestPoint(Other: TPoint): TPoint;
-```
 *)
 procedure _LapeTPANearestPoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -490,10 +418,8 @@ end;
 
 (*
 TPointArray.FurthestPoint
-------------------------
-```
+-------------------------
 function TPointArray.FurthestPoint(Other: TPoint): TPoint;
-```
 *)
 procedure _LapeTPAFurthestPoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -503,9 +429,7 @@ end;
 (*
 TPointArray.Density
 -------------------
-```
 function TPointArray.Density: Double;
-```
 *)
 procedure _LapeTPADensity(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -515,9 +439,7 @@ end;
 (*
 TPointArray.Connect
 -------------------
-```
 function TPointArray.Connect: TPointArray;
-```
 *)
 procedure _LapeTPAConnect(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -537,9 +459,7 @@ end;
 (*
 TPointArray.Extremes
 --------------------
-```
 function TPointArray.Extremes: TPointArray;
-```
 *)
 procedure _LapeTPAExtremes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -549,9 +469,7 @@ end;
 (*
 TPointArray.Rotate
 ------------------
-```
 function TPointArray.Rotate(Radians: Double; Center: TPoint): TPointArray;
-```
 *)
 procedure _LapeTPARotate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -561,9 +479,7 @@ end;
 (*
 TPointArray.RotateEx
 --------------------
-```
 function TPointArray.RotateEx(Radians: Double): TPointArray;
-```
 *)
 procedure _LapeTPARotateEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -573,9 +489,7 @@ end;
 (*
 TPointArray.Sort
 ----------------
-```
 function TPointArray.Sort(Weights: TIntegerArray; LowToHigh: Boolean = True): TPointArray;
-```
 *)
 procedure _LapeTPASort1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -585,9 +499,7 @@ end;
 (*
 TPointArray.Sort
 ----------------
-```
 function TPointArray.Sort(Weights: TDoubleArray; LowToHigh: Boolean = True): TPointArray;
-```
 *)
 procedure _LapeTPASort2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -597,9 +509,7 @@ end;
 (*
 TPointArray.SortByX
 -------------------
-```
 function TPointArray.SortByX(LowToHigh: Boolean = True): TPointArray;
-```
 *)
 procedure _LapeTPASortByX(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -609,9 +519,7 @@ end;
 (*
 TPointArray.SortByY
 -------------------
-```
 function TPointArray.SortByY(LowToHigh: Boolean = True): TPointArray;
-```
 *)
 procedure _LapeTPASortByY(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -621,9 +529,7 @@ end;
 (*
 TPointArray.SortFrom
 --------------------
-```
 function TPointArray.SortFrom(From: TPoint): TPointArray;
-```
 *)
 procedure _LapeTPASortFrom(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -633,9 +539,7 @@ end;
 (*
 TPointArray.SortByRow
 ---------------------
-```
 function TPointArray.SortByRow(Reverse: Boolean = False): TPointArray;
-```
 *)
 procedure _LapeTPASortByRow(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -645,9 +549,7 @@ end;
 (*
 TPointArray.SortByColumn
 ------------------------
-```
 function TPointArray.SortByColumn(Reverse: Boolean = False): TPointArray;
-```
 *)
 procedure _LapeTPASortByColumn(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -657,13 +559,11 @@ end;
 (*
 TPointArray.ExcludePie
 ----------------------
-```
 function TPointArray.ExcludePie(StartDegree, EndDegree, MinRadius, MaxRadius: Single; Center: TPoint): TPointArray;
-```
 
-Returns all points from `Self` are **not** inside the "pie slice" defined by StartDegree, EndDegree and MinRadius, MaxRadius and Center.
+Returns all points from `Self` are not inside the "pie slice" defined by StartDegree, EndDegree and MinRadius, MaxRadius and Center.
 
-Note: Inverse of `ExcludePie`
+@note Inverse of `ExcludePie`
 *)
 procedure _LapeTPAExcludePie(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -673,13 +573,11 @@ end;
 (*
 TPointArray.ExcludeDist
 -----------------------
-```
 function TPointArray.ExcludeDist(Center: TPoint; MinDist, MaxDist: Double): TPointArray;
-```
 
-Returns all points from `Self` that are **not** within `MinDist` and `MaxDist` from `Center`
+Returns all points from `Self` that are not within `MinDist` and `MaxDist` from `Center`
 
-Note: Inverse of `ExtractDist`
+@note Inverse of `ExtractDist`
 *)
 procedure _LapeTPAExcludeDist(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -689,11 +587,9 @@ end;
 (*
 TPointArray.ExcludePoints
 -------------------------
-```
 function TPointArray.ExcludePoints(Points: TPointArray): TPointArray;
-```
 
-Returns all points from `Self` that are **not** in the `Points` array.
+Returns all points from `Self` that are not in the `Points` array.
 *)
 procedure _LapeTPAExcludePoints(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -703,13 +599,11 @@ end;
 (*
 TPointArray.ExcludePolygon
 --------------------------
-```
 function TPointArray.ExcludePolygon(Polygon: TPolygon): TPointArray;
-```
 
-Returns all points from `Self` that are **not** inside the polygon.
+Returns all points from `Self` that are not inside the polygon.
 
-Note: Inverse of `ExtractPolygon`
+@note Inverse of `ExtractPolygon`
 *)
 procedure _LapeTPAExcludePolygon(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -719,13 +613,11 @@ end;
 (*
 TPointArray.ExcludeBox
 ----------------------
-```
 function TPointArray.ExcludeBox(Box: TBox): TPointArray;
-```
 
-Returns all points from `Self` that **not** inside the box.
+Returns all points from `Self` that not inside the box.
 
-Note: Inverse of `ExtractBox`
+@note Inverse of `ExtractBox`
 *)
 procedure _LapeTPAExcludeBox(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -735,13 +627,11 @@ end;
 (*
 TPointArray.ExcludeQuad
 -----------------------
-```
 function TPointArray.ExcludeQuad(Quad: TQuad): TPointArray;
-```
 
-Returns all points from `Self` that **not** inside the quad.
+Returns all points from `Self` that not inside the quad.
 
-Note: Inverse of `ExtractQuad`
+@note Inverse of `ExtractQuad`
 *)
 procedure _LapeTPAExcludeQuad(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -751,13 +641,11 @@ end;
 (*
 TPointArray.ExtractDist
 -----------------------
-```
 function TPointArray.ExtractDist(Center: TPoint; MinDist, MaxDist: Double): TPointArray;
-```
 
-Returns all points from `Self` that **are** within `MinDist` and `MaxDist` from `Center`
+Returns all points from `Self` that are within `MinDist` and `MaxDist` from `Center`
 
-Note: Inverse of `ExtractDist`
+@note Inverse of `ExtractDist`
 *)
 procedure _LapeTPAExtractDist(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -767,11 +655,9 @@ end;
 (*
 TPointArray.ExtractPolygon
 --------------------------
-```
 function TPointArray.ExtractPolygon(Polygon: TPolygon): TPointArray;
-```
 
-Returns all points from `Self` that are **inside** the polygon.
+Returns all points from `Self` that are inside the polygon.
 *)
 procedure _LapeTPAExtractPolygon(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -781,11 +667,9 @@ end;
 (*
 TPointArray.ExtractBox
 ----------------------
-```
 function TPointArray.ExtractBox(Box: TBox): TPointArray;
-```
 
-Returns all points from `Self` that are **inside** the box.
+Returns all points from `Self` that are inside the box.
 *)
 procedure _LapeTPAExtractBox(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -795,11 +679,9 @@ end;
 (*
 TPointArray.ExtractQuad
 -----------------------
-```
 function TPointArray.ExtractQuad(Quad: TQuad): TPointArray;
-```
 
-Returns all points from `Self` that are **inside** the quad.
+Returns all points from `Self` that are inside the quad.
 *)
 procedure _LapeTPAExtractQuad(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -809,11 +691,9 @@ end;
 (*
 TPointArray.ExtractPie
 ----------------------
-```
 function TPointArray.ExtractPie(StartDegree, EndDegree, MinRadius, MaxRadius: Single; Center: TPoint): TPointArray;
-```
 
-Returns all points from `Self` are **inside** the "pie slice" defined by StartDegree, EndDegree and MinRadius, MaxRadius and Center.
+Returns all points from `Self` are inside the "pie slice" defined by StartDegree, EndDegree and MinRadius, MaxRadius and Center.
 *)
 procedure _LapeTPAExtractPie(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -823,9 +703,7 @@ end;
 (*
 TPointArray.Skeleton
 --------------------
-```
 function TPointArray.Skeleton(FMin: Integer = 2; FMax: Integer = 6): TPointArray;
-```
 *)
 procedure _LapeTPASkeleton(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -835,9 +713,7 @@ end;
 (*
 TPointArray.Border
 ------------------
-```
 function TPointArray.Border: TPointArray;
-```
 *)
 procedure _LapeTPABorder(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -847,9 +723,7 @@ end;
 (*
 TPointArray.Edges
 -----------------
-```
 function TPointArray.Edges: TPointArray;
-```
 *)
 procedure _LapeTPAEdges(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -859,9 +733,7 @@ end;
 (*
 TPointArray.ConvexHull
 ----------------------
-```
 function TPointArray.ConvexHull: TPolygon;
-```
 *)
 procedure _LapeTPAConvexHull(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -871,9 +743,7 @@ end;
 (*
 TPointArray.ShapeFill
 ---------------------
-```
 function TPointArray.ShapeFill: TPointArray;
-```
 *)
 procedure _LapeTPAShapeFill(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -883,17 +753,14 @@ end;
 (*
 TPointArray.Split
 -----------------
-```
 function TPointArray.Split(Dist: Single): T2DPointArray;
 function TPointArray.Split(DistX, DistY: Single): T2DPointArray;
-```
-Groups points into clusters - points within **Dist** of one another end up in the same cluster.
-![Points clustered at a growing distance](../../images/tpa_clustering.webp)
 
-```{note}
-**Cluster** produces the same result and should be used.
+Groups points into clusters - points within `Dist` of one another end up in the same cluster.
+@image tpa_clustering.webp
+
+@note `Cluster` produces the same result and should be used.
 It's usually faster and automatically uses `Split` when it wouldn't be.
-```
 *)
 procedure _LapeTPASplit1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -908,12 +775,11 @@ end;
 (*
 TPointArray.Cluster
 -------------------
-```
 function TPointArray.Cluster(Dist: Single): T2DPointArray;
 function TPointArray.Cluster(DistX, DistY: Single): T2DPointArray;
-```
-Groups points into clusters - points within **Dist** of one another end up in the same cluster.
-![Points clustered at a growing distance](../../images/tpa_clustering.webp)
+
+Groups points into clusters - points within `Dist` of one another end up in the same cluster.
+@image tpa_clustering.webp
 *)
 procedure _LapeTPACluster1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -928,9 +794,7 @@ end;
 (*
 TPointArray.MinAreaRect
 -----------------------
-```
 function TPointArray.MinAreaRect: TQuad;
-```
 *)
 procedure _LapeTPAMinAreaRect(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -940,9 +804,7 @@ end;
 (*
 TPointArray.MinAreaCircle
 -------------------------
-```
 function TPointArray.MinAreaCircle: TCircle;
-```
 *)
 procedure _LapeTPAMinAreaCircle(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -952,9 +814,7 @@ end;
 (*
 TPointArray.Erode
 -----------------
-```
 function TPointArray.Erode(Iterations: Integer): TPointArray;
-```
 *)
 procedure _LapeTPAErode(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -964,9 +824,7 @@ end;
 (*
 TPointArray.Grow
 ----------------
-```
 function TPointArray.Grow(Iterations: Integer): TPointArray;
-```
 *)
 procedure _LapeTPAGrow(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -976,9 +834,7 @@ end;
 (*
 TPointArray.Partition
 ---------------------
-```
 function TPointArray.Partition(Dist: Integer): T2DPointArray;
-```
 *)
 procedure _LapeTPAPartition1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -988,9 +844,7 @@ end;
 (*
 TPointArray.Partition
 ---------------------
-```
 function TPointArray.Partition(Width, Height: Integer): T2DPointArray;
-```
 *)
 procedure _LapeTPAPartition2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1000,9 +854,7 @@ end;
 (*
 TPointArray.PartitionEx
 -----------------------
-```
 function TPointArray.PartitionEx(BoxWidth, BoxHeight: Integer): T2DPointArray;
-```
 *)
 procedure _LapeTPAPartitionEx1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1012,9 +864,7 @@ end;
 (*
 TPointArray.PartitionEx
 -----------------------
-```
 function TPointArray.PartitionEx(BoxWidth, BoxHeight: Integer): T2DPointArray;
-```
 
 PartitionEx with StartPoint.
 *)
@@ -1026,9 +876,7 @@ end;
 (*
 TPointArray.SortCircular
 ------------------------
-```
 function TPointArray.SortCircular(Center: TPoint; StartDegrees: Integer; Clockwise: Boolean): TPointArray;
-```
 *)
 procedure _LapeTPASortCircular(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1038,9 +886,7 @@ end;
 (*
 TPointArray.DistanceTransform
 -----------------------------
-```
 function TPointArray.DistanceTransform: TSingleMatrix;
-```
 *)
 procedure _LapeTPADistanceTransform(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1050,9 +896,7 @@ end;
 (*
 TPointArray.DistanceTransform
 -----------------------------
-```
 function TPointArray.DistanceTransform: TSingleMatrix;
-```
 *)
 procedure _LapeTPAQuickSkeleton(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1062,9 +906,7 @@ end;
 (*
 TPointArray.Circularity
 -----------------------
-```
 function TPointArray.Circularity: Double;
-```
 *)
 procedure _LapeTPACircularity(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1074,9 +916,7 @@ end;
 (*
 TPointArray.ConcaveHull
 -----------------------
-```
 function TPointArray.ConcaveHull(Epsilon:Double=2.5; kCount:Int32=5): TPolygon;
-```
 *)
 procedure _LapeTPAConcaveHull(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1086,9 +926,7 @@ end;
 (*
 TPointArray.ConcaveHullEx
 -------------------------
-```
 function TPointArray.ConcaveHullEx(MaxLeap: Double=-1; Epsilon:Double=2): TPolygonArray;
-```
 *)
 procedure _LapeTPAConcaveHullEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1098,9 +936,7 @@ end;
 (*
 TPointArray.ConvexityDefects
 ----------------------------
-```
 function TPointArray.ConvexityDefects(Epsilon: Single; Mode: EConvexityDefects = EConvexityDefects.NONE): TPointArray;
-```
 
 Finds the defects in relation to a convex hull of the given concave hull.
 
@@ -1121,9 +957,7 @@ end;
 (*
 T2DPointArray.Offset
 --------------------
-```
 function T2DPointArray.Offset(P: TPoint): T2DPointArray;
-```
 *)
 procedure _LapeATPA_Offset1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1133,9 +967,7 @@ end;
 (*
 T2DPointArray.Sort
 ------------------
-```
 function T2DPointArray.Sort(Weights: TIntegerArray; LowToHigh: Boolean = True): T2DPointArray;
-```
 *)
 procedure _LapeATPA_Sort1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1145,9 +977,7 @@ end;
 (*
 T2DPointArray.Sort
 ------------------
-```
 function T2DPointArray.Sort(Weights: TDoubleArray; LowToHigh: Boolean = True): T2DPointArray;
-```
 *)
 procedure _LapeATPA_Sort2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1157,9 +987,7 @@ end;
 (*
 T2DPointArray.SortFromSize
 --------------------------
-```
 function T2DPointArray.SortFromSize(Size: Integer): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortFromSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1169,9 +997,7 @@ end;
 (*
 T2DPointArray.SortFromIndex
 ---------------------------
-```
 function T2DPointArray.SortFromIndex(From: TPoint; Index: Integer = 0): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortFromIndex(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1181,9 +1007,7 @@ end;
 (*
 T2DPointArray.SortFromFirstPoint
 --------------------------------
-```
 function T2DPointArray.SortFromFirstPoint(From: TPoint): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortFromFirstPoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1193,9 +1017,7 @@ end;
 (*
 T2DPointArray.SortFromFirstPointX
 ---------------------------------
-```
 function T2DPointArray.SortFromFirstPointX(From: TPoint): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortFromFirstPointX(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1205,9 +1027,7 @@ end;
 (*
 T2DPointArray.SortFromFirstPointY
 ---------------------------------
-```
 function T2DPointArray.SortFromFirstPointY(From: TPoint): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortFromFirstPointY(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1217,9 +1037,7 @@ end;
 (*
 T2DPointArray.SortFrom
 ----------------------
-```
 function T2DPointArray.SortFrom(From: TPoint): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortFrom(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1229,9 +1047,7 @@ end;
 (*
 T2DPointArray.SortByArea
 ------------------------
-```
 function T2DPointArray.SortByArea(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortByArea(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1241,9 +1057,7 @@ end;
 (*
 T2DPointArray.SortBySize
 ------------------------
-```
 function T2DPointArray.SortBySize(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortBySize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1253,9 +1067,7 @@ end;
 (*
 T2DPointArray.SortByDensity
 ---------------------------
-```
 function T2DPointArray.SortByDensity(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortByDensity(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1265,9 +1077,7 @@ end;
 (*
 T2DPointArray.SortByX
 ---------------------
-```
 function T2DPointArray.SortByX(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortByX(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1277,9 +1087,7 @@ end;
 (*
 T2DPointArray.SortByY
 ---------------------
-```
 function T2DPointArray.SortByY(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortByY(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1289,9 +1097,7 @@ end;
 (*
 T2DPointArray.SortByShortSide
 -----------------------------
-```
 function T2DPointArray.SortByShortSide(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortByShortSide(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1301,9 +1107,7 @@ end;
 (*
 T2DPointArray.SortByLongSide
 ----------------------------
-```
 function T2DPointArray.SortByLongSide(LowToHigh: Boolean): T2DPointArray;
-```
 *)
 procedure _LapeATPA_SortByLongSide(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1313,9 +1117,7 @@ end;
 (*
 T2DPointArray.ExtractSize
 -------------------------
-```
 function T2DPointArray.ExtractSize(Len: Integer; KeepIf: EComparator): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExtractSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1325,9 +1127,7 @@ end;
 (*
 T2DPointArray.ExtractSizeEx
 ---------------------------
-```
 function T2DPointArray.ExtractSize(Len: Integer; KeepIf: EComparator): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExtractSizeEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1337,9 +1137,7 @@ end;
 (*
 T2DPointArray.ExtractDimensions
 -------------------------------
-```
 function T2DPointArray.ExtractDimensions(MinShortSide, MinLongSide, MaxShortSide, MaxLongSide: Integer): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExtractDimensions(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1349,9 +1147,7 @@ end;
 (*
 T2DPointArray.ExtractDimensionsEx
 ---------------------------------
-```
 function T2DPointArray.ExtractDimensionsEx(MinShortSide, MinLongSide: Integer): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExtractDimensionsEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1361,9 +1157,7 @@ end;
 (*
 T2DPointArray.ExcludeSize
 -------------------------
-```
 function T2DPointArray.ExcludeSize(Len: Integer; KeepIf: EComparator): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExcludeSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1373,9 +1167,7 @@ end;
 (*
 T2DPointArray.ExcludeSizeEx
 ---------------------------
-```
 function T2DPointArray.ExcludeSize(Len: Integer; KeepIf: EComparator): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExcludeSizeEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1385,9 +1177,7 @@ end;
 (*
 T2DPointArray.ExcludeDimensions
 -------------------------------
-```
 function T2DPointArray.ExcludeDimensions(MinShortSide, MinLongSide, MaxShortSide, MaxLongSide: Integer): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExcludeDimensions(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1397,9 +1187,7 @@ end;
 (*
 T2DPointArray.ExcludeDimensionsEx
 ---------------------------------
-```
 function T2DPointArray.ExcludeDimensionsEx(MinShortSide, MinLongSide: Integer): T2DPointArray;
-```
 *)
 procedure _LapeATPA_ExcludeDimensionsEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1409,9 +1197,7 @@ end;
 (*
 T2DPointArray.Smallest
 ----------------------
-```
 function T2DPointArray.Smallest: TPointArray;
-```
 *)
 procedure _LapeATPA_Smallest(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1421,9 +1207,7 @@ end;
 (*
 T2DPointArray.Largest
 ---------------------
-```
 function T2DPointArray.Largest: TPointArray;
-```
 *)
 procedure _LapeATPA_Largest(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1433,9 +1217,7 @@ end;
 (*
 T2DPointArray.Bounds
 --------------------
-```
 function T2DPointArray.Bounds: TBox;
-```
 *)
 procedure _LapeATPA_Bounds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1445,9 +1227,7 @@ end;
 (*
 T2DPointArray.BoundsArray
 -------------------------
-```
 function T2DPointArray.BoundsArray: TBoxArray;
-```
 *)
 procedure _LapeATPA_BoundsArray(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1462,9 +1242,7 @@ end;
 (*
 T2DPointArray.Means
 -------------------
-```
 function T2DPointArray.Means: TPointArray;
-```
 *)
 procedure _LapeATPA_Means(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1474,9 +1252,7 @@ end;
 (*
 T2DPointArray.Merge
 -------------------
-```
 function T2DPointArray.Merge: TPointArray;
-```
 *)
 procedure _LapeATPA_Merge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1486,9 +1262,7 @@ end;
 (*
 T2DPointArray.Intersection
 --------------------------
-```
 function T2DPointArray.Intersection: TPointArray;
-```
 
 Returns the points which exist in all arrays.
 *)

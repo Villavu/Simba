@@ -1,0 +1,152 @@
+// Reads text into blocks. A block is one whole thing, such as a heading, a paragraph or a tag.
+//
+// How to write them is in pages/tutorials/Writing Docs.simbadoc
+//
+// ReadAll goes through the lines. Each one either belongs to the block before it, or starts the next:
+//
+//   Start      the block that a line would start
+//   Continues  if the line belongs to this block instead
+//   Add        adds the line to this block
+
+type
+  EBlockKind = enum(BLANK, PARAGRAPH, LIST, CODE, PAGE, HEADING, PARAM, RETURN, NOTE, HINT, ERROR, IMAGE, SEE);
+
+  TBlock = record
+    Kind: EBlockKind;
+    Text: String;        // the first line, without what it starts with. The language of code
+    Lines: TStringArray; // what is in it. One for each item of a list. The declaration under a heading
+
+    InCode: Boolean;     // ``` is open
+    AfterBlank: Boolean; // the last line was blank
+  end;
+  TBlockArray = array of TBlock;
+
+function TBlock.IsHeading: Boolean;
+begin
+  Result := Self.Kind in [EBlockKind.PAGE, EBlockKind.HEADING];
+end;
+
+function TBlock.StartTag(Line: String): TBlock; static;
+begin
+  Result.Text := Line.After(' ').Trim();
+
+  case (Line + ' ').Between('@', ' ').ToLower() of
+    'param':  Result.Kind := EBlockKind.PARAM;
+    'return': Result.Kind := EBlockKind.RETURN;
+    'note':   Result.Kind := EBlockKind.NOTE;
+    'hint':   Result.Kind := EBlockKind.HINT;
+    'error':  Result.Kind := EBlockKind.ERROR;
+    'image':  Result.Kind := EBlockKind.IMAGE;
+    'see':    Result.Kind := EBlockKind.SEE;
+  else
+    begin
+      Result.Kind := EBlockKind.PARAGRAPH; // there is no such tag
+      Result.Text := Line;
+    end;
+  end;
+end;
+
+// Below is the line after it, which makes it a heading if it is an underline
+function TBlock.Start(Line, Below: String): TBlock; static;
+begin
+  Line := Line.Trim();
+  if (Line = '') then
+    Exit;
+  Result.Text := Line;
+
+  if Line.StartsWith('```') then
+  begin
+    Result.Kind   := EBlockKind.CODE;
+    Result.Text   := Line.After('```').Trim();
+    Result.InCode := True;
+    Exit;
+  end;
+
+  case Below.Trim().CopyRange(1, 3) of
+    '===': Result.Kind := EBlockKind.PAGE;
+    '---': Result.Kind := EBlockKind.HEADING;
+  end;
+  if Result.IsHeading() then
+    Exit;
+
+  if Line.StartsWith('@') then
+    Result := TBlock.StartTag(Line)
+  else if Line.StartsWith('- ') then
+  begin
+    Result.Kind := EBlockKind.LIST;
+    Result.Text := Line.After('- ').Trim();
+  end else
+    Result.Kind := EBlockKind.PARAGRAPH;
+
+  Result.Lines := [Result.Text];
+end;
+
+// Next is what Line would start
+function TBlock.Continues(Line: String; Next: TBlock): Boolean;
+begin
+  if Self.InCode then
+    Exit(True);
+
+  case Self.Kind of
+    EBlockKind.PARAGRAPH:
+      Result := (Next.Kind = EBlockKind.PARAGRAPH);
+
+    EBlockKind.PAGE, EBlockKind.HEADING:
+      Result := (Next.Kind <> EBlockKind.BLANK);
+
+    EBlockKind.LIST:
+      Result := Next.Kind in [EBlockKind.PARAGRAPH, EBlockKind.LIST];
+
+    // These end at the next tag or a blank line, unless the text after that is indented
+    EBlockKind.PARAM, EBlockKind.RETURN, EBlockKind.NOTE, EBlockKind.HINT, EBlockKind.ERROR:
+      if Next.Kind in [EBlockKind.BLANK, EBlockKind.PARAGRAPH, EBlockKind.LIST, EBlockKind.CODE] then
+        Result := (Next.Kind = EBlockKind.BLANK) or (not Self.AfterBlank) or Line.StartsWith(' ');
+  end;
+end;
+
+procedure TBlock.Add(Line: String; Next: TBlock);
+begin
+  if (Next.Kind = EBlockKind.CODE) then
+    Self.InCode := not Self.InCode;
+  Self.AfterBlank := (Next.Kind = EBlockKind.BLANK);
+
+  case Self.Kind of
+    EBlockKind.PARAGRAPH:
+      Self.Lines += Next.Text;
+
+    EBlockKind.LIST:
+      if (Next.Kind = EBlockKind.LIST) then
+        Self.Lines += Next.Text
+      else
+        Self.Lines[High(Self.Lines)] += ' ' + Next.Text;
+
+    EBlockKind.CODE:
+      if Self.InCode then
+        Self.Lines += Line;
+  else
+    Self.Lines += Line;
+  end;
+end;
+
+function TBlock.ReadAll(Lines: TStringArray): TBlockArray; static;
+var
+  I: Integer = 0;
+  Next: TBlock;
+begin
+  Lines += ''; // so there always is a line below
+
+  while (I < High(Lines)) do
+  begin
+    Next := TBlock.Start(Lines[I], Lines[I + 1]);
+
+    if (Length(Result) > 0) and Result[High(Result)].Continues(Lines[I], Next) then
+      Result[High(Result)].Add(Lines[I], Next)
+    else
+    begin
+      Result += Next;
+      if Next.IsHeading() then
+        Inc(I); // the underline
+    end;
+    Inc(I);
+  end;
+end;

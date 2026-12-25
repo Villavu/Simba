@@ -1,0 +1,108 @@
+Writing Docs
+============
+
+How these docs are written. The same style is used in `.simbadoc` files and in the comments of source code.
+
+Cheat sheet
+-----------
+
+```html
+<pre>Name                   The title of the page
+====
+
+Name                   A heading
+----
+
+@param `Name` Text     A parameter
+@return Text           What it returns
+
+@note Text             A blue box
+@hint Text             A green box
+@error Text            A red box
+
+@image name.png        A picture from DocGen/static/images
+@see Page Name         A link to another page
+
+- Text                 A list, each item is on its own line
+`Name`                 Code in text
+https://...            Becomes a link
+
+&#96;&#96;&#96;                    Code, up to the next &#96;&#96;&#96;
+&#96;&#96;&#96;text                Without colors. Also &#96;&#96;&#96;c++, &#96;&#96;&#96;math and &#96;&#96;&#96;html</pre>
+```
+
+Headings
+--------
+
+Leave a blank line below a heading, before the text.
+
+Lines right under a heading, without the blank line, are a declaration. They are shown as code, up to the next blank line.
+
+Documenting a function
+----------------------
+
+Put a comment that starts with `(*` above the function. It has the name, the declaration, and then the text.
+
+```html
+<pre>(*
+Add
+---
+function Add(A, B: Integer): Integer;
+function Add(A, B: Double): Double;
+
+Adds two numbers.
+
+@param `A` The first number.
+@param `B` The second number.
+@return The sum.
+
+@note This is only an example.
+
+&#96;&#96;&#96;
+WriteLn(Add(1, 2)); // 3
+&#96;&#96;&#96;
+*)</pre>
+```
+
+- Overloads that do the same thing go in one comment, like above.
+- Comments that do not start with a heading are not in the docs.
+- One comment in the file needs the title of the page.
+
+Where a tag ends
+----------------
+
+A tag ends at a blank line or at the next tag. Indent the text after a blank line to keep it in the tag:
+
+```text
+@note This is in the note.
+This is too.
+
+  And this, as it is indented.
+
+This is not in the note.
+```
+
+Which looks like this:
+
+@note This is in the note.
+This is too.
+
+  And this, as it is indented.
+
+This is not in the note.
+
+The text can also start on the next line:
+
+```text
+@note
+  This is in the note.
+```
+
+Adding a page
+-------------
+
+- Add a `.simbadoc` file to a folder in `DocGen/pages`
+- Add its name to the `index.simbadoc` in that folder, without the `.simbadoc`. The menu is in this order.
+- For the comments of a source file, add the path of the file instead. See `api/index.simbadoc`
+
+Run `DocGen/docgen.simba` and open `DocGen/build/index.html`

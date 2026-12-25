@@ -1,0 +1,21 @@
+Multi Caret
+===========
+
+The editor allows multiple carets with pressing `Shift`, `Control` and `Left Click`.
+
+Individually adding carets
+--------------------------
+
+@image multicaret-individual.gif
+
+Adding carets to a selection
+----------------------------
+
+@image multicaret.gif
+
+Moving to start or end of line
+------------------------------
+
+Press the `Home/End` key to move to the `Start/End` of the lines.
+
+@image multicaret-homeend.gif

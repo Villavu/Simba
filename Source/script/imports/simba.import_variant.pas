@@ -25,6 +25,7 @@ uses
 (*
 Variant
 =======
+
 The variant "magic" datatype can store most base types.
 
 ```
@@ -50,7 +51,7 @@ begin
 end;
 ```
 
-Note:: If curious to how the Variant datatype works, internally it's a record:
+@note If curious to how the Variant datatype works, internally it's a record:
 
   ```
   // pseudo code
@@ -65,17 +66,15 @@ Note:: If curious to how the Variant datatype works, internally it's a record:
 (*
 Variant.VarType
 ---------------
-```
 function Variant.VarType: EVariantVarType;
-```
 
 Returns the variants var type.
 
 Example:
 
 ```
-  if (v.VarType = EVariantVarType.Int32) then
-    WriteLn('Variant contains a Int32');
+if (v.VarType = EVariantVarType.Int32) then
+  WriteLn('Variant contains a Int32');
 ```
 *)
 procedure _LapeVariantVarType(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -86,9 +85,7 @@ end;
 (*
 Variant.IsNumeric
 -----------------
-```
 function Variant.IsNumeric: Boolean;
-```
 
 Is Integer or Float?
 *)
@@ -100,9 +97,7 @@ end;
 (*
 Variant.IsString
 ----------------
-```
 function Variant.IsString: Boolean;
-```
 *)
 procedure _LapeVariantIsString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -112,9 +107,7 @@ end;
 (*
 Variant.IsInteger
 -----------------
-```
 function Variant.IsInteger: Boolean;
-```
 *)
 procedure _LapeVariantIsInteger(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -124,9 +117,7 @@ end;
 (*
 Variant.IsFloat
 ---------------
-```
 function Variant.IsFloat: Boolean;
-```
 *)
 procedure _LapeVariantIsFloat(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -136,9 +127,7 @@ end;
 (*
 Variant.IsBoolean
 -----------------
-```
 function Variant.IsBoolean: Boolean;
-```
 *)
 procedure _LapeVariantIsBoolean(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -148,9 +137,7 @@ end;
 (*
 Variant.IsVariant
 -----------------
-```
 function Variant.IsVariant: Boolean;
-```
 
 The variant holds another variant!
 *)
@@ -162,17 +149,15 @@ end;
 (*
 Variant.IsAssigned
 ------------------
-```
 function Variant.IsAssigned: Boolean;
-```
 
 Example:
 
 ```
-  if v.IsAssigned() then
-    WriteLn('Variant HAS been assigned to')
-  else
-    WriteLn('The variant has NOT been assigned to');
+if v.IsAssigned() then
+  WriteLn('Variant HAS been assigned to')
+else
+  WriteLn('The variant has NOT been assigned to');
 ```
 *)
 procedure _LapeVariantIsAssigned(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -183,9 +168,7 @@ end;
 (*
 Variant.IsNull
 --------------
-```
 function Variant.IsNull: Boolean;
-```
 *)
 procedure _LapeVariantIsNull(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -195,9 +178,7 @@ end;
 (*
 Variant.NULL
 ------------
-```
 function Variant.NULL: Variant; static;
-```
 
 Static method that returns a null variant variable.
 

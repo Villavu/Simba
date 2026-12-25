@@ -25,119 +25,54 @@ type
 (*
 Debug Image
 ===========
-| The debug image is a simba sided window which can be drawn on to visually debug.
-| As the window is simba sided the image will remain after the script terminates.
+
+The debug image is a window in Simba that a script can show images on. It stays open after the script ends.
+
+`Show` and `ShowOnTarget` are the quickest way to see what a script has found. To show an image use `TImage.Show`.
+
+@note Double click the image to print the position and color of a pixel.
 *)
 
 (*
 Show
 ----
-```
-procedure Show(Matrix: TIntegerMatrix);
-```
-*)
-
-(*
-Show
-----
-```
-procedure Show(Matrix: TSingleMatrix; ColorMapType: Integer = 0; EnsureVisible: Boolean = True);
-```
-*)
-
-(*
-Show
-----
-```
-procedure Show(Boxes: TBoxArray; Filled: Boolean = False);
-```
-*)
-
-(*
-Show
-----
-```
-procedure Show(Box: TBox; Filled: Boolean = False);
-```
-*)
-
-(*
-Show
-----
-```
 procedure Show(TPA: TPointArray);
-```
-*)
-
-(*
-Show
-----
-```
 procedure Show(ATPA: T2DPointArray);
-```
-*)
-
-(*
-Show
-----
-```
-procedure Show(Quads: TQuadArray; Filled: Boolean = False);
-```
-*)
-
-(*
-Show
-----
-```
+procedure Show(Box: TBox; Filled: Boolean = False);
+procedure Show(Boxes: TBoxArray; Filled: Boolean = False);
 procedure Show(Quad: TQuad; Filled: Boolean = False);
+procedure Show(Quads: TQuadArray; Filled: Boolean = False);
+procedure Show(Matrix: TIntegerMatrix);
+procedure Show(Matrix: TSingleMatrix; ColorMapType: Integer = 0; EnsureVisible: Boolean = True);
+
+Draws something on a black image and shows it. In an array of boxes, quads or point arrays, each one gets its own color.
+
+The values of a `TIntegerMatrix` are used as colors. A `TSingleMatrix` is shown with `DebugMatrixShow`.
+
+@param `Filled` Fill the shapes, instead of only drawing the edges.
+
+```
+Show(TPointArray([[10, 10], [20, 20], [30, 10]]));
+Show(TBox([50, 50, 150, 100]), True);
 ```
 *)
 
 (*
 ShowOnTarget
 ------------
-```
-procedure ShowOnTarget(Boxes: TBoxArray; Filled: Boolean = False);
-```
-*)
-
-(*
-ShowOnTarget
-------------
-```
-procedure ShowOnTarget(Box: TBox; Filled: Boolean = False);
-```
-*)
-
-(*
-ShowOnTarget
-------------
-```
 procedure ShowOnTarget(TPA: TPointArray);
-```
-*)
-
-(*
-ShowOnTarget
-------------
-```
 procedure ShowOnTarget(ATPA: T2DPointArray);
-```
-*)
-
-(*
-ShowOnTarget
-------------
-```
-procedure ShowOnTarget(Quads: TQuadArray; Filled: Boolean = False);
-```
-*)
-
-(*
-ShowOnTarget
-------------
-```
+procedure ShowOnTarget(Box: TBox; Filled: Boolean = False);
+procedure ShowOnTarget(Boxes: TBoxArray; Filled: Boolean = False);
 procedure ShowOnTarget(Quad: TQuad; Filled: Boolean = False);
+procedure ShowOnTarget(Quads: TQuadArray; Filled: Boolean = False);
+
+Like `Show`, but draws on an image of the target.
+
+@param `Filled` Fill the shapes, instead of only drawing the edges.
+
+```
+ShowOnTarget(Target.FindColor($0000FF, 10));
 ```
 *)
 
@@ -151,8 +86,26 @@ end;
 (*
 DebugImageUpdate
 ----------------
-```
 procedure DebugImageUpdate(Image: TImage);
+
+Changes the image, without opening or resizing the window. Use it to show an image that keeps changing.
+
+```
+var
+  Img: TImage;
+  I: Integer;
+begin
+  Img := new TImage(500, 500);
+  DebugImageShow(Img);
+
+  for I := 1 to 100 do
+  begin
+    Img.Clear();
+    Img.Canvas.DrawCircle([I * 4, 250], 50);
+    DebugImageUpdate(Img);
+    Sleep(20);
+  end;
+end.
 ```
 *)
 procedure _LapeDebugImage_Update(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -163,9 +116,11 @@ end;
 (*
 DebugImageShow
 --------------
-```
 procedure DebugImageShow(Image: TImage; EnsureVisible: Boolean = True);
-```
+
+Shows an image, and makes the window bigger if the image does not fit. This is what `TImage.Show` calls.
+
+@param `EnsureVisible` Open the window if it is closed, and bring it to the front.
 *)
 procedure _LapeDebugImage_Show(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -175,22 +130,18 @@ end;
 (*
 DebugImageDisplay
 -----------------
-```
 procedure DebugImageDisplay(Width, Height: Integer);
-```
+procedure DebugImageDisplay(X, Y, Width, Height: Integer);
+
+Opens the window without changing the image, and makes it big enough for an image of this size.
+
+@param `X, Y` Where to move the window to on the screen.
 *)
 procedure _LapeDebugImage_Display1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
   Communication(Params).DebugImage_Display(PInteger(Params^[1])^, PInteger(Params^[2])^);
 end;
 
-(*
-DebugImageDisplay
------------------
-```
-procedure DebugImageDisplay(X, Y, Width, Height: Integer);
-```
-*)
 procedure _LapeDebugImage_Display2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
   Communication(Params).DebugImage_Display(PInteger(Params^[1])^, PInteger(Params^[2])^, PInteger(Params^[3])^, PInteger(Params^[4])^);
@@ -199,9 +150,9 @@ end;
 (*
 DebugImageSetMaxSize
 --------------------
-```
 procedure DebugImageSetMaxSize(MaxWidth, MaxHeight: Integer);
-```
+
+The biggest the window gets when an image is shown, `1500` by `1000` by default. Bigger images can be scrolled.
 *)
 procedure _LapeDebugImage_SetMaxSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -211,9 +162,9 @@ end;
 (*
 DebugImageClose
 ---------------
-```
 procedure DebugImageClose;
-```
+
+Closes the window.
 *)
 procedure _LapeDebugImage_Close(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -223,9 +174,11 @@ end;
 (*
 DebugMatrixUpdate
 -----------------
-```
 procedure DebugMatrixUpdate(Matrix: TSingleMatrix; ColorMapType: Integer = 0);
-```
+
+Changes the matrix, without opening or resizing the window.
+
+@param `ColorMapType` The colors to use, see `DebugMatrixShow`.
 *)
 procedure _LapeDebugMatrix_Update(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -235,9 +188,14 @@ end;
 (*
 DebugMatrixShow
 ---------------
-```
 procedure DebugMatrixShow(Matrix: TSingleMatrix; ColorMapType: Integer = 0; EnsureVisible: Boolean = True);
-```
+
+Shows a matrix as colors, from its lowest value to its highest. It has its own window, which also shows the value under the mouse.
+
+@param `ColorMapType` The colors to use, the same as in `TImage.FromMatrix`.
+@param `EnsureVisible` Open the window if it is closed, and bring it to the front.
+
+@see Image
 *)
 procedure _LapeDebugMatrix_Show(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin

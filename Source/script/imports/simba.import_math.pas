@@ -19,15 +19,15 @@ uses
 (*
 Math
 ====
+
 Math functions
 *)
 
 (*
 Distance
 --------
-```
 function Distance(X1, Y1, X2, Y2: Double; Algo: EDistanceAlgo = EDistanceAlgo.Euclidean): Double;
-```
+
 Calculates the distance between X1,Y1 and X2,Y2.
 If not provided the `Algo` parameter defaults to Euclidean.
 But can be any of these:
@@ -44,9 +44,8 @@ end;
 (*
 Distance
 --------
-```
 function Distance(P1, P2: TPoint; Algo: EDistanceAlgo = EDistanceAlgo.Euclidean): Double;
-```
+
 Calculates the distance between two points.
 If not provided the `Algo` parameter defaults to Euclidean.
 But can be any of these:
@@ -63,9 +62,7 @@ end;
 (*
 LogN
 ----
-```
 function LogN(base, x: Double): Double;
-```
 *)
 procedure _LapeLogn(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -75,9 +72,7 @@ end;
 (*
 Sar
 ---
-```
 function Sar(x: Integer; Shift: Byte): Integer;
-```
 *)
 procedure _LapeSar(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -87,9 +82,7 @@ end;
 (*
 Ror
 ---
-```
 function Ror(x: UInt32; Shift: Byte): UInt32;
-```
 *)
 procedure _LapeRor(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -99,9 +92,7 @@ end;
 (*
 Rol
 ---
-```
 function Rol(x: UInt32; Shift: Byte): UInt32;
-```
 *)
 procedure _LapeRol(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -111,9 +102,7 @@ end;
 (*
 DegToRad
 --------
-```
 function DegToRad(Deg: Double): Double;
-```
 *)
 procedure _LapeDegToRad(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -123,9 +112,7 @@ end;
 (*
 RadToDeg
 --------
-```
 function RadToDeg(Rad: Double): Double;
-```
 *)
 procedure _LapeRadToDeg(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -135,9 +122,7 @@ end;
 (*
 RadNormalize
 ------------
-```
 function RadNormalize(Rad: Double): Double;
-```
 *)
 procedure _LapeRadNormalize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -147,9 +132,7 @@ end;
 (*
 DegNormalize
 ------------
-```
 function DegNormalize(Deg: Double): Double;
-```
 *)
 procedure _LapeDegNormalize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -159,9 +142,7 @@ end;
 (*
 Log2
 ----
-```
 function Log2(x: Double): Double;
-```
 *)
 procedure _LapeLog2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -171,9 +152,7 @@ end;
 (*
 Log10
 -----
-```
 function Log10(x: Double): Double;
-```
 *)
 procedure _LapeLog10(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -183,9 +162,8 @@ end;
 (*
 NextPower2
 ----------
-```
 function NextPower2(n: Int64): Int64;
-```
+
 Rounds `n` up to a power of two.
 *)
 procedure _LapeNextPower2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -196,9 +174,7 @@ end;
 (*
 Modulo
 ------
-```
 function Modulo(X, Y: Integer): Integer;
-```
 *)
 procedure _LapeModulo(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -208,9 +184,7 @@ end;
 (*
 Modulo
 ------
-```
 function Modulo(X, Y: Double): Double;
-```
 *)
 procedure _LapeModuloF(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -220,9 +194,7 @@ end;
 (*
 DeltaAngle
 ----------
-```
 function DeltaAngle(DegreesA, DegreesB: Double; R: Double = 360): Double;
-```
 *)
 procedure _LapeDeltaAngle(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -233,9 +205,7 @@ end;
 (*
 CrossProduct
 ------------
-```
 function CrossProduct(r, p, q: TPoint): Int64;
-```
 *)
 procedure _LapeCrossProduct1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -245,9 +215,7 @@ end;
 (*
 CrossProduct
 ------------
-```
 function CrossProduct(rx,ry, px,py, qx,qy: Double): Double;
-```
 *)
 procedure _LapeCrossProduct2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -257,9 +225,7 @@ end;
 (*
 LinesIntersect
 --------------
-```
 function LinesIntersect(P1, P2, Q1, Q2: TPoint): Boolean;
-```
 *)
 procedure _LapeLinesIntersect1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -269,9 +235,7 @@ end;
 (*
 LinesIntersect
 --------------
-```
 function LinesIntersect(P1, P2, Q1, Q2: TPoint; out Where: TPoint): Boolean;
-```
 *)
 procedure _LapeLinesIntersect2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -281,9 +245,7 @@ end;
 (*
 DistToLine
 ----------
-```
 function DistToLine(P, P1, P2: TPoint; out Nearest: TPoint): Double;
-```
 *)
 procedure _LapeDistToLine1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -293,9 +255,7 @@ end;
 (*
 DistToLine
 ----------
-```
 function DistToLine(P, P1, P2: TPoint): Double;
-```
 *)
 procedure _LapeDistToLine2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -305,9 +265,7 @@ end;
 (*
 IsNumber
 --------
-```
 function IsNumber(Value: Single): Boolean;
-```
 *)
 procedure _LapeIsNumberS(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -317,9 +275,7 @@ end;
 (*
 IsNumber
 --------
-```
 function IsNumber(const Value: Double): Boolean;
-```
 *)
 procedure _LapeIsNumberD(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

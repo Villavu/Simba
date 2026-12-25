@@ -25,9 +25,10 @@ uses
 (*
 Triangle
 ========
+
 The TTriangle type is a record which stores three TPoints (A, B, C)
 
-See: <https://en.wikipedia.org/wiki/Triangle>
+See: https://en.wikipedia.org/wiki/Triangle
 
 The order of A,B,C should not matter in any functions for it.
 *)
@@ -35,9 +36,7 @@ The order of A,B,C should not matter in any functions for it.
 (*
 TTriangle.Create
 ----------------
-```
 function TTriangle.Create(A, B, C: TPoint): TTriangle; static;
-```
 *)
 procedure _LapeTriangle_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -48,9 +47,7 @@ end;
 (*
 TTriangle.Centroid
 ------------------
-```
 function TTriangle.Centroid(): TPoint;
-```
 
 Same as Mean, as mean of a triangle is also the Centroid.
 *)
@@ -62,9 +59,7 @@ end;
 (*
 TTriangle.SymmedianPoint
 ------------------------
-```
 function TTriangle.SymmedianPoint(): TPoint;
-```
 
 The symmedian point is the intersection of the symmedians (reflections of the medians across the angle bisectors).
 *)
@@ -76,9 +71,7 @@ end;
 (*
 TTriangle.Incenter
 ------------------
-```
 function TTriangle.Incenter(): TPoint;
-```
 
 The incenter is the center of the incircle, which is the largest circle that can fit entirely
 inside the triangle, tangent to all three sides.
@@ -91,9 +84,7 @@ end;
 (*
 TTriangle.Rotate
 ----------------
-```
 function TTriangle.Rotate(Angle: Double): TTriangle;
-```
 *)
 procedure _LapeTriangle_Rotate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -103,9 +94,7 @@ end;
 (*
 TTriangle.Contains
 ------------------
-```
 function TTriangle.Contains(P: TPoint): Boolean;
-```
 *)
 procedure _LapeTriangle_Contains(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -115,9 +104,7 @@ end;
 (*
 TTriangle.Offset
 ----------------
-```
 function TTriangle.Offset(P: TPoint): TTriangle;
-```
 *)
 procedure _LapeTriangle_Offset(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -127,9 +114,7 @@ end;
 (*
 TTriangle.Expand
 ----------------
-```
 function TTriangle.Expand(Amount: Integer): TTriangle;
-```
 *)
 procedure _LapeTriangle_Expand(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -139,11 +124,9 @@ end;
 (*
 TTriangle.NearestEdge
 ---------------------
-```
 function TTriangle.NearestEdge(P: TPoint): TPoint;
-```
 
-Returns the point on the outline of the triangle which is nearest to **P**
+Returns the point on the outline of the triangle which is nearest to `P`
 *)
 procedure _LapeTriangle_NearestEdge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -154,10 +137,8 @@ end;
 (*
 TTriangle.IsObtuse
 ------------------
-```
 function TTriangle.IsObtuse(): Boolean; overload;
 function TTriangle.IsObtuse(out Obstuse: TPoint): Boolean; overload;
-```
 
 Returns True if the triangle is obtuse, can also return the point
 
@@ -176,9 +157,7 @@ end;
 (*
 TTriangle.Circumcircle
 ----------------------
-```
-function TTriangle.Circumcircle(): TCircle; 
-```
+function TTriangle.Circumcircle(): TCircle;
 
 Returns the circumcircle (the circle passing through points A, B, and C) of the triangle.
 *)
@@ -190,9 +169,7 @@ end;
 (*
 TTriangle.Incircle
 ------------------
-```
 function TTriangle.Incircle(): TCircle;
-```
 
 Returns the incircle (the largest circle inscribed within the triangle A, B, and C).
 *)
@@ -204,9 +181,7 @@ end;
 (*
 TTriangle.RandomPoint
 ---------------------
-```
 function TTriangle.RandomPoint(): TPoint;
-```
 *)
 procedure _LapeTriangle_RandomPoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -216,9 +191,7 @@ end;
 (*
 TTriangle.RandomPointCenter
 ---------------------------
-```
 function TTriangle.RandomPointCenter(): TPoint;
-```
 *)
 procedure _LapeTriangle_RandomPointCenter(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -228,9 +201,7 @@ end;
 (*
 TTriangle.Area
 --------------
-```
 property TTriangle.Area: Int64;
-```
 *)
 procedure _LapeTriangle_Area_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -240,9 +211,7 @@ end;
 (*
 TTriangle.Corners
 -----------------
-```
 property TTriangle.Corners: TPointArray;
-```
 *)
 procedure _LapeTriangle_Corners_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -252,9 +221,7 @@ end;
 (*
 TTriangle.Bounds
 ----------------
-```
 property TTriangle.Bounds: TBox;
-```
 *)
 procedure _LapeTriangle_Bounds_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -264,9 +231,7 @@ end;
 (*
 TTriangle.Mean
 --------------
-```
 property TTriangle.Mean: TPoint;
-```
 *)
 procedure _LapeTriangle_Mean_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -275,10 +240,8 @@ end;
 
 (*
 in
---
-```
+---
 operator in(Left: TPoint; Right: TTriangle): Boolean;
-```
 *)
 procedure _LapePoint_IN_Triangle(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

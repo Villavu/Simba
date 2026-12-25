@@ -31,6 +31,7 @@ type
 (*
 Web
 ===
+
 HTTP requests.
 
 Every request returns a `THTTPResponse`:
@@ -63,9 +64,8 @@ end;
 (*
 THTTPResponse.Header
 --------------------
-```
 property THTTPResponse.Header[Name: String]: String;
-```
+
 The value of a response header, '' if it was not sent. `Name` is not case sensitive.
 ```
 WriteLn(Response.Header['Content-Type']);
@@ -79,9 +79,8 @@ end;
 (*
 THTTPResponse.Json
 ------------------
-```
 function THTTPResponse.Json: TJSONItem;
-```
+
 Parses the body as json.
 *)
 procedure _LapeHTTPResponse_Json(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -92,9 +91,8 @@ end;
 (*
 THTTPClient.Create
 ------------------
-```
 function THTTPClient.Construct: THTTPClient; static;
-```
+
 ```
 Client := new THTTPClient();
 ```
@@ -113,9 +111,8 @@ end;
 (*
 THTTPClient.OnProgress
 ----------------------
-```
 property THTTPClient.OnProgress: THTTPProgressEvent;
-```
+
 ```
 THTTPProgressEvent = procedure(Sender: THTTPClient; URL: String; Done, Total: Int64; var Abort: Boolean) of object;
 ```
@@ -134,9 +131,8 @@ end;
 (*
 THTTPClient.Timeout
 -------------------
-```
 property THTTPClient.Timeout: Integer;
-```
+
 How long to wait for the server each time, in milliseconds.
 *)
 procedure _LapeHTTPClient_Timeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -152,9 +148,8 @@ end;
 (*
 THTTPClient.Proxy
 -----------------
-```
 property THTTPClient.Proxy: String;
-```
+
 'Host:Port' or 'Host:Port User:Password'
 
 ```
@@ -175,9 +170,8 @@ end;
 (*
 THTTPClient.Request
 -------------------
-```
 function THTTPClient.Request(Method, URL: String; Data: String = ''; Headers: TStringArray = []): THTTPResponse;
-```
+
 A request with any method `Data` is the body.
 
 ```
@@ -192,9 +186,7 @@ end;
 (*
 THTTPClient.Get
 ---------------
-```
 function THTTPClient.Get(URL: String; Headers: TStringArray = []): THTTPResponse;
-```
 
 ```
 Response := Client.Get(URL, ['Authorization: Bearer abc', 'Accept: application/json']);
@@ -208,9 +200,7 @@ end;
 (*
 THTTPClient.Head
 ----------------
-```
 function THTTPClient.Head(URL: String; Headers: TStringArray = []): THTTPResponse;
-```
 
 Only the status and headers, there is no body.
 *)
@@ -222,9 +212,7 @@ end;
 (*
 THTTPClient.DownloadFile
 ------------------------
-```
 function THTTPClient.DownloadFile(URL, FileName: String; Headers: TStringArray = []): THTTPResponse;
-```
 
 The body is written to `FileName`, which is kept only if the status is 2xx.
 *)
@@ -236,9 +224,7 @@ end;
 (*
 THTTPClient.Post
 ----------------
-```
 function THTTPClient.Post(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
-```
 
 `Data` is the request body.
 
@@ -254,9 +240,7 @@ end;
 (*
 THTTPClient.Put
 ---------------
-```
 function THTTPClient.Put(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
-```
 *)
 procedure _LapeHTTPClient_Put(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -266,9 +250,7 @@ end;
 (*
 THTTPClient.Patch
 -----------------
-```
 function THTTPClient.Patch(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
-```
 *)
 procedure _LapeHTTPClient_Patch(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -278,9 +260,7 @@ end;
 (*
 THTTPClient.Delete
 ------------------
-```
 function THTTPClient.Delete(URL: String; Data: String = ''; Headers: TStringArray = []): THTTPResponse;
-```
 *)
 procedure _LapeHTTPClient_Delete(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -290,9 +270,7 @@ end;
 (*
 THTTPClient.Options
 -------------------
-```
 function THTTPClient.Options(URL: String; Data: String = ''; Headers: TStringArray = []): THTTPResponse;
-```
 *)
 procedure _LapeHTTPClient_Options(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -302,9 +280,7 @@ end;
 (*
 THTTPClient.PostForm
 --------------------
-```
 function THTTPClient.PostForm(URL, Data: String; Headers: TStringArray = []): THTTPResponse;
-```
 
 Posts url encoded form data, such as `'name=Simba&version=2000'`.
 *)
@@ -316,9 +292,7 @@ end;
 (*
 THTTPClient.PostFormFile
 ------------------------
-```
 function THTTPClient.PostFormFile(URL, FieldName, FileName: String; Headers: TStringArray = []): THTTPResponse;
-```
 
 Uploads a local file as a multipart form field.
 *)
@@ -330,9 +304,7 @@ end;
 (*
 OpenURL
 -------
-```
 procedure OpenURL(URL: String);
-```
 
 Opens a URL in the systems default internet browser.
 *)
@@ -344,9 +316,7 @@ end;
 (*
 Download
 --------
-```
 function Download(URL: String): String;
-```
 
 Returns the body, whatever the status. `THTTPClient.Get` gives the status and headers too.
 *)
@@ -358,9 +328,7 @@ end;
 (*
 DownloadFile
 ------------
-```
 function DownloadFile(URL, FileName: String): Boolean;
-```
 
 Downloads to a file. False, and no file, if the status is not 2xx.
 `THTTPClient.DownloadFile` gives the whole response.
@@ -373,9 +341,8 @@ end;
 (*
 URLEncode
 ---------
-```
 function URLEncode(S: String): String;
-```
+
 Percent-encodes everything but letters, digits and `-._~`, so the result is safe in a path or a query value.
 A space becomes `%20`.
 *)
@@ -387,9 +354,8 @@ end;
 (*
 URLDecode
 ---------
-```
 function URLDecode(S: String): String;
-```
+
 Reverse of URLEncode
 *)
 procedure _LapeURLDecode(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -400,9 +366,7 @@ end;
 (*
 TInternetSocket.Create
 ----------------------
-```
 function TInternetSocket.Create(AHost: String; APort: UInt16; UseSSL: Boolean): TInternetSocket; static;
-```
 
 Basic internet socket functionality.
 The socket is blocking which means `Read` calls will wait for data to arrive.
@@ -417,9 +381,7 @@ end;
 (*
 TInternetSocket.Connect
 -----------------------
-```
 procedure TInternetSocket.Connect;
-```
 
 Connects to the host and port.
 *)
@@ -431,9 +393,7 @@ end;
 (*
 TInternetSocket.Close
 ---------------------
-```
 procedure TInternetSocket.Close;
-```
 
 Closes the socket
 *)
@@ -445,9 +405,7 @@ end;
 (*
 TInternetSocket.HasData
 -----------------------
-```
 function TInternetSocket.HasData: Boolean;
-```
 
 Returns true if there is data waiting to be read.
 *)
@@ -459,16 +417,12 @@ end;
 (*
 TInternetSocket.Read
 --------------------
-```
 function TInternetSocket.Read(MaxLen: Integer = 8192): TByteArray;
-```
 
 Read bytes from the socket up to `MaxLen` bytes.
 
-```{note}
-By default this call is blocking - it will wait until there is data to be read.
+@note By default this call is blocking - it will wait until there is data to be read.
 To change this behavior use `ReadWriteTimeout` or use `HasData`.
-```
 *)
 procedure _LapeSimbaInternetSocket_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -478,9 +432,7 @@ end;
 (*
 TInternetSocket.ReadUntil
 -------------------------
-```
 function TInternetSocket.ReadUntil(Seq: TByteArray; Timeout: Integer): TByteArray;
-```
 
 Reads until the data ends with `Seq` or `Timeout` (in milliseconds) is reached.
 This is useful if you are reading data which is terminated with consistent endings.
@@ -493,9 +445,7 @@ end;
 (*
 TInternetSocket.ReadString
 --------------------------
-```
 function TInternetSocket.ReadString(MaxLen: Integer = 8192): String;
-```
 
 ReadString a string from the socket up to `MaxLen` bytes.
 *)
@@ -507,9 +457,7 @@ end;
 (*
 TInternetSocket.ReadStringUntil
 -------------------------------
-```
 function TInternetSocket.ReadStringUntil(Seq: String; Timeout: Integer): String;
-```
 
 Reads a string until the data ends with `Seq` or `Timeout` (in milliseconds) is reached.
 This is useful if you are ReadStringing data which is terminated with consistent endings.
@@ -522,9 +470,7 @@ end;
 (*
 TInternetSocket.Write
 ---------------------
-```
 function TInternetSocket.Write(Data: TByteArray): Integer;
-```
 
 Write bytes to the socket.
 *)
@@ -536,9 +482,7 @@ end;
 (*
 TInternetSocket.WriteString
 ---------------------------
-```
 function TInternetSocket.WriteString(Str: String): Integer;
-```
 
 Write a string to the socket.
 *)
@@ -550,9 +494,7 @@ end;
 (*
 TInternetSocket.LocalAddress
 ----------------------------
-```
 property TInternetSocket.LocalAddress: String;
-```
 *)
 procedure _LapeSimbaInternetSocket_LocalAddress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -562,9 +504,7 @@ end;
 (*
 TInternetSocket.RemoteAddress
 -----------------------------
-```
 property TInternetSocket.RemoteAddress: String;
-```
 *)
 procedure _LapeSimbaInternetSocket_RemoteAddress_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -574,10 +514,8 @@ end;
 (*
 TInternetSocket.ReadWriteTimeout
 --------------------------------
-```
 property TInternetSocket.ReadWriteTimeout: Integer
 property TInternetSocket.ReadWriteTimeout(Value: Integer)
-```
 
 Timeout (in milliseconds) on Read/Write operations.
 *)
@@ -594,12 +532,8 @@ end;
 (*
 TInternetSocket.ConnectTimeout
 ------------------------------
-```
 property TInternetSocket.ConnectTimeout: Integer;
-```
-```
 property TInternetSocket.ConnectTimeout(Value: Integer);
-```
 
 Connect timeout (in milliseconds).
 *)
@@ -616,9 +550,7 @@ end;
 (*
 TInternetSocket.LastError
 -------------------------
-```
 property TInternetSocket.LastError: Integer;
-```
 
 Returns the sockets last error code.
 *)
@@ -630,9 +562,7 @@ end;
 (*
 TInternetSocketASync.Create
 ---------------------------
-```
 function TInternetSocketASync.Create(AHost: String; APort: UInt16; UseSSL: Boolean): TInternetSocketASync; static;
-```
 
 Internet socket but runs in the background and calls the OnData callback when data arrives.
 *)
@@ -644,12 +574,8 @@ end;
 (*
 TInternetSocketASync.OnData
 ---------------------------
-```
 property TInternetSocketASync.OnData: TSocketDataEvent;
-```
-```
 property TInternetSocketASync.OnData(Value: TSocketDataEvent);
-```
 *)
 procedure _LapeInternetSocketASync_DataEvent_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -664,12 +590,8 @@ end;
 (*
 TInternetSocketASync.OnDisconnect
 ---------------------------------
-```
 property TInternetSocketASync.OnDisconnect: TSocketDisconnectEvent;
-```
-```
 property TInternetSocketASync.OnDisconnect(Value: TSocketDisconnectEvent);
-```
 *)
 procedure _LapeInternetSocketASync_DisconnectEvent_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -684,9 +606,7 @@ end;
 (*
 TInternetSocketASync.Running
 ----------------------------
-```
 property TInternetSocketASync.Running: Boolean;
-```
 *)
 procedure _LapeInternetSocketASync_Running_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -696,12 +616,8 @@ end;
 (*
 TInternetSocketServer.Create
 ----------------------------
-```
 function TInternetSocketServer.Create(APort: Integer): TInternetSocketServer;
-```
-```
 function TInternetSocketServer.Create(AHost: String; APort: Integer): TInternetSocketServer;
-```
 *)
 procedure _LapeInternetSocketServer_Create1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -716,9 +632,7 @@ end;
 (*
 TInternetSocketServer.Start
 ---------------------------
-```
 procedure TInternetSocketServer.Start;
-```
 *)
 procedure _LapeInternetSocketServer_Start(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -728,9 +642,7 @@ end;
 (*
 TInternetSocketServer.Stop
 --------------------------
-```
 procedure TInternetSocketServer.Stop;
-```
 *)
 procedure _LapeInternetSocketServer_Stop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -740,9 +652,7 @@ end;
 (*
 TInternetSocketServer.Running
 -----------------------------
-```
 function TInternetSocketServer.Running: Boolean;
-```
 *)
 procedure _LapeInternetSocketServer_Running_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -752,9 +662,7 @@ end;
 (*
 TInternetSocketServer.ConnectionCount
 -------------------------------------
-```
 property TInternetSocketServer.ConnectionCount: Integer;
-```
 *)
 procedure _LapeInternetSocketServer_ConnectionCount_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -764,12 +672,8 @@ end;
 (*
 TInternetSocketServer.OnHandleClient
 ------------------------------------
-```
 property TInternetSocketServer.OnHandleClient: THandleClientEvent;
-```
-```
 property TInternetSocketServer.OnHandleClient(Value: THandleClientEvent);
-```
 *)
 procedure _LapeInternetSocketServer_OnHandleClient_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -784,12 +688,8 @@ end;
 (*
 TInternetSocketServer.OnAllowClient
 -----------------------------------
-```
 property TInternetSocketServer.OnAllowClient: TAllowClientEvent;
-```
-```
 property TInternetSocketServer.OnAllowClient(Value: TAllowClientEvent);
-```
 *)
 procedure _LapeInternetSocketServer_OnAllowClient_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -804,9 +704,7 @@ end;
 (*
 LoadSSL
 -------
-```
 function LoadSSL(Debug: Boolean = False): Boolean;
-```
 
 Loads SSL. This is automatically done on demand but is useful for debugging errors relating to loading OpenSSL.
 *)

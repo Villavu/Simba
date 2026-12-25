@@ -26,6 +26,7 @@ type
 (*
 Finder
 ======
+
 TFinder finds things in pixels: colors, images, DTMs.
 
 There are two of them:
@@ -49,9 +50,7 @@ end;
 (*
 TImage.Finder
 -------------
-```
 property TImage.Finder: TFinder;
-```
 
 Everything that finds in the image lives here. It reads the image's own pixels, so it sees what is drawn after it was taken.
 
@@ -73,9 +72,7 @@ end;
 (*
 TFinder.MatchColor
 ------------------
-```
 function TFinder.MatchColor(Color: TColor; ColorSpace: EColorSpace; Multipliers: TChannelMultipliers; Bounds: TBox = [-1,-1,-1,-1]): TSingleMatrix;
-```
 
 How far each pixel is from `Color`, from 0 (an exact match) up to 100. It is the number the other finders compare with a tolerance.
 *)
@@ -87,10 +84,8 @@ end;
 (*
 TFinder.FindColor
 -----------------
-```
 function TFinder.FindColor(Color: TColor; Tolerance: Single; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
 function TFinder.FindColor(Color: TColorTolerance; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
-```
 
 Every pixel within the tolerance of the color. Tolerance is 0..100: 0 is an exact match.
 *)
@@ -107,10 +102,8 @@ end;
 (*
 TFinder.CountColor
 ------------------
-```
 function TFinder.CountColor(Color: TColor; Tolerance: Single; Bounds: TBox = [-1,-1,-1,-1]): Integer;
 function TFinder.CountColor(Color: TColorTolerance; Bounds: TBox = [-1,-1,-1,-1]): Integer;
-```
 
 How many pixels `FindColor` would find.
 *)
@@ -127,10 +120,8 @@ end;
 (*
 TFinder.HasColor
 ----------------
-```
 function TFinder.HasColor(Color: TColor; Tolerance: Single; MinCount: Integer = 1; Bounds: TBox = [-1,-1,-1,-1]): Boolean;
 function TFinder.HasColor(Color: TColorTolerance; MinCount: Integer = 1; Bounds: TBox = [-1,-1,-1,-1]): Boolean;
-```
 
 True if at least `MinCount` pixels match. It stops looking once it has that many.
 *)
@@ -147,9 +138,7 @@ end;
 (*
 TFinder.GetColor
 ----------------
-```
 function TFinder.GetColor(P: TPoint): TColor;
-```
 
 The color at a point, or -1 if it is out of bounds.
 *)
@@ -161,9 +150,7 @@ end;
 (*
 TFinder.GetColors
 -----------------
-```
 function TFinder.GetColors(Points: TPointArray): TColorArray;
-```
 
 The color at each point.
 *)
@@ -175,9 +162,7 @@ end;
 (*
 TFinder.GetColorsMatrix
 -----------------------
-```
 function TFinder.GetColorsMatrix(Bounds: TBox = [-1,-1,-1,-1]): TIntegerMatrix;
-```
 
 The colors of a box as a matrix.
 *)
@@ -189,10 +174,8 @@ end;
 (*
 TFinder.FindImage
 -----------------
-```
 function TFinder.FindImage(Image: TImage; Tolerance: Single; Bounds: TBox = [-1,-1,-1,-1]): TPoint;
 function TFinder.FindImage(Image: TImage; Tolerance: Single; ColorSpace: EColorSpace; Multipliers: TChannelMultipliers; Bounds: TBox = [-1,-1,-1,-1]): TPoint;
-```
 
 The top left of the first place the image is found, or `[-1,-1]`. Transparent pixels of the image match anything.
 *)
@@ -211,10 +194,8 @@ end;
 (*
 TFinder.FindImageEx
 -------------------
-```
 function TFinder.FindImageEx(Image: TImage; Tolerance: Single; MaxToFind: Integer = -1; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
 function TFinder.FindImageEx(Image: TImage; Tolerance: Single; ColorSpace: EColorSpace; Multipliers: TChannelMultipliers; MaxToFind: Integer = -1; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
-```
 
 Every place the image is found, up to `MaxToFind` (-1 is all).
 *)
@@ -233,9 +214,7 @@ end;
 (*
 TFinder.FindTemplate
 --------------------
-```
 function TFinder.FindTemplate(Templ: TImage; out Match: Single; Bounds: TBox = [-1,-1,-1,-1]): TPoint;
-```
 
 The best place for the template by template matching, and how good a match it is in `Match`.
 *)
@@ -248,9 +227,7 @@ end;
 (*
 TFinder.FindDTM
 ---------------
-```
 function TFinder.FindDTM(DTM: TDTM; Bounds: TBox = [-1,-1,-1,-1]): TPoint;
-```
 
 The first place the DTM is found, or `[-1,-1]`.
 *)
@@ -262,9 +239,7 @@ end;
 (*
 TFinder.FindDTMEx
 -----------------
-```
 function TFinder.FindDTMEx(DTM: TDTM; MaxToFind: Integer = -1; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
-```
 
 Every place the DTM is found, up to `MaxToFind` (-1 is all).
 *)
@@ -276,9 +251,7 @@ end;
 (*
 TFinder.FindDTMRotated
 ----------------------
-```
 function TFinder.FindDTMRotated(DTM: TDTM; StartDegrees, EndDegrees: Double; Step: Double; out FoundDegrees: TDoubleArray; Bounds: TBox = [-1,-1,-1,-1]): TPoint;
-```
 
 `FindDTM` with the DTM turned from `StartDegrees` to `EndDegrees`, `Step` at a time. `FoundDegrees` is the angle it was found at.
 *)
@@ -290,9 +263,7 @@ end;
 (*
 TFinder.FindDTMRotatedEx
 ------------------------
-```
 function TFinder.FindDTMRotatedEx(DTM: TDTM; StartDegrees, EndDegrees: Double; Step: Double; out FoundDegrees: TDoubleArray; MaxToFind: Integer = -1; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
-```
 
 `FindDTMEx` with the DTM turned. `FoundDegrees` has the angle of each point found.
 *)
@@ -304,10 +275,8 @@ end;
 (*
 TFinder.FindEdges
 -----------------
-```
 function TFinder.FindEdges(MinDiff: Single; ColorSpace: EColorSpace; Multipliers: TChannelMultipliers; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
 function TFinder.FindEdges(MinDiff: Single; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
-```
 
 The pixels whose color differs from the one to their right or below by more than `MinDiff`.
 *)
@@ -324,9 +293,7 @@ end;
 (*
 TFinder.GetBrightness
 ---------------------
-```
 function TFinder.GetBrightness(Algo: EBrightnessAlgo; Bounds: TBox = [-1,-1,-1,-1]): Integer;
-```
 
 The brightness of an area.
 

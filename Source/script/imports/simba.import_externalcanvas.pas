@@ -25,6 +25,7 @@ type
 (*
 External Canvas
 ===============
+
 TExternalCanvas is a `TCanvas` that draws on memory it does not own, such as the overlay of a target plugin.
 Everything a `TCanvas` has works on it, and every call is locked so it is safe to draw from more than one thread.
 
@@ -44,9 +45,7 @@ end;
 (*
 TExternalCanvas.Create
 ----------------------
-```
 function TExternalCanvas.Create: TExternalCanvas; static;
-```
 
 A canvas with no memory yet: see `SetMemory`. Its `DefaultPixel` is transparent black, so `Clear` leaves nothing showing.
 
@@ -60,9 +59,7 @@ end;
 (*
 TExternalCanvas.SetMemory
 -------------------------
-```
 procedure TExternalCanvas.SetMemory(Data: PColorBGRA; AWidth, AHeight: Integer);
-```
 
 The pixels to draw on: AWidth * AHeight of BGRA. They are used where they are, not copied, and must stay valid while the canvas draws.
 *)
@@ -74,10 +71,8 @@ end;
 (*
 TExternalCanvas.UserData
 ------------------------
-```
 property TExternalCanvas.UserData: Pointer;
 property TExternalCanvas.UserData(Value: Pointer);
-```
 
 A pointer of your own to keep with the canvas. The canvas never uses it.
 *)
@@ -94,9 +89,7 @@ end;
 (*
 TExternalCanvas.DrawImage
 -------------------------
-```
 procedure TExternalCanvas.DrawImage(Image: TImage; Position: TPoint);
-```
 
 Draws an image with its top left at the position. Transparent pixels of the image are not drawn.
 *)

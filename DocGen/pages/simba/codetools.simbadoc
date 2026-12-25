@@ -1,0 +1,61 @@
+Codetools
+=========
+
+Codetools provides multiple tools to aid programming in Simba.
+
+@note Some customization is available in Simba's settings. `Settings > Code Tools`
+
+Completion box
+--------------
+
+`Control + Space` or typing `.` will open the completion box, which shows all available declarations.
+
+@image codetools_completion.png
+
+Parameter hints
+---------------
+
+`Control + Shift + Space` or typing `(` will open parameter hints, to show what parameters are required for the method(s).
+
+@image codetools_paramhint.png
+
+Jump to declaration
+-------------------
+
+`Control + mouse click` will jump to the declaration.
+
+@note If the declaration is a simba method (or a plugin) the declaration will be printed in the output.
+
+@image codetools_jumpto.png
+
+IDE directives
+--------------
+
+IDE directives are similar to compiler directives. They are enclosed by curly brackets with an opening percentage sign. For example:
+
+`{% ide_directive}`
+
+The compiler sees them simply as comments which it ignores.
+
+Codetools
+---------
+
+- Enable or disable codetools the `nope` procedure does not show in the function list.
+
+```
+{%codetools off}
+{%codetools on}
+```
+
+@image codetools_on_off.png
+
+Anchor
+------
+
+Insert an "anchor" into the function list to mark named sections and such.
+
+```
+{%anchor hello}
+```
+
+@image codetools_anchor.png

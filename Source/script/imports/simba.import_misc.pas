@@ -33,13 +33,13 @@ type
 (*
 Misc
 ====
+
 Miscellaneous methods that dont go in any other sections.
 *)
 
 (*
 SimbaEnv
 --------
-```
 type
   SimbaEnv = record
     const SimbaPath       = 'PathToSimbaDir';
@@ -50,11 +50,10 @@ type
     const DataPath        = 'PathToSimbaDir/Data';
     const TempPath        = 'PathToSimbaDir/Data/Temp';
   end;
-```
 
 Record which contains constants to Simba environment paths.
 
-*Example:*
+Example:
 
 ```
 WriteLn(SimbaEnv.ScriptsPath);
@@ -64,9 +63,7 @@ WriteLn(SimbaEnv.ScriptsPath);
 (*
 ClearSimbaOutput
 ----------------
-```
 procedure ClearSimbaOutput;
-```
 
 Clear the scripts output box in Simba.
 *)
@@ -78,9 +75,8 @@ end;
 (*
 GetSetting
 ----------
-```
 function GetSetting(Section, Name: String; DefValue: String = ''): String;
-```
+
 Read a string setting from Simba's settings.ini.
 Returns `DefValue` if the setting does not exist.
 *)
@@ -92,9 +88,8 @@ end;
 (*
 SetSetting
 ----------
-```
 procedure SetSetting(Section, Name: String; Value: String);
-```
+
 Write a string setting in Simba's settings.ini.
 *)
 procedure _LapeSetSetting(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -105,9 +100,8 @@ end;
 (*
 RemoveSetting
 -------------
-```
 procedure RemoveSetting(Section, Name: String);
-```
+
 Remove a setting from Simba's setting.ini.
 If `Name` is empty, will remove the entire section.
 *)
@@ -119,9 +113,7 @@ end;
 (*
 PlaySound
 ---------
-```
 procedure PlaySound(Sound: String);
-```
 *)
 procedure _LapePlaySound(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -131,9 +123,7 @@ end;
 (*
 StopSound
 ---------
-```
 procedure StopSound;
-```
 *)
 procedure _LapeStopSound(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -143,9 +133,7 @@ end;
 (*
 SetClipBoard
 ------------
-```
 procedure SetClipBoard(Data: string);
-```
 
 Sets the systems clipboard string.
 *)
@@ -160,9 +148,7 @@ end;
 (*
 GetClipBoard
 ------------
-```
 function GetClipBoard: String;
-```
 
 Returns the systems clipboard string.
 *)
@@ -177,9 +163,7 @@ end;
 (*
 ShowComboDialog
 ---------------
-```
 function ShowComboDialog(Caption, Prompt: string; List: TStringArray): Integer;
-```
 *)
 procedure _LapeInputCombo(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -195,9 +179,7 @@ end;
 (*
 ShowQueryDialog
 ---------------
-```
 function ShowQueryDialog(Caption, Prompt: String; var Value: String): Boolean;
-```
 *)
 procedure _LapeInputQuery(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -213,40 +195,31 @@ end;
 (*
 EDialogIcon
 -----------
-```
-enum(NONE, ERROR, WARNING, INFO)
-```
+type EDialogIcon = enum(NONE, ERROR, WARNING, INFO)
+
 The icon a dialog can have.
 
-```{note}
-This enum is scoped so use like `EDialogIcon.ERROR`
-```
+@note This enum is scoped so use like `EDialogIcon.ERROR`
 *)
 
 (*
 EDialogButton
 -------------
-```
-enum(YES, NO, OK, CANCEL, ABORT, RETRY, IGNORE, ALL, NO_TO_ALL, YES_TO_ALL, CLOSE)
-```
+type EDialogButton = enum(YES, NO, OK, CANCEL, ABORT, RETRY, IGNORE, ALL, NO_TO_ALL, YES_TO_ALL, CLOSE)
+
 The buttons a dialog can have.
 
-```{note}
-This enum is scoped so use like `EDialogButton.YES`
-```
+@note This enum is scoped so use like `EDialogButton.YES`
 *)
 
 (*
 ShowDialog
 ----------
-```
 function ShowDialog(Icon: EDialogIcon; Buttons: EDialogButtons; Title, Msg: String): EDialogButton;
-```
+
 Show a dialog waiting until a button is used. Once closed will return which button was clicked.
 
-```{note}
-If the dialog was closed without a button EDialogButton.CLOSE will be returned.
-```
+@note If the dialog was closed without a button EDialogButton.CLOSE will be returned.
 *)
 procedure _LapeShowDialog(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -262,9 +235,7 @@ end;
 (*
 ShowDirectoryDialog
 -------------------
-```
 function ShowDirectoryDialog(Title, InitialDirectory: String; out Directory: String): Boolean;
-```
 *)
 procedure _LapeSelectDirectory(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 
@@ -280,9 +251,7 @@ end;
 (*
 ShowTrayNotification
 --------------------
-```
 procedure ShowTrayNotification(Title, Message: String; Timeout: Integer = 3000);
-```
 *)
 procedure _LapeShowTrayNotfication(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -296,10 +265,8 @@ end;
 
 (*
 SetSimbaTitle
---------------
-```
+-------------
 procedure SetSimbaTitle(S: String);
-```
 *)
 procedure _LapeSetSimbaTitle(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -314,9 +281,7 @@ end;
 (*
 GetSimbaPID
 -----------
-```
 function GetSimbaPID: TProcessID;
-```
 
 Returns the Simba's PID this script is running in.
 *)
@@ -332,10 +297,8 @@ end;
 
 (*
 GetSimbaTargetPID
-------------------
-```
+-----------------
 function GetSimbaTargetPID: TProcessID;
-```
 
 Returns the current Simba target PID (what is selected with the crosshair)
 *)
@@ -352,9 +315,7 @@ end;
 (*
 GetSimbaTargetWindow
 --------------------
-```
 function GetSimbaTargetWindow: TWindowHandle;
-```
 
 Returns the current Simba target window (what is selected with the crosshair)
 *)
@@ -371,9 +332,7 @@ end;
 (*
 SaveScreenshot
 --------------
-```
 function SaveScreenshot: String;
-```
 
 Saves a screenshot of the current target.
 Returns the screenshot path, which will be in Simba's Screenshots directory.
@@ -382,9 +341,8 @@ Returns the screenshot path, which will be in Simba's Screenshots directory.
 (*
 SaveScreenshot
 --------------
-```
 function SaveScreenshot(FileName: String): String;
-```
+
 Saves a screenshot of the current target to the given filename.
 Will overwrite if the file already exists.
 *)
@@ -392,10 +350,8 @@ Will overwrite if the file already exists.
 (*
 AddOnTerminate
 --------------
-```
 procedure AddOnTerminate(Proc: procedure);
 procedure AddOnTerminate(Proc: procedure of object);
-```
 
 Adds a procedure to be called when the script is terminated.
 *)
@@ -403,10 +359,8 @@ Adds a procedure to be called when the script is terminated.
 (*
 AddOnUserTerminate
 ------------------
-```
 procedure AddOnUserTerminate(Proc: procedure);
 procedure AddOnUserTerminate(Proc: procedure of object);
-```
 
 Adds a procedure to be called when the script is terminated with the stop button being clicked.
 *)
@@ -414,10 +368,8 @@ Adds a procedure to be called when the script is terminated with the stop button
 (*
 AddOnPause
 ----------
-```
 procedure AddOnPause(Proc: procedure);
 procedure AddOnPause(Proc: procedure of object);
-```
 
 Adds a procedure to be called when the script is paused.
 *)
@@ -425,10 +377,8 @@ Adds a procedure to be called when the script is paused.
 (*
 AddOnResume
 -----------
-```
 procedure AddOnResume(Proc: procedure);
 procedure AddOnResume(Proc: procedure of object);
-```
 
 Adds a procedure to be called when the script is resumed from pause.
 *)
@@ -436,10 +386,8 @@ Adds a procedure to be called when the script is resumed from pause.
 (*
 AddOnResume
 -----------
-```
 procedure AddOnResume(Proc: procedure);
 procedure AddOnResume(Proc: procedure of object);
-```
 
 Adds a procedure to be called when the script is resumed from pause.
 *)
@@ -447,10 +395,8 @@ Adds a procedure to be called when the script is resumed from pause.
 (*
 TerminateScript
 ---------------
-```
 procedure TerminateScript;
 procedure TerminateScript(Reason: String);
-```
 
 Terminates the script on the next operation.
 *)
@@ -458,9 +404,7 @@ Terminates the script on the next operation.
 (*
 PauseScript
 -----------
-```
 procedure PauseScript;
-```
 
 Programmatically pauses the script. The only way for the script to resumed is by the user clicking the play button.
 *)
@@ -472,18 +416,16 @@ end;
 (*
 GetTimeRunning
 --------------
-```
 function GetTimeRunning: UInt64;
-```
+
 Returns milliseconds since the script was started.
 *)
 
 (*
 GetTimeStamp
 ------------
-```
 function GetTimeStamp(Format: String = '[hh:mm:ss:uu]'): String;
-```
+
 Formats GetTimeRunning using `FormatMilliseconds`
 *)
 

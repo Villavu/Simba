@@ -25,18 +25,16 @@ uses
 (*
 Polygon
 =======
+
 Polygon type
 
-Note:
-  Polygon variable can be cast into a TPointArray in order to use it with TPointArray methods.
+@note Polygon variable can be cast into a TPointArray in order to use it with TPointArray methods.
 *)
 
 (*
 TPolygon.Bounds
 ---------------
-```
 function TPolygon.Bounds: TBox;
-```
 *)
 procedure _LapePolygon_Bounds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -46,9 +44,8 @@ end;
 (*
 TPolygon.Mean
 -------------
-```
 function TPolygon.Mean: TPoint;
-```
+
 Returns the mean, or rather the centroid of the polygon.
 *)
 procedure _LapePolygon_Mean(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -59,9 +56,8 @@ end;
 (*
 TPolygon.Area
 -------------
-```
 function TPolygon.Area: Double;
-```
+
 Computes the area of the polygon.
 *)
 procedure _LapePolygon_Area(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -72,9 +68,8 @@ end;
 (*
 TPolygon.IsConvex
 -----------------
-```
 function TPolygon.IsConvex: Boolean;
-```
+
 Returns if the polygon is convex, order does not matter. A concave polygon will return False.
 *)
 procedure _LapePolygon_IsConvex(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -85,9 +80,8 @@ end;
 (*
 TPolygon.Contains
 -----------------
-```
 function TPolygon.Contains(p: TPoint): Boolean;
-```
+
 Is the point inside the polygon?
 
 Uses the standard winding-number ray cast with the nonzero rule.
@@ -100,9 +94,8 @@ end;
 (*
 TPolygon.ContainsLine
 ---------------------
-```
 function TPolygon.ContainsLine(p,q: TPoint): Boolean;
-```
+
 Returns True if the line fits within the bounds of the polygon.
 This is determined by checking if the line crosses any of the vertices.
 *)
@@ -114,9 +107,7 @@ end;
 (*
 TPolygon.NearestEdge
 --------------------
-```
 function TPolygon.NearestEdge(P: TPoint): TPoint
-```
 *)
 procedure _LapePolygon_NearestEdge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -126,9 +117,7 @@ end;
 (*
 TPolygon.Expand
 ---------------
-```
 function TPolygon.Expand(Amount: Integer): TPolygon
-```
 *)
 procedure _LapePolygon_Expand(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -138,9 +127,7 @@ end;
 (*
 TPolygon.Triangulate
 --------------------
-```
 function TPolygon.Triangulate(MinArea: Double = 0; MaxDepth: Int32 = 0): TTriangleArray;
-```
 
 Break the polygon into triangles, the smallest possible polygon. The order of the
 input does matter, if it fails, try to reverse the Poly with Poly.Reversed()
@@ -161,9 +148,8 @@ end;
 (*
 TPolygon.DouglasPeucker
 -----------------------
-```
 function TPolygon.DouglasPeucker(Epsilon: Double): TPolygon;
-```
+
 Attempts to simplify the polygon by trimming vertices.
 *)
 procedure _LapePolygon_DouglasPeucker(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -174,9 +160,8 @@ end;
 (*
 TPolygon.FurthestPoints
 -----------------------
-```
 procedure TPolygon.FurthestPoints(out A,B: TPoint);
-```
+
 Returns the two points that are furthest away from eachother in a polygon.
 *)
 procedure _LapePolygon_FurthestPoints(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -186,10 +171,9 @@ end;
 
 (*
 TPolygon.Connect
------------------
-```
+----------------
 function TPolygon.Connect: TPointArray;
-```
+
 Connects the polygon vertices in order to make a TPointArray bounding shape.
 *)
 procedure _LapePolygon_Connect(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV

@@ -1,0 +1,65 @@
+// Links and code in html
+
+type
+  THTML = record
+    // The brackets in SIMBA and CPP are these colors, in this order. The last part skips any other name
+    const COLORS: TStringArray = ['directive', 'comment', 'string', 'number', 'keyword', 'function', 'keyword'];
+
+    const SIMBA = '(?i)(\{[$%][^}]*\})|(//[^\n]*|\{[^}]*\}|\(\*[\s\S]*?\*\))|(''[^''\n]*''|"[^"\n]*"|#\d+)|(\$[0-9A-F]+|\d+(?:\.\d+)?)|' +
+                  '\b(function|procedure|property|operator)\s+(?:\w+\.)*(\w+)[(:;\[]|' +
+                  '\b(and|array|at|begin|break|case|cdecl|const|constref|continue|deprecated|div|do|downto|else|end|enum|' +
+                  'except|exit|experimental|external|false|finally|for|forward|function|if|in|inherited|is|label|mod|new|' +
+                  'nil|not|object|of|operator|or|out|overload|override|packed|private|procedure|program|property|raise|' +
+                  'record|repeat|result|self|set|shl|shr|static|strict|then|to|true|try|type|unimplemented|union|until|' +
+                  'var|while|with|xor)\b|\.?[A-Z_]\w*';
+
+    const CPP = '(#\w+)|(//[^\n]*|/\*[\s\S]*?\*/)|("[^"\n]*")|(\d+(?:\.\d+)?)|' +
+                '\b(break|case|class|const|default|delete|do|else|enum|extern|for|if|namespace|new|return|sizeof|static|' +
+                'struct|switch|template|typedef|typename|union|using|while)\b|[A-Za-z_]\w*';
+  end;
+
+function THTML.Escape(Text: String): String; static;
+begin
+  Result := Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;');
+end;
+
+function THTML.Link(Url, Html: String; Css: String = ''): String; static;
+begin
+  if (Css <> '') then
+    Css := 'class="' + Css + '" ';
+  Result := '<a ' + Css + 'href="' + THTML.Escape(Url.Replace(' ', '%20')) + '">' + Html + '</a>';
+end;
+
+// Colors code. Pattern is SIMBA or CPP
+function THTML.Highlight(Code, Pattern: String): String; static;
+var
+  Token: TRegExprMatch;
+  I: Integer;
+  Last: Integer = 1;
+begin
+  for Token in Code.RegExprFindAll(Pattern) do
+    for I := 0 to High(Token.Groups) do
+      if (Token.Groups[I].Length > 0) then
+      begin
+        Result += THTML.Escape(Code.CopyRange(Last, Token.Groups[I].Position - 1));
+        Result += '<span class="' + THTML.COLORS[I] + '">' + THTML.Escape(Token.Groups[I].Match) + '</span>';
+        Last := Token.Groups[I].Position + Token.Groups[I].Length;
+      end;
+
+  Result += THTML.Escape(Code.CopyRange(Last, Code.Length));
+end;
+
+// What is between ```
+function THTML.Code(Language, Text: String): String; static;
+begin
+  Text := Text.Trim([#10]);
+
+  case Language of
+    'math': Result := '<div class="math">' + THTML.Escape(Text) + '</div>';
+    'html': Result := Text;
+    'text': Result := '<pre>' + THTML.Escape(Text) + '</pre>';
+    'c++':  Result := '<pre>' + THTML.Highlight(Text, THTML.CPP) + '</pre>';
+  else
+    Result := '<pre>' + THTML.Highlight(Text, THTML.SIMBA) + '</pre>';
+  end;
+end;

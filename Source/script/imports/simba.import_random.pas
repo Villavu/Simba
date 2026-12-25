@@ -37,42 +37,33 @@ type
 (*
 Random
 ======
+
 Methods relating to generating random numbers.
 *)
 
 (*
 Random
 ------
-```
-function Random: Double;'
-```
+function Random: Double;
 *)
 
 (*
 Random
 ------
-```
 function Random(l: Int64): Int64;
-```
 *)
 
 (*
 Random
 ------
-```
 function Random(min, max: Int64): Int64;
-```
-```
 function Random(min, max: Double): Double;
-```
 *)
 
 (*
 RandSeed
 --------
-```
 var RandSeed: UInt32;
-```
 
 The random seed used for all random number generation.
 *)
@@ -80,9 +71,7 @@ The random seed used for all random number generation.
 (*
 RandCutoff
 ----------
-```
 var RandCutoff: Double;
-```
 
 Cutoff for `RandomLeft`, `RandomRight`, `RandomMode`, `RandomMean`
 *)
@@ -90,9 +79,7 @@ Cutoff for `RandomLeft`, `RandomRight`, `RandomMode`, `RandomMean`
 (*
 RandomCenterTPA
 ---------------
-```
 function RandomCenterTPA(Amount: Integer; Box: TBox): TPointArray;
-```
 
 Generates random points in `Box` weighted towards the center.
 *)
@@ -104,9 +91,7 @@ end;
 (*
 RandomTPA
 ---------
-```
 function RandomTPA(Amount: Integer; Box: TBox): TPointArray;
-```
 
 Generates random points in `Box`.
 *)
@@ -118,15 +103,11 @@ end;
 (*
 RandomShapes
 ------------
-```
 function RandomShapes(Amount: Integer; ShapesPerRow: Integer = 5; RandScale: Single = 0.5; RandRotate: Single = 0.05): TImage;
-```
 
 Generates an image with x <amount> of random shapes.
 
-```{note}
-Assign a value to `RandSeed` for a constant output of <x> random shapes.
-```
+@note Assign a value to `RandSeed` for a constant output of <x> random shapes.
 *)
 procedure _LapeRandomShapes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -136,12 +117,8 @@ end;
 (*
 RandomLeft
 ----------
-```
 function RandomLeft(Lo, Hi: Double): Double;
-```
-```
 function RandomLeft(Lo, Hi: Int64): Int64;
-```
 
 Generates a random number between `Lo` and `Hi` weighted towards `Lo`
 *)
@@ -158,12 +135,8 @@ end;
 (*
 RandomRight
 -----------
-```
 function RandomRight(Lo, Hi: Double): Double;
-```
-```
 function RandomRight(Lo, Hi: Int64): Int64;
-```
 
 Generates a random number between `Lo` and `Hi` weighted towards `Hi`
 *)
@@ -180,12 +153,8 @@ end;
 (*
 RandomMean
 ----------
-```
 function RandomMean(Lo, Hi: Double): Double;
-```
-```
 function RandomMean(Lo, Hi: Int64): Int64;
-```
 
 Generates a random number between `Lo` and `Hi` weighted towards the mean of Lo,Hi
 *)
@@ -202,12 +171,8 @@ end;
 (*
 RandomMode
 ----------
-```
 function RandomMode(Mode, Lo, Hi: Double): Double;
-```
-```
 function RandomMode(Mode, Lo, Hi: Int64): Int64;
-```
 
 Generates a random number between `Lo` and `Hi` weighted torwards `Mode`
 *)
@@ -224,9 +189,7 @@ end;
 (*
 GaussRand
 ---------
-```
 function GaussRand(Mean, Dev: Double): Double;
-```
 
 Generates a random gaussian/normal number.
 *)
@@ -238,9 +201,7 @@ end;
 (*
 Randomize
 ---------
-```
 procedure Randomize;
-```
 
 Generates a new `RandSeed`
 *)

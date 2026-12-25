@@ -9,6 +9,7 @@ on:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -16,7 +17,7 @@ permissions:
 # Allow one concurrent deployment
 concurrency:
   group: "pages"
-  cancel-in-progress: true      
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -28,14 +29,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4.1.7
         with:
-          ref: ${{ github.event.workflow_run.head_branch }}      
+          ref: ${{ github.event.workflow_run.head_branch }}
 
-      - name: Build files
+      - name: Download Simba
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: Simba_windows_x86_64.exe
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Build docs
         shell: bash
-        run: |
-          pip3 install sphinx furo myst-parser
-          cd DocGen
-          python3 docgen.py
+        run: ./Simba_windows_x86_64.exe --run DocGen/docgen.simba
 
       - name: Setup Pages
         uses: actions/configure-pages@v6.0.0

@@ -32,6 +32,7 @@ type
 (*
 Canvas
 ======
+
 TCanvas draws on pixels: shapes, text and images. Every `TImage` has one as `TImage.Canvas`.
 
 How a shape is drawn is set with the `Draw` properties, not per call.
@@ -53,10 +54,8 @@ Anything drawn off the canvas is clipped.
 (*
 TCanvas.DefaultPixel
 --------------------
-```
 property TCanvas.DefaultPixel: TColorBGRA;
 property TCanvas.DefaultPixel(Value: TColorBGRA);
-```
 
 What Clear writes. Opaque black by default.
 *)
@@ -73,9 +72,7 @@ end;
 (*
 TCanvas.Width
 -------------
-```
 property TCanvas.Width: Integer;
-```
 *)
 procedure _LapeCanvas_Width_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -85,9 +82,7 @@ end;
 (*
 TCanvas.Height
 --------------
-```
 property TCanvas.Height: Integer;
-```
 *)
 procedure _LapeCanvas_Height_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -97,10 +92,8 @@ end;
 (*
 TCanvas.Pixel
 -------------
-```
 property TCanvas.Pixel(X, Y: Integer): TColor;
 property TCanvas.Pixel(X, Y: Integer; Color: TColor);
-```
 
 The color at a point. A TColor has no alpha, so it is written opaque. Out of bounds raises.
 *)
@@ -117,10 +110,8 @@ end;
 (*
 TCanvas.Alpha
 -------------
-```
 property TCanvas.Alpha(X, Y: Integer): Byte;
 property TCanvas.Alpha(X, Y: Integer; Value: Byte);
-```
 
 The alpha at a point: 0 is transparent, 255 opaque. Out of bounds raises.
 *)
@@ -137,9 +128,7 @@ end;
 (*
 TCanvas.GetPixels
 -----------------
-```
 function TCanvas.GetPixels(Points: TPointArray): TColorArray;
-```
 
 The color at each point. A point out of bounds raises.
 *)
@@ -151,10 +140,8 @@ end;
 (*
 TCanvas.SetPixels
 -----------------
-```
 procedure TCanvas.SetPixels(Points: TPointArray; Color: TColor);
 procedure TCanvas.SetPixels(Points: TPointArray; Colors: TColorArray);
-```
 
 Sets each point to a color, or to its own color. Written opaque. A point out of bounds raises.
 *)
@@ -171,9 +158,7 @@ end;
 (*
 TCanvas.Fill
 ------------
-```
 procedure TCanvas.Fill(Color: TColor);
-```
 
 Every pixel becomes the color, opaque.
 *)
@@ -185,9 +170,7 @@ end;
 (*
 TCanvas.FillWithAlpha
 ---------------------
-```
 procedure TCanvas.FillWithAlpha(Value: Byte);
-```
 
 Sets the alpha of every pixel. The colors are kept.
 *)
@@ -199,10 +182,8 @@ end;
 (*
 TCanvas.Clear
 -------------
-```
 procedure TCanvas.Clear;
 procedure TCanvas.Clear(Box: TBox);
-```
 
 Writes `DefaultPixel` to every pixel, or to a box.
 *)
@@ -219,9 +200,7 @@ end;
 (*
 TCanvas.ClearInverted
 ---------------------
-```
 procedure TCanvas.ClearInverted(Box: TBox);
-```
 
 Writes `DefaultPixel` to everything but the box.
 *)
@@ -233,10 +212,8 @@ end;
 (*
 TCanvas.DrawColor
 -----------------
-```
 property TCanvas.DrawColor: TColor;
 property TCanvas.DrawColor(Value: TColor);
-```
 
 The color every draw uses. It is `-1` by default, and with that the array draws (`DrawATPA`, `DrawBoxArray` ...) give each item a color of its own.
 *)
@@ -253,10 +230,8 @@ end;
 (*
 TCanvas.DrawAlpha
 -----------------
-```
 property TCanvas.DrawAlpha: Byte;
 property TCanvas.DrawAlpha(Value: Byte);
-```
 
 How much a draw covers what is under it: 255 (the default) replaces it, anything lower blends, 0 draws nothing.
 *)
@@ -273,10 +248,8 @@ end;
 (*
 TCanvas.DrawThickness
 ---------------------
-```
 property TCanvas.DrawThickness: Single;
 property TCanvas.DrawThickness(Value: Single);
-```
 
 The width in pixels of lines, points and the edges of shapes. 1 by default.
 *)
@@ -293,10 +266,8 @@ end;
 (*
 TCanvas.DrawAntialiasing
 ------------------------
-```
 property TCanvas.DrawAntialiasing: Boolean;
 property TCanvas.DrawAntialiasing(Value: Boolean);
-```
 
 Smooths the edges of what is drawn. Off by default.
 *)
@@ -313,10 +284,8 @@ end;
 (*
 TCanvas.DrawFilled
 ------------------
-```
 property TCanvas.DrawFilled: Boolean;
 property TCanvas.DrawFilled(Value: Boolean);
-```
 
 Shapes are drawn filled rather than as an edge. Off by default.
 *)
@@ -333,10 +302,8 @@ end;
 (*
 TCanvas.DrawFeather
 -------------------
-```
 property TCanvas.DrawFeather: Single;
 property TCanvas.DrawFeather(Value: Single);
-```
 
 The width in pixels of the soft edge when `DrawAntialiasing` is on. 1 by default.
 *)
@@ -353,10 +320,8 @@ end;
 (*
 TCanvas.FontName
 ----------------
-```
 property TCanvas.FontName: String;
 property TCanvas.FontName(Value: String);
-```
 
 The font text is drawn with: one of `TCanvas.Fonts`.
 *)
@@ -373,10 +338,8 @@ end;
 (*
 TCanvas.FontSize
 ----------------
-```
 property TCanvas.FontSize: Single;
 property TCanvas.FontSize(Value: Single);
-```
 
 20 by default.
 *)
@@ -393,10 +356,8 @@ end;
 (*
 TCanvas.FontAntialiasing
 ------------------------
-```
 property TCanvas.FontAntialiasing: Boolean;
 property TCanvas.FontAntialiasing(Value: Boolean);
-```
 
 Smooths the edges of text. Off by default: text is then `DrawColor` only.
 *)
@@ -413,10 +374,8 @@ end;
 (*
 TCanvas.FontBold
 ----------------
-```
 property TCanvas.FontBold: Boolean;
 property TCanvas.FontBold(Value: Boolean);
-```
 *)
 procedure _LapeCanvas_FontBold_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -431,10 +390,8 @@ end;
 (*
 TCanvas.FontItalic
 ------------------
-```
 property TCanvas.FontItalic: Boolean;
 property TCanvas.FontItalic(Value: Boolean);
-```
 *)
 procedure _LapeCanvas_FontItalic_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -449,10 +406,8 @@ end;
 (*
 TCanvas.FontUnderline
 ---------------------
-```
 property TCanvas.FontUnderline: Boolean;
 property TCanvas.FontUnderline(Value: Boolean);
-```
 *)
 procedure _LapeCanvas_FontUnderline_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -467,9 +422,7 @@ end;
 (*
 TCanvas.Fonts
 -------------
-```
 function TCanvas.Fonts: TStringArray; static;
-```
 
 The name of every loaded font.
 *)
@@ -481,9 +434,7 @@ end;
 (*
 TCanvas.LoadFonts
 -----------------
-```
 function TCanvas.LoadFonts(Dir: String): Boolean; static;
-```
 
 Loads all ".ttf" fonts in the given directory.
 *)
@@ -495,9 +446,7 @@ end;
 (*
 TCanvas.TextWidth
 -----------------
-```
 function TCanvas.TextWidth(Text: String): Integer;
-```
 
 The width in pixels of the text, in the current font.
 *)
@@ -509,9 +458,7 @@ end;
 (*
 TCanvas.TextHeight
 ------------------
-```
 function TCanvas.TextHeight(Text: String): Integer;
-```
 
 The height in pixels of the text, in the current font.
 *)
@@ -523,9 +470,7 @@ end;
 (*
 TCanvas.TextSize
 ----------------
-```
 function TCanvas.TextSize(Text: String): TPoint;
-```
 
 The width (X) and height (Y) in pixels of the text, in the current font.
 *)
@@ -537,10 +482,8 @@ end;
 (*
 TCanvas.DrawText
 ----------------
-```
 procedure TCanvas.DrawText(Text: String; Position: TPoint);
 procedure TCanvas.DrawText(Text: String; Box: TBox; Alignments: ECanvasTextAlign);
-```
 
 Draws text with its top left at a position, or aligned in a box.
 
@@ -563,9 +506,7 @@ end;
 (*
 TCanvas.DrawTextLines
 ---------------------
-```
 procedure TCanvas.DrawTextLines(Text: TStringArray; Position: TPoint);
-```
 
 Draws each string on a line of its own, down from the position.
 *)
@@ -577,9 +518,7 @@ end;
 (*
 TCanvas.DrawHeatmap
 -------------------
-```
 procedure TCanvas.DrawHeatmap(Mat: TSingleMatrix);
-```
 
 Draws a matrix as colors, from the top left. The values must be normalized to 0..1.
 *)
@@ -591,9 +530,7 @@ end;
 (*
 TCanvas.DrawATPA
 ----------------
-```
 procedure TCanvas.DrawATPA(ATPA: T2DPointArray);
-```
 
 Draws every point array. With a `DrawColor` of `-1` each array gets a color of its own.
 *)
@@ -605,9 +542,7 @@ end;
 (*
 TCanvas.DrawTPA
 ---------------
-```
 procedure TCanvas.DrawTPA(TPA: TPointArray);
-```
 
 Draws every point. Points off the canvas are skipped.
 *)
@@ -619,9 +554,7 @@ end;
 (*
 TCanvas.DrawLine
 ----------------
-```
 procedure TCanvas.DrawLine(Start, Stop: TPoint);
-```
 *)
 procedure _LapeCanvas_DrawLine(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -631,9 +564,7 @@ end;
 (*
 TCanvas.DrawCrosshairs
 ----------------------
-```
 procedure TCanvas.DrawCrosshairs(ACenter: TPoint; Size: Integer);
-```
 
 A `+`: a line Size pixels each way from the center, across and down.
 *)
@@ -645,9 +576,7 @@ end;
 (*
 TCanvas.DrawCross
 -----------------
-```
 procedure TCanvas.DrawCross(ACenter: TPoint; Radius: Integer);
-```
 
 An `x`: two diagonals that reach Radius pixels from the center.
 *)
@@ -659,9 +588,7 @@ end;
 (*
 TCanvas.DrawBox
 ---------------
-```
 procedure TCanvas.DrawBox(B: TBox);
-```
 
 The edge of the box, or all of it with `DrawFilled`.
 *)
@@ -673,9 +600,7 @@ end;
 (*
 TCanvas.DrawBoxInverted
 -----------------------
-```
 procedure TCanvas.DrawBoxInverted(B: TBox);
-```
 
 Fills everything but the box.
 *)
@@ -687,9 +612,7 @@ end;
 (*
 TCanvas.DrawPolygon
 -------------------
-```
 procedure TCanvas.DrawPolygon(Points: TPolygon);
-```
 
 The edge of the polygon, or all of it with `DrawFilled`.
 *)
@@ -701,9 +624,7 @@ end;
 (*
 TCanvas.DrawPolygonInverted
 ---------------------------
-```
 procedure TCanvas.DrawPolygonInverted(Points: TPolygon);
-```
 
 Fills everything but the polygon.
 *)
@@ -715,9 +636,7 @@ end;
 (*
 TCanvas.DrawQuad
 ----------------
-```
 procedure TCanvas.DrawQuad(Quad: TQuad);
-```
 
 The edge of the quad, or all of it with `DrawFilled`.
 *)
@@ -729,9 +648,7 @@ end;
 (*
 TCanvas.DrawQuadInverted
 ------------------------
-```
 procedure TCanvas.DrawQuadInverted(Quad: TQuad);
-```
 
 Fills everything but the quad.
 *)
@@ -743,10 +660,8 @@ end;
 (*
 TCanvas.DrawCircle
 ------------------
-```
 procedure TCanvas.DrawCircle(Center: TPoint; Radius: Integer);
 procedure TCanvas.DrawCircle(Circle: TCircle);
-```
 
 The edge of the circle, or all of it with `DrawFilled`.
 *)
@@ -758,10 +673,8 @@ end;
 (*
 TCanvas.DrawCircleInverted
 --------------------------
-```
 procedure TCanvas.DrawCircleInverted(Center: TPoint; Radius: Integer);
 procedure TCanvas.DrawCircleInverted(Circle: TCircle);
-```
 
 Fills everything but the circle.
 *)
@@ -785,9 +698,7 @@ end;
 (*
 TCanvas.DrawEllipse
 -------------------
-```
 procedure TCanvas.DrawEllipse(ACenter: TPoint; XRadius, YRadius: Integer);
-```
 
 The edge of the ellipse, or all of it with `DrawFilled`.
 *)
@@ -799,9 +710,7 @@ end;
 (*
 TCanvas.DrawEllipseInverted
 ---------------------------
-```
 procedure TCanvas.DrawEllipseInverted(ACenter: TPoint; XRadius, YRadius: Integer);
-```
 
 Fills everything but the ellipse.
 *)
@@ -813,9 +722,7 @@ end;
 (*
 TCanvas.DrawQuadArray
 ---------------------
-```
 procedure TCanvas.DrawQuadArray(Quads: TQuadArray);
-```
 
 Draws every quad. With a `DrawColor` of `-1` each gets a color of its own.
 *)
@@ -827,9 +734,7 @@ end;
 (*
 TCanvas.DrawBoxArray
 --------------------
-```
 procedure TCanvas.DrawBoxArray(Boxes: TBoxArray);
-```
 
 Draws every box. With a `DrawColor` of `-1` each gets a color of its own.
 *)
@@ -841,9 +746,7 @@ end;
 (*
 TCanvas.DrawPolygonArray
 ------------------------
-```
 procedure TCanvas.DrawPolygonArray(Polygons: TPolygonArray);
-```
 
 Draws every polygon. With a `DrawColor` of `-1` each gets a color of its own.
 *)
@@ -855,9 +758,7 @@ end;
 (*
 TCanvas.DrawCircleArray
 -----------------------
-```
 procedure TCanvas.DrawCircleArray(Centers: TPointArray; Radius: Integer);
-```
 
 Draws a circle at every center. With a `DrawColor` of `-1` each gets a color of its own.
 *)
@@ -869,9 +770,7 @@ end;
 (*
 TCanvas.DrawCrossArray
 ----------------------
-```
 procedure TCanvas.DrawCrossArray(Points: TPointArray; Radius: Integer);
-```
 
 Draws a cross at every point. With a `DrawColor` of `-1` each gets a color of its own.
 *)
@@ -883,10 +782,8 @@ end;
 (*
 TCanvas.State
 -------------
-```
 property TCanvas.State: TCanvasState;
 property TCanvas.State(Value: TCanvasState);
-```
 
 Every drawing parameter of the canvas in one record, so it can be saved and put back.
 

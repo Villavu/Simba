@@ -28,15 +28,15 @@ type
 (*
 ASync
 =====
+
 Moves the mouse in the background on another thread.
 *)
 
 (*
 TASyncMouse.Construct
 ---------------------
-```
 function TASyncMouse.Construct(Target: TTarget): TASyncMouse; static;
-```
+
 Construct a ASyncMouse for a target.
 The `new` keyword is used like so:
 ```
@@ -56,9 +56,7 @@ end;
 (*
 TASyncMouse.Move
 ----------------
-```
 procedure TASyncMouse.Move(Dest: TPoint; Accuracy: Single = 1);
-```
 *)
 procedure _LapeASyncMouse_Move(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -68,10 +66,8 @@ end;
 (*
 TASyncMouse.MouseChangeDest
 ---------------------------
-```
 property TASyncMouse.Destination(Value: TPoint);
 property TASyncMouse.Destination: TPoint;
-```
 *)
 procedure _LapeASyncMouse_Destination_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -86,9 +82,7 @@ end;
 (*
 TASyncMouse.IsMoving
 --------------------
-```
 property TASyncMouse.IsMoving: Boolean;
-```
 *)
 procedure _LapeASyncMouse_IsMoving_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -98,9 +92,7 @@ end;
 (*
 TASyncMouse.Wait
 ----------------
-```
 function TASyncMouse.Wait(Timeout: Integer = -1): Boolean
-```
 *)
 procedure _LapeASyncMouse_Wait(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -110,9 +102,7 @@ end;
 (*
 TASyncMouse.Stop
 ----------------
-```
 procedure TASyncMouse.Stop;
-```
 *)
 procedure _LapeASyncMouse_Stop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin

@@ -31,6 +31,7 @@ type
 (*
 Threading
 =========
+
 Multithreading methods.
 
 A thread runs a script method at the same time as the rest of the script:
@@ -53,6 +54,7 @@ stopped.
 (*
 new TThread
 -----------
+
 ```
 Thread := new TThread(@Method, Args...);
 ```
@@ -100,9 +102,8 @@ end;
 (*
 TThread.Start
 -------------
-```
 procedure TThread.Start;
-```
+
 Starts running the method. A thread can only be started once.
 *)
 procedure _LapeThread_Start(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -113,10 +114,9 @@ end;
 (*
 TThread.WaitFor
 ---------------
-```
 procedure TThread.WaitFor;
 function TThread.WaitFor(Timeout: Int32): Boolean;
-```
+
 Waits for the thread to finish. With a timeout (in milliseconds), returns False if it has not
 finished by then.
 *)
@@ -133,9 +133,8 @@ end;
 (*
 TThread.Terminate
 -----------------
-```
 procedure TThread.Terminate;
-```
+
 Asks the thread to stop: sets `Terminated`, which the method should check. A thread terminated
 before it starts still runs the method once started.
 *)
@@ -147,9 +146,8 @@ end;
 (*
 TThread.Terminated
 ------------------
-```
 property TThread.Terminated: Boolean;
-```
+
 True once `Terminate` has been called, or the script is ending.
 *)
 procedure _LapeThread_Terminated_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -160,9 +158,8 @@ end;
 (*
 TThread.Running
 ---------------
-```
 property TThread.Running: Boolean;
-```
+
 True once started, until the method (and OnFinish) has finished.
 *)
 procedure _LapeThread_Running_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -173,9 +170,8 @@ end;
 (*
 TThread.ThreadID
 ----------------
-```
 property TThread.ThreadID: UInt64;
-```
+
 The operating system's id for the thread.
 *)
 procedure _LapeThread_ThreadID_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -186,10 +182,9 @@ end;
 (*
 TThread.Name
 ------------
-```
 property TThread.Name: String;
 property TThread.Name(Value: String);
-```
+
 A name to tell threads apart, empty by default. Debuggers show it too.
 *)
 procedure _LapeThread_Name_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -205,9 +200,8 @@ end;
 (*
 TThread.FatalException
 ----------------------
-```
 property TThread.FatalException: String;
-```
+
 The message of the exception that ended the method (or else OnFinish), empty if there was none.
 *)
 procedure _LapeThread_FatalException_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -218,9 +212,8 @@ end;
 (*
 ToString(TThread)
 -----------------
-```
 function ToString(constref Thread: TThread): String; override;
-```
+
 The name and state, and the fatal exception if there is one. `WriteLn(Thread)` prints it.
 *)
 procedure _LapeThread_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -231,10 +224,9 @@ end;
 (*
 TThread.OnFinish
 ----------------
-```
 property TThread.OnFinish: TThreadEvent;
 property TThread.OnFinish(Value: TThreadEvent);
-```
+
 Runs on the thread after the method, even if the method raised. Set it before `Start`.
 ```
 type
@@ -263,9 +255,8 @@ end;
 (*
 CurrentThread
 -------------
-```
 function CurrentThread: TThread;
-```
+
 The thread running the calling code, so its method can read `Terminated`, `Name` and so on.
 Nil on the script's main thread.
 ```
@@ -291,9 +282,8 @@ end;
 (*
 TThreadLock.Construct
 ---------------------
-```
 function TThreadLock.Construct: TThreadLock; static;
-```
+
 A lock lets one thread at a time run the code between `Enter` and `Leave`. Use the `new` keyword.
 *)
 procedure _LapeLock_Construct(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -309,9 +299,8 @@ end;
 (*
 TThreadLock.TryEnter
 --------------------
-```
 function TThreadLock.TryEnter: Boolean;
-```
+
 Enters the lock if no other thread is inside it, else returns False without waiting.
 *)
 procedure _LapeLock_TryEnter(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -322,9 +311,8 @@ end;
 (*
 TThreadLock.Enter
 -----------------
-```
 procedure TThreadLock.Enter;
-```
+
 Enters the lock, waiting for any other thread to leave it first.
 *)
 procedure _LapeLock_Enter(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -335,9 +323,8 @@ end;
 (*
 TThreadLock.Leave
 -----------------
-```
 procedure TThreadLock.Leave;
-```
+
 Call once for each `Enter`, or `TryEnter` that returned True.
 *)
 procedure _LapeLock_Leave(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV

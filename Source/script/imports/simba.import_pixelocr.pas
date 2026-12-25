@@ -26,6 +26,7 @@ type
 (*
 Pixel OCR
 =========
+
 Reads text drawn in a pixel font: one with no antialiasing, where a character is always the same pixels.
 
 A font is an image per character. In each image the character is white, an optional shadow is red and everything else is black.
@@ -63,7 +64,6 @@ end;
 (*
 TPixelFont
 ----------
-```
 type
   TPixelFont = record
     Glyphs: array of TPixelFontGlyph;
@@ -72,7 +72,7 @@ type
     Reach: TBox;
     IsShadow: Boolean;
   end;
-```
+
 A font, made with `TPixelOCR.LoadFont`.
 
  - `Glyphs`: the characters. They are in the order a read tries them in, not in character order: use `Glyphs[i].Value` to tell which is which.
@@ -85,7 +85,6 @@ A font, made with `TPixelOCR.LoadFont`.
 (*
 TPixelFontGlyph
 ---------------
-```
 type
   TPixelFontGlyph = record
     Value: Char;
@@ -98,7 +97,7 @@ type
     BestMatch: Integer;
     Group: Integer;
   end;
-```
+
 One character of a font.
 
  - `Value`: the character.
@@ -115,14 +114,13 @@ One character of a font.
 (*
 TPixelOCRMatch
 --------------
-```
 type
   TPixelOCRMatch = record
     Text: String;
     Hits: Integer;
     Bounds: TBox;
   end;
-```
+
 What a call read, in `TPixelOCR.Matches`.
 
  - `Text`: the text.
@@ -133,11 +131,10 @@ What a call read, in `TPixelOCR.Matches`.
 (*
 TPixelOCR.LoadFont
 ------------------
-```
 function TPixelOCR.LoadFont(Path: String; SpaceWidth: Integer): TPixelFont; static;
 function TPixelOCR.LoadFont(Images: TImageArray; SpaceWidth: Integer): TPixelFont; static;
 function TPixelOCR.LoadFont(ZipFile, ZipDir: String; SpaceWidth: Integer): TPixelFont; static;
-```
+
 Loads a font from a directory of `.bmp` or `.png` images named by character code from 32 to 126 (`65.png` is `A`), from an array of images indexed by character code where missing characters are nil, or from such a directory inside a zip file.
 
 `SpaceWidth` is how many empty columns between two characters read as a space. A space image (`32.png`) is only used by `TextToTPA` and `DrawText`, as the width of a space.
@@ -174,9 +171,8 @@ end;
 (*
 TPixelOCR.TextToTPA
 -------------------
-```
 function TPixelOCR.TextToTPA(constref Font: TPixelFont; Text: String; Offset: TPoint = [0,0]; Scale: Integer = 1): TPointArray; static;
-```
+
 The pixels of `Text` in the font, without its shadow. Row 0 is the top of the text and column 0 the left edge of its first character's image.
 
 `Scale` makes each pixel a square of that many pixels, so the text is never distorted. `Offset` is then added to every point.
@@ -195,9 +191,8 @@ end;
 (*
 TPixelOCR.GetSimilarGlyphs
 --------------------------
-```
 function TPixelOCR.GetSimilarGlyphs(constref Font: TPixelFont; c: Char; MinMatch: Single = 1): array of Char; static;
-```
+
 The characters of the font that look like `c`, the most alike first. With the default `MinMatch` of 1 they are the ones with exactly the same pixels, which cannot be told apart when read: in some fonts `l` and `I`.
 
 How alike two characters are is the pixels both have, of the pixels either has: `MinMatch` is 0..1 of that. `Font.GlyphSimilarities` holds it for every pair, as 0..255 by index in `Font.Glyphs`.
@@ -214,9 +209,8 @@ end;
 (*
 TPixelOCR.Locate
 ----------------
-```
 function TPixelOCR.Locate(Image: TImage; constref Font: TPixelFont; Text: String): Single;
-```
+
 Finds `Text` anywhere in the image and returns how good the best place is, from 0 (not found) to 1: the share of the pixels round the text that are not the text's colour.
 
 The text must be all one colour and spaced as the font lays it out, each character's image straight after the one before. Where a character is a column further on, the text is not found, though `Recognize` reads it.
@@ -231,10 +225,9 @@ end;
 (*
 TPixelOCR.Recognize
 -------------------
-```
 function TPixelOCR.Recognize(Image: TImage; constref Font: TPixelFont; P: TPoint): String;
 function TPixelOCR.Recognize(Image: TImage; constref Font: TPixelFont; Bounds: TBox = [-1,-1,-1,-1]): String;
-```
+
 Reads one line of text.
 
  - From a point: `P` is where the first character's image would be placed, so `P.Y` is the top of the font's images and not the top of the text. The row is read to the right edge of the image.
@@ -257,9 +250,8 @@ end;
 (*
 TPixelOCR.RecognizeLines
 ------------------------
-```
 function TPixelOCR.RecognizeLines(Image: TImage; constref Font: TPixelFont; Bounds: TBox = [-1,-1,-1,-1]): TStringArray;
-```
+
 Reads every line of text that starts in the rows of the box, top to bottom. The default box is the whole image. `Matches` has one entry per line.
 
 Rows that read text within half the height of the font's `Reach` of each other are one line: the row with the most hits.
@@ -274,9 +266,8 @@ end;
 (*
 TCanvas.DrawText
 ----------------
-```
 procedure TCanvas.DrawText(constref Font: TPixelFont; Text: String; Position: TPoint; Scale: Integer = 1);
-```
+
 Draws `Text` in a pixel font, with the top left of its first character's image at `Position`.
 
 The text is drawn in the canvas's `DrawColor` and `DrawAlpha`, and a shadow in black. `Scale` draws each pixel of the font as a square of that many pixels, so the text is never distorted.

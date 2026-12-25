@@ -19,15 +19,14 @@ uses
 (*
 Matrix
 ======
+
 Matrix related methods.
 *)
 
 (*
 TIntegerMatrix.Width
 --------------------
-```
 property TIntegerMatrix.Width: Integer;
-```
 *)
 procedure _LapeIntegerMatrix_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -37,9 +36,7 @@ end;
 (*
 TIntegerMatrix.Height
 ---------------------
-```
 property TIntegerMatrix.Height: Integer;
-```
 *)
 procedure _LapeIntegerMatrix_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -49,9 +46,7 @@ end;
 (*
 TIntegerMatrix.Area
 -------------------
-```
 property TIntegerMatrix.Area: Integer;
-```
 *)
 procedure _LapeIntegerMatrix_Area(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -61,9 +56,7 @@ end;
 (*
 TIntegerMatrix.SetSize
 ----------------------
-```
 procedure TIntegerMatrix.SetSize(NewWidth, NewHeight: Integer);
-```
 *)
 procedure _LapeIntegerMatrix_SetSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -73,9 +66,7 @@ end;
 (*
 TIntegerMatrix.GetSize
 ----------------------
-```
 function TIntegerMatrix.GetSize(out Width, Height: Integer): Boolean;
-```
 *)
 procedure _LapeIntegerMatrix_GetSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -85,9 +76,7 @@ end;
 (*
 TIntegerMatrix.GetValues
 ------------------------
-```
 function TIntegerMatrix.GetValues(Indices: TPointArray): TIntegerArray;
-```
 *)
 procedure _LapeIntegerMatrix_GetValues(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -97,9 +86,7 @@ end;
 (*
 TIntegerMatrix.SetValue
 -----------------------
-```
 procedure TIntegerMatrix.SetValue(Indices: TPointArray; Value: Integer);
-```
 *)
 procedure _LapeIntegerMatrix_SetValue(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -109,9 +96,7 @@ end;
 (*
 TIntegerMatrix.SetValues
 ------------------------
-```
 procedure TIntegerMatrix.SetValues(Indices: TPointArray; Values: TIntegerArray);
-```
 *)
 procedure _LapeIntegerMatrix_SetValues(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -121,9 +106,7 @@ end;
 (*
 TIntegerMatrix.Fill
 -------------------
-```
 procedure TIntegerMatrix.Fill(Area: TBox; Value: Integer);
-```
 *)
 procedure _LapeIntegerMatrix_FillArea(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -133,9 +116,7 @@ end;
 (*
 TIntegerMatrix.Fill
 -------------------
-```
 procedure TIntegerMatrix.Fill(Value: Integer);
-```
 *)
 procedure _LapeIntegerMatrix_Fill(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -145,9 +126,7 @@ end;
 (*
 TIntegerMatrix.Flatten
 ----------------------
-```
 function TIntegerMatrix.Flatten: TIntegerArray;
-```
 *)
 procedure _LapeIntegerMatrix_Flatten(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -157,9 +136,7 @@ end;
 (*
 TIntegerMatrix.Indices
 ----------------------
-```
 function TIntegerMatrix.Indices(Value: Integer; Comparator: EComparator): TPointArray;
-```
 *)
 procedure _LapeIntegerMatrix_Indices(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -169,9 +146,7 @@ end;
 (*
 TIntegerMatrix.Copy
 -------------------
-```
 function TIntegerMatrix.Copy: TIntegerMatrix;
-```
 *)
 procedure _LapeIntegerMatrix_Copy1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -181,9 +156,7 @@ end;
 (*
 TIntegerMatrix.Copy
 -------------------
-```
 function TIntegerMatrix.Copy(Y1, Y2: Integer): TIntegerMatrix;
-```
 *)
 procedure _LapeIntegerMatrix_Copy2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -193,9 +166,7 @@ end;
 (*
 TBooleanMatrix.Width
 --------------------
-```
 property TBooleanMatrix.Width: Integer;
-```
 *)
 procedure _LapeBooleanMatrix_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -205,9 +176,7 @@ end;
 (*
 TBooleanMatrix.Height
 ---------------------
-```
 property TBooleanMatrix.Height: Integer;
-```
 *)
 procedure _LapeBooleanMatrix_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -217,9 +186,7 @@ end;
 (*
 TBooleanMatrix.Area
 -------------------
-```
 property TBooleanMatrix.Area: Integer;
-```
 *)
 procedure _LapeBooleanMatrix_Area(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -230,9 +197,7 @@ end;
 (*
 TBooleanMatrix.SetSize
 ----------------------
-```
 procedure TBooleanMatrix.SetSize(Width, Height: Integer);
-```
 *)
 procedure _LapeBooleanMatrix_SetSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -242,9 +207,7 @@ end;
 (*
 TBooleanMatrix.GetSize
 ----------------------
-```
 function TBooleanMatrix.GetSize(out Width, Height: Integer): Boolean;
-```
 *)
 procedure _LapeBooleanMatrix_GetSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -254,9 +217,7 @@ end;
 (*
 TSingleMatrix.Width
 -------------------
-```
 property TSingleMatrix.Width: Integer;
-```
 *)
 procedure _LapeSingleMatrix_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -266,9 +227,7 @@ end;
 (*
 TSingleMatrix.Height
 --------------------
-```
 property TSingleMatrix.Height: Integer;
-```
 *)
 procedure _LapeSingleMatrix_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -278,9 +237,7 @@ end;
 (*
 TSingleMatrix.Min
 -----------------
-```
 function TSingleMatrix.Min: Single;
-```
 *)
 procedure _LapeSingleMatrix_Min(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -290,9 +247,7 @@ end;
 (*
 TSingleMatrix.Max
 -----------------
-```
 function TSingleMatrix.Max: Single;
-```
 *)
 procedure _LapeSingleMatrix_Max(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -302,9 +257,7 @@ end;
 (*
 TSingleMatrix.Mean
 ------------------
-```
 function TSingleMatrix.Mean: Single;
-```
 *)
 procedure _LapeSingleMatrix_Mean(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -314,9 +267,7 @@ end;
 (*
 TSingleMatrix.Area
 ------------------
-```
 property TSingleMatrix.Area: Integer;
-```
 *)
 procedure _LapeSingleMatrix_Area(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -326,9 +277,7 @@ end;
 (*
 TSingleMatrix.ArgMax
 --------------------
-```
 function TSingleMatrix.ArgMax: TPoint;
-```
 *)
 procedure _LapeSingleMatrix_ArgMax(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -338,9 +287,7 @@ end;
 (*
 TSingleMatrix.ArgMin
 --------------------
-```
 function TSingleMatrix.ArgMin: TPoint;
-```
 *)
 procedure _LapeSingleMatrix_ArgMin(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -350,9 +297,7 @@ end;
 (*
 TSingleMatrix.SetSize
 ---------------------
-```
 procedure TSingleMatrix.SetSize(NewWidth, NewHeight: Integer);
-```
 *)
 procedure _LapeSingleMatrix_SetSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -362,9 +307,7 @@ end;
 (*
 TSingleMatrix.GetSize
 ---------------------
-```
 function TSingleMatrix.GetSize(out Width, Height: Integer): Boolean;
-```
 *)
 procedure _LapeSingleMatrix_GetSize(const Params: PParamArray ; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -374,9 +317,7 @@ end;
 (*
 TSingleMatrix.GetValues
 -----------------------
-```
 function TSingleMatrix.GetValues(Indices: TPointArray): TSingleArray;
-```
 *)
 procedure _LapeSingleMatrix_GetValues(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -386,9 +327,7 @@ end;
 (*
 TSingleMatrix.SetValues
 -----------------------
-```
 procedure TSingleMatrix.SetValues(Indices: TPointArray; Values: TSingleArray);
-```
 *)
 procedure _LapeSingleMatrix_SetValues(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -398,9 +337,7 @@ end;
 (*
 TSingleMatrix.SetValue
 ----------------------
-```
 procedure TSingleMatrix.SetValue(Indices: TPointArray; Value: Single);
-```
 *)
 procedure _LapeSingleMatrix_SetValue(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -410,9 +347,7 @@ end;
 (*
 TSingleMatrix.Fill
 ------------------
-```
 procedure TSingleMatrix.Fill(Area: TBox; Value: Single);
-```
 *)
 procedure _LapeSingleMatrix_FillArea(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -422,9 +357,7 @@ end;
 (*
 TSingleMatrix.Fill
 ------------------
-```
 procedure TSingleMatrix.Fill(Value: Single);
-```
 *)
 procedure _LapeSingleMatrix_Fill(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -434,9 +367,7 @@ end;
 (*
 TSingleMatrix.Flatten
 ---------------------
-```
 function TSingleMatrix.Flatten: TSingleArray;
-```
 *)
 procedure _LapeSingleMatrix_Flatten(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -446,9 +377,7 @@ end;
 (*
 TSingleMatrix.ToIntegerMatrix
 -----------------------------
-```
 function TSingleMatrix.ToIntegerMatrix: TIntegerMatrix;
-```
 *)
 procedure _LapeSingleMatrix_ToIntegerMatrix(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -458,9 +387,7 @@ end;
 (*
 TSingleMatrix.MeanStdev
 -----------------------
-```
 procedure TSingleMatrix.MeanStdev(out Mean, Stdev: Double);
-```
 *)
 procedure _LapeSingleMatrix_MeanStdev(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -470,9 +397,7 @@ end;
 (*
 TSingleMatrix.MinMax
 --------------------
-```
 procedure TSingleMatrix.MinMax(out MinValue, MaxValue: Single);
-```
 *)
 procedure _LapeSingleMatrix_MinMax(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -482,9 +407,7 @@ end;
 (*
 TSingleMatrix.NormMinMax
 ------------------------
-```
 procedure TSingleMatrix.NormMinMax(Alpha, Beta: Single);
-```
 *)
 procedure _LapeSingleMatrix_NormMinMax(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -494,9 +417,7 @@ end;
 (*
 TSingleMatrix.Indices
 ---------------------
-```
 function TSingleMatrix.Indices(Value: Single; Comparator: EComparator): TPointArray;
-```
 *)
 procedure _LapeSingleMatrix_Indices(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -506,9 +427,7 @@ end;
 (*
 TSingleMatrix.ArgMulti
 ----------------------
-```
 function TSingleMatrix.ArgMulti(Count: Integer; HiLo: Boolean): TPointArray;
-```
 *)
 procedure _LapeSingleMatrix_ArgMulti(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -518,9 +437,7 @@ end;
 (*
 TSingleMatrix.Smoothen
 ----------------------
-```
 procedure TSingleMatrix.Smoothen(Block: Integer);
-```
 *)
 procedure _LapeSingleMatrix_Smoothen(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -530,9 +447,7 @@ end;
 (*
 TSingleMatrix.Equals
 --------------------
-```
 function TSingleMatrix.Equals(Other: TSingleMatrix; Epsilon: Single = 0): Boolean;
-```
 *)
 procedure _LapeSingleMatrix_Equals(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -542,9 +457,7 @@ end;
 (*
 TSingleMatrix.Copy
 ------------------
-```
 function TSingleMatrix.Copy: TSingleMatrix;
-```
 *)
 procedure _LapeSingleMatrix_Copy1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -554,9 +467,7 @@ end;
 (*
 TSingleMatrix.Copy
 ------------------
-```
 function TSingleMatrix.Copy(Y1, Y2: Integer): TSingleMatrix;
-```
 *)
 procedure _LapeSingleMatrix_Copy2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -566,9 +477,7 @@ end;
 (*
 TSingleMatrix.Rot90
 -------------------
-```
 function TSingleMatrix.Rot90: TSingleMatrix;
-```
 *)
 procedure _LapeSingleMatrix_Rot90(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -578,9 +487,7 @@ end;
 (*
 TSingleMatrix.ArgExtrema
 ------------------------
-```
 function TSingleMatrix.ArgExtrema(Count: Int32; HiLo: Boolean = True): TPointArray;
-```
 *)
 procedure _LapeSingleMatrix_ArgExtrema(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -590,9 +497,7 @@ end;
 (*
 TDoubleMatrix.Width
 -------------------
-```
 property TDoubleMatrix.Width: Integer;
-```
 *)
 procedure _LapeDoubleMatrix_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -602,9 +507,7 @@ end;
 (*
 TDoubleMatrix.Height
 --------------------
-```
 property TDoubleMatrix.Height: Integer;
-```
 *)
 procedure _LapeDoubleMatrix_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -614,9 +517,7 @@ end;
 (*
 TDoubleMatrix.Area
 ------------------
-```
 property TDoubleMatrix.Area: Integer;
-```
 *)
 procedure _LapeDoubleMatrix_Area(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -626,9 +527,7 @@ end;
 (*
 TDoubleMatrix.SetSize
 ---------------------
-```
 procedure TDoubleMatrix.SetSize(NewWidth, NewHeight: Integer);
-```
 *)
 procedure _LapeDoubleMatrix_SetSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -638,9 +537,7 @@ end;
 (*
 TDoubleMatrix.GetSize
 ---------------------
-```
 function TDoubleMatrix.GetSize(out Width, Height: Integer): Boolean;
-```
 *)
 procedure _LapeDoubleMatrix_GetSize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

@@ -28,22 +28,20 @@ type
 (*
 Image
 =====
+
 TImage is a data type that holds an image.
 
 This is used manipulate and process an image such as resizing, rotating, bluring and much more.
 Or simply get/set a pixel color at a given (x,y) coord.
 
-```{note}
-Images are now objects so there is no need to free them - it is done automatically once they go out of scope.
-```
+@note Images are now objects so there is no need to free them - it is done automatically once they go out of scope.
 *)
 
 (*
 EImageResizeAlgo
 ----------------
-```
-enum(NEAREST_NEIGHBOUR, BILINEAR, LANCZOS, BOX, HAMMING, BICUBIC)
-```
+type EImageResizeAlgo = enum(NEAREST_NEIGHBOUR, BILINEAR, LANCZOS, BOX, HAMMING, BICUBIC)
+
 The resampling filter used by `TImage.Resize`, from fastest to highest quality:
 
 - `NEAREST_NEIGHBOUR`: No blending - fastest, but blocky. Good for pixel-art.
@@ -53,41 +51,34 @@ The resampling filter used by `TImage.Resize`, from fastest to highest quality:
 - `BICUBIC`: Smooth and sharp - a good default.
 - `LANCZOS`: Sharpest and highest quality, but the slowest.
 
-![enlarging comparison](../../images/resample_upscale.png)
-![downscale and rebuild comparison](../../images/resample_roundtrip.png)
+@image resample_upscale.png
+@image resample_roundtrip.png
 
-```{note}
-This enum is scoped so use like `EImageResizeAlgo.BILINEAR`
-```
+@note This enum is scoped so use like `EImageResizeAlgo.BILINEAR`
 *)
 
 (*
 EImageThresholdAlgo
 -------------------
-```
-enum(MEAN, WOLF, GAUSSIAN)
-```
+type EImageThresholdAlgo = enum(MEAN, WOLF, GAUSSIAN)
+
 How `TImage.Threshold` picks each pixel's threshold from the window around it. All three adapt to the image, so uneven lighting, shadows and gradients are handled:
 
 - `MEAN`: The window's average. The pixel is compared as the average of itself and its 8 neighbours, so grain and noise don't turn into speckles.
 - `WOLF`: The window's average, lowered where the window has little contrast compared to the rest of the image. The cleanest background, but faint text and thin lines can drop out. The slowest of the three.
 - `GAUSSIAN`: A Gaussian weighted average of the window, the nearer pixels counting more. The fastest, and good for text and game UI. Large solid dark areas come out as outlines.
 
-![threshold comparison](../../images/threshold_algos.png)
+@image threshold_algos.png
 
-```{note}
-This enum is scoped so use like `EImageThresholdAlgo.GAUSSIAN`
-```
+@note This enum is scoped so use like `EImageThresholdAlgo.GAUSSIAN`
 *)
 
 (*
 TImage.Construct
 ----------------
-```
 function TImage.Construct: TImage; static;
 function TImage.Construct(Width, Height: Integer): TImage; static;
 function TImage.Construct(FileName: String): TImage; static;
-```
 
 Constructors for TImage. Use the `new` keyword for these.
 
@@ -124,9 +115,7 @@ end;
 (*
 TImage.Data
 -----------
-```
 property TImage.Data: PColorBGRA;
-```
 *)
 procedure _LapeImage_Data_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -136,9 +125,7 @@ end;
 (*
 TImage.Width
 ------------
-```
 property TImage.Width: Integer;
-```
 *)
 procedure _LapeImage_Width_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -148,9 +135,7 @@ end;
 (*
 TImage.Height
 -------------
-```
 property TImage.Height: Integer;
-```
 *)
 procedure _LapeImage_Height_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -160,9 +145,7 @@ end;
 (*
 TImage.Center
 -------------
-```
 property TImage.Center: TPoint;
-```
 *)
 procedure _LapeImage_Center_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -172,10 +155,8 @@ end;
 (*
 TImage.Alpha
 ------------
-```
 property TImage.Alpha(X, Y: Integer): Byte;
 property TImage.Alpha(X, Y: Integer; Alpha: Byte);
-```
 *)
 procedure _LapeImage_GetAlpha(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -190,10 +171,8 @@ end;
 (*
 TImage.Pixel
 ------------
-```
 property TImage.Pixel(X, Y: Integer): TColor;
 property TImage.Pixel(X, Y: Integer; Color: TColor);
-```
 
 A TColor has no alpha, so it is written opaque.
 *)
@@ -210,9 +189,7 @@ end;
 (*
 TImage.GetPixels
 ----------------
-```
 function TImage.GetPixels(Points: TPointArray): TColorArray;
-```
 *)
 procedure _LapeImage_GetPixels(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -222,9 +199,7 @@ end;
 (*
 TImage.SetPixels
 ----------------
-```
 procedure TImage.SetPixels(Points: TPointArray; Color: TColor);
-```
 
 A TColor has no alpha, so it is written opaque.
 *)
@@ -236,9 +211,7 @@ end;
 (*
 TImage.SetPixels
 ----------------
-```
 procedure TImage.SetPixels(Points: TPointArray; Colors: TColorArray);
-```
 
 A TColor has no alpha, so it is written opaque.
 *)
@@ -250,9 +223,7 @@ end;
 (*
 TImage.InImage
 --------------
-```
 function TImage.InImage(X, Y: Integer): Boolean;
-```
 *)
 procedure _LapeImage_InImage(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -262,9 +233,7 @@ end;
 (*
 TImage.SetSize
 --------------
-```
 procedure TImage.SetSize(AWidth, AHeight: Integer);
-```
 *)
 procedure _LapeImage_SetSize(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -274,9 +243,7 @@ end;
 (*
 TImage.SetExternalData
 ----------------------
-```
 procedure TImage.SetExternalData(NewData: PColorBGRA; DataWidth, DataHeight: Integer);
-```
 
 Point the image data to external data (ie. not data allocated by the image itself).
 
@@ -291,9 +258,7 @@ end;
 (*
 TImage.Fill
 -----------
-```
 procedure TImage.Fill(Color: TColor);
-```
 
 Fill the entire image with a color. A TColor has no alpha, so it is written opaque.
 *)
@@ -305,9 +270,7 @@ end;
 (*
 TImage.FillWithAlpha
 --------------------
-```
 procedure TImage.FillWithAlpha(Value: Byte);
-```
 
 Set the entire images alpha value.
 *)
@@ -319,9 +282,7 @@ end;
 (*
 TImage.Clear
 ------------
-```
 procedure TImage.Clear;
-```
 
 Fills the entire image with the default pixel.
 *)
@@ -333,9 +294,7 @@ end;
 (*
 TImage.Clear
 ------------
-```
 procedure TImage.Clear(Area: TBox);
-```
 
 Fills the given area with the default pixel.
 *)
@@ -347,9 +306,7 @@ end;
 (*
 TImage.ClearInverted
 --------------------
-```
 procedure TImage.ClearInverted(Area: TBox);
-```
 
 Fills everything but given area with the default pixel.
 *)
@@ -361,9 +318,7 @@ end;
 (*
 TImage.Copy
 -----------
-```
 function TImage.Copy(Box: TBox): TImage;
-```
 *)
 procedure _LapeImage_Copy1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -373,9 +328,7 @@ end;
 (*
 TImage.Copy
 -----------
-```
 function TImage.Copy: TImage;
-```
 *)
 procedure _LapeImage_Copy2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -385,9 +338,7 @@ end;
 (*
 TImage.Crop
 -----------
-```
 procedure TImage.Crop(Box: TBox);
-```
 *)
 procedure _LapeImage_Crop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -397,9 +348,7 @@ end;
 (*
 TImage.Pad
 ----------
-```
 procedure TImage.Pad(Amount: Integer);
-```
 
 Pad an `Amount` pixel border around the entire image.
 *)
@@ -411,9 +360,7 @@ end;
 (*
 TImage.Offset
 -------------
-```
 procedure TImage.Offset(X,Y: Integer);
-```
 
 Offset the entire images content within itself.
 *)
@@ -425,9 +372,7 @@ end;
 (*
 TImage.ToChannels
 -----------------
-```
 procedure TImage.ToChannels(var B,G,R: TByteArray);
-```
 
 Splits the image into one array per colour channel, each Width * Height long.
 *)
@@ -439,9 +384,7 @@ end;
 (*
 TImage.ToChannels
 -----------------
-```
 procedure TImage.ToChannels(var B,G,R,A: TByteArray);
-```
 
 Splits the image into one array per channel, alpha included, each Width * Height long.
 *)
@@ -453,9 +396,7 @@ end;
 (*
 TImage.FromChannels
 -------------------
-```
 procedure TImage.FromChannels(const B,G,R: TByteArray; W, H: Integer);
-```
 
 The image is sized W * H and built from the three channels, fully opaque.
 *)
@@ -467,9 +408,7 @@ end;
 (*
 TImage.FromChannels
 -------------------
-```
 procedure TImage.FromChannels(const B,G,R,A: TByteArray; W, H: Integer);
-```
 
 The image is sized W * H and built from the four channels, alpha included.
 *)
@@ -481,10 +420,8 @@ end;
 (*
 TImage.ToColors
 ---------------
-```
 function TImage.ToColors: TColorArray;
 function TImage.ToColors(Box: TBox): TColorArray;
-```
 *)
 procedure _LapeImage_GetColors1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -499,9 +436,7 @@ end;
 (*
 TImage.ReplaceColor
 -------------------
-```
 procedure TImage.ReplaceColor(OldColor, NewColor: TColor; Tolerance: Single);
-```
 *)
 procedure _LapeImage_ReplaceColor(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -511,9 +446,7 @@ end;
 (*
 TImage.ReplaceColorBinary
 -------------------------
-```
 procedure TImage.ReplaceColorBinary(Invert: Boolean; Color: TColor; Tolerance: Single = 0);
-```
 *)
 procedure _LapeImage_ReplaceColorBinary1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -523,9 +456,7 @@ end;
 (*
 TImage.ReplaceColorBinary
 -------------------------
-```
 procedure TImage.ReplaceColorBinary(Invert: Boolean; Colors: TColorArray; Tolerance: Single = 0);
-```
 *)
 procedure _LapeImage_ReplaceColorBinary2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -535,9 +466,8 @@ end;
 (*
 TImage.Resize
 -------------
-```
 function TImage.Resize(Algo: EImageResizeAlgo; NewWidth, NewHeight: Integer): TImage;
-```
+
 Returns a new image resized to `NewWidth` by `NewHeight`, sampled with the given `Algo` filter (see `EImageResizeAlgo`). The original image is left unchanged.
 *)
 procedure _LapeImage_Resize1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -548,9 +478,8 @@ end;
 (*
 TImage.Resize
 -------------
-```
 function TImage.Resize(Algo: EImageResizeAlgo; Scale: Single): TImage;
-```
+
 Resizes by a `Scale` factor instead of absolute dimensions - e.g. `0.5` halves the width and height and `2.0` doubles them.
 *)
 procedure _LapeImage_Resize2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -561,9 +490,8 @@ end;
 (*
 TImage.Resize
 -------------
-```
 function TImage.Resize(Algo: EImageResizeAlgo; NewWidth, NewHeight: Integer; IgnorePoints: TPointArray): TImage;
-```
+
 Resize, but source pixels listed in `IgnorePoints` are excluded from sampling.
 *)
 procedure _LapeImage_Resize3(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -574,9 +502,7 @@ end;
 (*
 TImage.Rotate
 -------------
-```
 function TImage.Rotate(Algo: EImageRotateAlgo; Radians: Single; Expand: Boolean): TImage;
-```
 *)
 procedure _LapeImage_Rotate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -586,9 +512,7 @@ end;
 (*
 TImage.Mirror
 -------------
-```
 function TImage.Mirror(Style: EImageMirrorStyle): TImage;
-```
 *)
 procedure _LapeImage_Mirror(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -599,9 +523,7 @@ end;
 (*
 TImage.Sobel
 ------------
-```
 function TImage.Sobel: TImage;
-```
 
 Applies a sobel overator on the image, and returns it.
 *)
@@ -613,9 +535,7 @@ end;
 (*
 TImage.GreyScale
 ----------------
-```
 function TImage.GreyScale: TImage;
-```
 *)
 procedure _LapeImage_GreyScale(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -625,9 +545,7 @@ end;
 (*
 TImage.Brightness
 -----------------
-```
 function TImage.Brightness(Value: Integer): TImage;
-```
 *)
 procedure _LapeImage_Brightness(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -637,9 +555,7 @@ end;
 (*
 TImage.Invert
 -------------
-```
 function TImage.Invert: TImage;
-```
 *)
 procedure _LapeImage_Invert(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -649,14 +565,10 @@ end;
 (*
 TImage.Convolute
 ----------------
-```
 function TImage.Convolute(Matrix: TDoubleMatrix): TImage;
-```
 
 Returns a full convolution with the given mask (Srouce?mask).
-```{hint}
-Mask should not be very large, as that would be really slow to proccess.
-```
+@hint Mask should not be very large, as that would be really slow to proccess.
 *)
 procedure _LapeImage_Convolute(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -666,15 +578,13 @@ end;
 (*
 TImage.Threshold
 ----------------
-```
 function TImage.Threshold(Algo: EImageThresholdAlgo; Invert: Boolean = False; Radius: Integer = 10): TImage;
 function TImage.Threshold(Algo: EImageThresholdAlgo; Invert: Boolean; Radius: Integer; C: Single): TImage;
-```
 
 Returns a black and white image: white where a pixel's grey value is at or above its threshold, black elsewhere (the other way round with `Invert`). `Algo` picks how the threshold is found, see `EImageThresholdAlgo`.
 
-- `Radius`: The window is the square of `2 * Radius + 1` pixels around each pixel, for `GAUSSIAN` it sets the size of the Gaussian. Use a window a few times larger than the text or objects you want to keep.
-- `C`: For `MEAN` and `GAUSSIAN` it is subtracted from the threshold, in grey levels, so larger values turn more pixels white. For `WOLF` it is its `k` weight, typically 0.2 to 0.5.
+@param `Radius` The window is the square of `2 * Radius + 1` pixels around each pixel, for `GAUSSIAN` it sets the size of the Gaussian. Use a window a few times larger than the text or objects you want to keep.
+@param `C` For `MEAN` and `GAUSSIAN` it is subtracted from the threshold, in grey levels, so larger values turn more pixels white. For `WOLF` it is its `k` weight, typically 0.2 to 0.5.
 
 Without `C` each algorithm uses a value that suits most images: 10 for `MEAN` and `GAUSSIAN`, 0.25 for `WOLF`.
 
@@ -703,17 +613,12 @@ end;
 (*
 TImage.BlendFromSurrounding
 ---------------------------
-```
 function TImage.BlendFromSurrounding(Points: TPointArray; Size: Integer): TImage;
-```
 
 Replaces each point in `Points` with the average colour of the pixels surrounding it.
 Useful for erasing specks or blemishes by blending them into the background.
 
-```{image} ../../images/blend_from_surrounding.png
-:width: 65%
-:alt: blend from surrounding
-```
+@image blend_from_surrounding.png
 *)
 procedure _LapeImage_Blend1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -723,9 +628,7 @@ end;
 (*
 TImage.BlendFromSurrounding
 ---------------------------
-```
 function TImage.BlendFromSurrounding(Points: TPointArray; Size: Integer; IgnorePoints: TPointArray): TImage;
-```
 
 BlendFromSurrounding but points in `IgnorePoints` are not sampled from.
 *)
@@ -737,16 +640,12 @@ end;
 (*
 TImage.Blur
 -----------
-```
 function TImage.Blur(Algo: EImageBlurAlgo; Radius: Single): TImage;
-```
 
 Algo can be either `EImageBlurAlgo.BOX` or `EImageBlurAlgo.GAUSS`.
 
-```{note}
-Gauss is not true gaussian blur it's an approximation (in linear time).
-<https://blog.ivank.net/fastest-gaussian-blur.html>
-```
+@note Gauss is not true gaussian blur it's an approximation (in linear time).
+https://blog.ivank.net/fastest-gaussian-blur.html
 *)
 procedure _LapeImage_Blur(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -756,9 +655,7 @@ end;
 (*
 TImage.ToGreyMatrix
 -------------------
-```
 function TImage.ToGreyMatrix: TByteMatrix;
-```
 *)
 procedure _LapeImage_ToGreyMatrix(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -768,9 +665,7 @@ end;
 (*
 TImage.ToMatrix
 ---------------
-```
 function TImage.ToMatrix: TIntegerMatrix;
-```
 *)
 procedure _LapeImage_ToMatrix1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -780,9 +675,7 @@ end;
 (*
 TImage.ToMatrix
 ---------------
-```
 function TImage.ToMatrix(Box: TBox): TIntegerMatrix;
-```
 *)
 procedure _LapeImage_ToMatrix2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -792,9 +685,7 @@ end;
 (*
 TImage.FromMatrix
 -----------------
-```
 procedure TImage.FromMatrix(Matrix: TIntegerMatrix);
-```
 
 Resizes the image to the matrix dimensions and draws the matrix.
 *)
@@ -806,9 +697,7 @@ end;
 (*
 TImage.FromMatrix
 -----------------
-```
 procedure TImage.FromMatrix(Matrix: TSingleMatrix; ColorMapType: Integer = 0);
-```
 
 Resizes the image to the matrix dimensions and draws the matrix, mapping each
 value (normalized to 0..1) to a colour with the chosen ColorMapType.
@@ -824,7 +713,7 @@ ColorMapType can be:
   7: rainbow
   else: the value is used as a hue in degrees (black -> that hue -> white)
 
-![colormaps](../../images/matrix_colormaps.png)
+@image matrix_colormaps.png
 *)
 procedure _LapeImage_FromMatrix2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -834,9 +723,7 @@ end;
 (*
 TImage.FromString
 -----------------
-```
 procedure TImage.FromString(Str: String);
-```
 *)
 procedure _LapeImage_FromString(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -846,9 +733,7 @@ end;
 (*
 TImage.FromZip
 --------------
-```
 procedure TImage.FromZip(ZipFile, ZipEntry: String);
-```
 *)
 procedure _LapeImage_FromZip(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -858,9 +743,7 @@ end;
 (*
 TImage.FromData
 ---------------
-```
 procedure TImage.FromData(Src: PColorBGRA; SrcWidth, NewWidth, NewHeight: Integer);
-```
 *)
 procedure _LapeImage_FromData(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -870,9 +753,7 @@ end;
 (*
 TImage.Load
 -----------
-```
 procedure TImage.Load(FileName: String);
-```
 *)
 procedure _LapeImage_Load1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -882,9 +763,7 @@ end;
 (*
 TImage.Load
 -----------
-```
 procedure TImage.Load(FileName: String; Area: TBox);
-```
 *)
 procedure _LapeImage_Load2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -894,9 +773,7 @@ end;
 (*
 TImage.Save
 -----------
-```
 function TImage.Save(FileName: String; OverwriteIfExists: Boolean = False): Boolean;
-```
 *)
 procedure _LapeImage_Save(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -906,9 +783,7 @@ end;
 (*
 TImage.ToString
 ---------------
-```
 function TImage.ToString: String;
-```
 *)
 procedure _LapeImage_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -918,15 +793,11 @@ end;
 (*
 TImage.Equals
 -------------
-```
 function TImage.Equals(Other: TImage): Boolean;
-```
 
 Are the two images exactly equal?
 
-```{note}
-Alpha is not taken into account.
-```
+@note Alpha is not taken into account.
 *)
 procedure _LapeImage_Equals(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -936,9 +807,7 @@ end;
 (*
 TImage.Compare
 --------------
-```
 function TImage.Compare(Other: TImage): Single;
-```
 *)
 procedure _LapeImage_Compare(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -948,9 +817,7 @@ end;
 (*
 TImage.PixelDifference
 ----------------------
-```
 function TImage.PixelDifference(Other: TImage; Tolerance: Single = 0): TPointArra;
-```
 *)
 procedure _LapeImage_PixelDifference(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -960,9 +827,7 @@ end;
 (*
 TImage.ToLazBitmap
 ------------------
-```
 function TImage.ToLazBitmap: TLazBitmap;
-```
 *)
 procedure _LapeImage_ToLazBitmap(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -972,9 +837,7 @@ end;
 (*
 TImage.FromLazBitmap
 --------------------
-```
 procedure TImage.FromLazBitmap(LazBitmap: TLazBitmap);
-```
 *)
 procedure _LapeImage_FromLazBitmap(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -984,9 +847,7 @@ end;
 (*
 TImage.Show
 -----------
-```
 procedure TImage.Show(EnsureVisible: Boolean = True);
-```
 
 Show a image on the debug image.
 *)
@@ -994,9 +855,7 @@ Show a image on the debug image.
 (*
 TCanvas.DrawImage
 -----------------
-```
 procedure TCanvas.DrawImage(Image: TImage; Position: TPoint);
-```
 
 Draws an image with its top left at the position. Transparent pixels of the image are not drawn, and `DrawAlpha` blends all of it.
 *)
@@ -1011,9 +870,7 @@ end;
 (*
 TImage.Canvas
 -------------
-```
 property TImage.Canvas: TCanvas;
-```
 
 Everything that draws on the image lives here: the colours, the font, and every DrawXX.
 

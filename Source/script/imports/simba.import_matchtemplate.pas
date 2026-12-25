@@ -27,17 +27,16 @@ type
 (*
 Match Template
 ==============
+
 Template matching.
 
-Note:: These functions outputs are equal to OpenCV's matchTemplate.
+@note These functions outputs are equal to OpenCV's matchTemplate.
 *)
 
 (*
 MatchTemplateMask
 -----------------
-```
 function MatchTemplateMask(Image, Template: TIntegerMatrix; Formula: ETMFormula): TSingleMatrix;
-```
 *)
 procedure _LapeMatchTemplateMask1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -47,9 +46,7 @@ end;
 (*
 MatchTemplate
 -------------
-```
 function MatchTemplate(Image, Template: TIntegerMatrix; Formula: ETMFormula): TSingleMatrix;
-```
 *)
 procedure _LapeMatchTemplate1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -59,9 +56,8 @@ end;
 (*
 MatchTemplateMask
 -----------------
-```
 function MatchTemplateMask(Image, Template: TIntegerMatrix; Formula: ETMFormula; var Cache: TMatchTemplateCache): TSingleMatrix;
-```
+
 MatchTemplateMask but uses cache to speed up processing assuming `Image` is completely static.
 Will write to the `Cache` variable if empty, or use it.
 *)
@@ -73,9 +69,8 @@ end;
 (*
 MatchTemplate (cached)
 ----------------------
-```
 function MatchTemplate(Image, Template: TIntegerMatrix; Formula: ETMFormula; var Cache: TMatchTemplateCache): TSingleMatrix;
-```
+
 MatchTemplate but uses cache to speed up processing assuming `Image` is completely static.
 Will write to the `Cache` variable if empty, or use it.
 *)

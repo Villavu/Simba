@@ -1,0 +1,207 @@
+// A page. Parse, ParseIndex and ParseComments make one from the contents of a file.
+// WriteText reads the text into blocks (docgen_block.simba) and writes the html for each.
+
+type
+  THeading = record
+    Title: String;
+    ID: String;
+  end;
+
+  TPage = record
+    Level: Integer; // in the menu, 0 is the home page
+    Title: String;
+    Url: String;    // from the build directory
+    Body: String;   // the html, from Write
+    Headings: array of THeading;
+    IDs: TStringArray;      // of the title and headings
+    Children: TStringArray; // the pages in an index.simbadoc
+    See: TStringArray;      // the pages it links to. {see Name} is where in the body
+
+    const IMAGES_DIR = {$MACRO DIR} + 'static/images/';
+    const CODE_OR_URL = '`[^`]+`|https?://[^\s<>)]*[^\s<>).,]';
+  end;
+
+// A link to this page. {root} is the way back to the build directory, from the page the link is on
+function TPage.Link(Css: String = ''; Before: String = ''): String;
+begin
+  Result := THTML.Link('{root}' + Self.Url, Before + THTML.Escape(Self.Title), Css);
+end;
+
+// The html of text that has code or urls in it
+function TPage.Inline(Text: String): String; static;
+var
+  Token: TRegExprMatch;
+  Last: Integer = 1;
+begin
+  for Token in Text.RegExprFindAll(TPage.CODE_OR_URL) do
+  begin
+    Result += THTML.Escape(Text.CopyRange(Last, Token.Position - 1));
+    Last := Token.Position + Token.Length;
+
+    if Token.Match.StartsWith('`') then
+      Result += '<code>' + THTML.Escape(Token.Match.Trim(['`'])) + '</code>'
+    else
+      Result += THTML.Link(Token.Match, THTML.Escape(Token.Match));
+  end;
+
+  Result += THTML.Escape(Text.CopyRange(Last, Text.Length));
+end;
+
+procedure TPage.Write(Line: String);
+begin
+  Self.Body += Line + LINE_SEP;
+end;
+
+// The code moves to the left edge, as it can be indented in a tag
+procedure TPage.WriteCode(Lines: TStringArray; Language: String);
+var
+  Line, Code: String;
+  Spaces: Integer = $FFFF;
+begin
+  for Line in Lines do
+    if (Line.Trim() <> '') then
+      Spaces := Min(Spaces, Line.Length - Line.TrimLeft().Length);
+  for Line in Lines do
+    Code += Line.CopyRange(Spaces + 1, Line.Length) + #10;
+
+  Self.Write(THTML.Code(Language, Code));
+end;
+
+// The title of the page is a <h1>, the others are <h2>
+procedure TPage.WriteHeading(Block: TBlock);
+var
+  Heading: THeading;
+  Count: Integer = 1;
+  ID, Tag: String;
+begin
+  ID := Block.Text.ToLower().RegExprSplit('[^a-z0-9]+').Join('-').Trim(['-']);
+
+  Heading.Title := Block.Text;
+  Heading.ID    := ID;
+
+  // Add a number if it is taken
+  while Self.IDs.Contains(Heading.ID) do
+  begin
+    Inc(Count);
+    Heading.ID := ID + '-' + ToString(Count);
+  end;
+  Self.IDs += Heading.ID;
+
+  if (Block.Kind = EBlockKind.PAGE) then
+  begin
+    Self.Title := Block.Text;
+    Tag := 'h1';
+  end else
+  begin
+    Self.Headings += Heading;
+    Self.Write('<hr>');
+    Tag := 'h2';
+  end;
+  Self.Write('<' + Tag + ' id="' + Heading.ID + '">' + THTML.Escape(Block.Text) + THTML.Link('#' + Heading.ID, '#', 'anchor') + '</' + Tag + '>');
+
+  if (Length(Block.Lines) > 0) then
+    Self.WriteCode(Block.Lines, '');
+end;
+
+procedure TPage.WriteList(Block: TBlock);
+var
+  Item: String;
+begin
+  Self.Write('<ul>');
+  for Item in Block.Lines do
+    Self.Write('<li>' + Self.Inline(Item) + '</li>');
+  Self.Write('</ul>');
+end;
+
+procedure TPage.WriteParam(Block: TBlock; IsFirst: Boolean);
+begin
+  if IsFirst then
+    Self.Write('<p><b>Parameters</b></p>');
+  Self.Write('<ul class="param"><li>');
+  Self.WriteText(Block.Lines);
+  Self.Write('</li></ul>');
+end;
+
+procedure TPage.WriteReturn(Block: TBlock);
+begin
+  Self.Write('<p><b>Returns</b></p>');
+  Self.WriteText(Block.Lines);
+end;
+
+procedure TPage.WriteBox(Block: TBlock; Css, Title: String);
+begin
+  Self.Write('<div class="' + Css + '">');
+  Self.Write('<p>' + Title + '</p>');
+  Self.WriteText(Block.Lines);
+  Self.Write('</div>');
+end;
+
+procedure TPage.WriteImage(Block: TBlock);
+begin
+  if (not FileExists(Self.IMAGES_DIR + Block.Text)) then
+    raise 'There is no image called ' + Block.Text;
+  Self.Write('<p><img src="{root}static/images/' + Block.Text + '"></p>');
+end;
+
+procedure TPage.WriteSee(Block: TBlock);
+begin
+  Self.See += Block.Text;
+  Self.Write('<p>See {see ' + Block.Text + '}</p>');
+end;
+
+procedure TPage.WriteText(Lines: TStringArray);
+var
+  Block, Last: TBlock;
+begin
+  for Block in TBlock.ReadAll(Lines) do
+  begin
+    case Block.Kind of
+      EBlockKind.BLANK:     Continue;
+      EBlockKind.PAGE,
+      EBlockKind.HEADING:   Self.WriteHeading(Block);
+      EBlockKind.PARAGRAPH: Self.Write('<p>' + Self.Inline(Block.Lines.Join(' ')) + '</p>');
+      EBlockKind.LIST:      Self.WriteList(Block);
+      EBlockKind.CODE:      Self.WriteCode(Block.Lines, Block.Text);
+      EBlockKind.PARAM:     Self.WriteParam(Block, Last.Kind <> EBlockKind.PARAM);
+      EBlockKind.RETURN:    Self.WriteReturn(Block);
+      EBlockKind.NOTE:      Self.WriteBox(Block, 'note', 'Note');
+      EBlockKind.HINT:      Self.WriteBox(Block, 'hint', 'Hint');
+      EBlockKind.ERROR:     Self.WriteBox(Block, 'error', 'Error');
+      EBlockKind.IMAGE:     Self.WriteImage(Block);
+      EBlockKind.SEE:       Self.WriteSee(Block);
+    end;
+    Last := Block;
+  end;
+end;
+
+// The page of a .simbadoc file
+function TPage.Parse(Text: String): TPage; static;
+begin
+  Result.WriteText(Text.SplitLines());
+end;
+
+// The page of an index.simbadoc, its name and then the pages under it
+function TPage.ParseIndex(Text: String): TPage; static;
+var
+  Block: TBlock;
+begin
+  for Block in TBlock.ReadAll(Text.SplitLines()) do
+    case Block.Kind of
+      EBlockKind.PAGE:      Result.WriteHeading(Block);
+      EBlockKind.PARAGRAPH: Result.Children += Block.Lines;
+    end;
+end;
+
+// The page in the (* *) comments of source code. Comments that do not start with a heading are skipped
+function TPage.ParseComments(Source: String): TPage; static;
+var
+  Comment: String;
+  Lines: TStringArray;
+begin
+  for Comment in Source.BetweenAll('(*', '*)') do
+  begin
+    Lines := Comment.Trim().SplitLines();
+    if (Length(Lines) > 1) and TBlock.Start(Lines[0], Lines[1]).IsHeading() then
+      Result.WriteText(Lines);
+  end;
+end;

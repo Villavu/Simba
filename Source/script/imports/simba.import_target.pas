@@ -36,6 +36,7 @@ type
 (*
 Target
 ======
+
 Target related methods.
 
 A TTarget is a `TFinder`: `FindColor`, `FindImage`, `FindDTM` and the rest are documented there and are all on `Target`.
@@ -44,10 +45,8 @@ A TTarget is a `TFinder`: `FindColor`, `FindImage`, `FindDTM` and the rest are d
 (*
 TTargetOptions.ForceFocus
 -------------------------
-```
 property TTargetOptions.ForceFocus: Boolean;
 property TTargetOptions.ForceFocus(Value: Boolean);
-```
 
 Request window focus before mouse/key press.
 *)
@@ -64,10 +63,8 @@ end;
 (*
 TTargetOptions.MousePressMin
 ----------------------------
-```
 property TTargetOptions.MousePressMin: Integer;
 property TTargetOptions.MousePressMin(Value: Integer);
-```
 
 When clicking the mouse with `MouseClick` the minimum milliseconds to hold the button down for.
 *)
@@ -84,10 +81,8 @@ end;
 (*
 TTargetOptions.MousePressMax
 ----------------------------
-```
 property TTargetOptions.MousePressMax: Integer;
 property TTargetOptions.MousePressMax(Value: Integer);
-```
 
 When clicking the mouse with `MouseClick` the maximum milliseconds to hold the button down for.
 *)
@@ -104,10 +99,8 @@ end;
 (*
 TTargetOptions.MouseSpeed
 -------------------------
-```
 property TTargetOptions.MouseSpeed: Double;
 property TTargetOptions.MouseSpeed(Value: Double);
-```
 *)
 procedure _LapeTargetOptions_MouseSpeed_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -122,10 +115,8 @@ end;
 (*
 TTargetOptions.MouseGravity
 ---------------------------
-```
 property TTargetOptions.MouseGravity: Double;
 property TTargetOptions.MouseGravity(Value: Double);
-```
 *)
 procedure _LapeTargetOptions_MouseGravity_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -140,10 +131,8 @@ end;
 (*
 TTargetOptions.MouseWind
 ------------------------
-```
 property TTargetOptions.MouseWind: Double;
 property TTargetOptions.MouseWind(Value: Double);
-```
 *)
 procedure _LapeTargetOptions_MouseWind_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -158,10 +147,8 @@ end;
 (*
 TTargetOptions.MouseTimeout
 ---------------------------
-```
 property TTargetOptions.MouseTimeout: Integer;
 property TTargetOptions.MouseTimeout(Value: Integer);
-```
 *)
 procedure _LapeTargetOptions_MouseTimeout_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -176,10 +163,8 @@ end;
 (*
 TTargetOptions.KeyPressMin
 --------------------------
-```
 property TTargetOptions.KeyPressMin: Integer;
 property TTargetOptions.KeyPressMin(Value: Integer);
-```
 
 When pressing a key with `KeyPress/KeySend` the minimum milliseconds to hold the button down for.
 *)
@@ -196,10 +181,8 @@ end;
 (*
 TTargetOptions.KeyPressMax
 --------------------------
-```
 property TTargetOptions.KeyPressMax: Integer;
 property TTargetOptions.KeyPressMax(Value: Integer);
-```
 
 When pressing a key with `KeyPress/KeySend` maximum milliseconds to hold the button down for.
 *)
@@ -216,9 +199,7 @@ end;
 (*
 TTarget.Construct
 -----------------
-```
 function TTarget.Construct: TTarget; static;
-```
 
 TTarget constructor. Use the `new` keyword to call this method like so:
 ```
@@ -239,15 +220,11 @@ end;
 (*
 TTarget.SetDesktop
 ------------------
-```
 procedure TTarget.SetDesktop;
-```
 
 Sets the desktop as the target.
 
-```{note}
-This is the default target for any TTarget created
-```
+@note This is the default target for any TTarget created
 *)
 procedure _LapeTarget_SetDesktop(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -257,15 +234,11 @@ end;
 (*
 TTarget.SetImage
 ----------------
-```
 procedure TTarget.SetImage(TImage: TImage);
-```
 
 Sets the TSimbaImage as a target.
 
-```{note}
-Ownership of the image is taken. It will be freed whenever the target is changed or freed
-```
+@note Ownership of the image is taken. It will be freed whenever the target is changed or freed
 *)
 procedure _LapeTarget_SetImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -281,9 +254,7 @@ end;
 (*
 TTarget.SetWindow
 -----------------
-```
 procedure TTarget.SetWindow(Window: TWindowHandle);
-```
 
 Sets a window handle as a target.
 *)
@@ -295,9 +266,7 @@ end;
 (*
 TTarget.SetEIOS
 ---------------
-```
 procedure TTarget.SetEIOS(Plugin, Args: String);
-```
 
 Sets a plugin (via EIOS API) as the target.
 *)
@@ -309,12 +278,10 @@ end;
 (*
 TTarget.SetPlugin
 -----------------
-```
 procedure TTarget.SetPlugin(FileName, Args: String);
-```
 
 Sets a plugin (via SimbaPluginTarget API) as the target.
-For more details about the API see <http://villavu.github.io/Simba/tutorials/plugins/plugin-target.html>
+For more details about the API see http://villavu.github.io/Simba/tutorials/plugins/plugin-target.html
 *)
 procedure _LapeTarget_SetPlugin1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -324,9 +291,7 @@ end;
 (*
 TTarget.SetPlugin
 -----------------
-```
 procedure TTarget.SetPlugin(FileName, Args: String; out Canvas: TExternalCanvas);
-```
 
 Overloaded version that returns a "external canvas" to draw on.
 *)
@@ -338,9 +303,7 @@ end;
 (*
 TTarget.FreezeImage
 -------------------
-```
 procedure TTarget.FreezeImage(Bounds: TBox = [-1,-1,-1,-1]);
-```
 *)
 procedure _LapeTarget_FreezeImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -350,9 +313,7 @@ end;
 (*
 TTarget.UnFreezeImage
 ---------------------
-```
 procedure TTarget.UnFreezeImage;
-```
 *)
 procedure _LapeTarget_UnFreezeImage(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -362,9 +323,7 @@ end;
 (*
 TTarget.IsImageFrozen
 ---------------------
-```
 function TTarget.IsImageFrozen: Boolean;
-```
 *)
 procedure _LapeTarget_IsImageFrozen(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -374,9 +333,7 @@ end;
 (*
 TTarget.GetImage
 ----------------
-```
 function TTarget.GetImage(Bounds: TBox = [-1,-1,-1,-1]): TImage;
-```
 
 Returns the image of the target in the desired bounds.
 If bounds is not specified the entire target image is returned.
@@ -389,9 +346,7 @@ end;
 (*
 TTarget.IsValid
 ---------------
-```
 function TTarget.IsValid: Boolean;
-```
 *)
 procedure _LapeTarget_IsValid(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -401,9 +356,7 @@ end;
 (*
 TTarget.IsFocused
 -----------------
-```
 function TTarget.IsFocused: Boolean;
-```
 *)
 procedure _LapeTarget_IsFocused(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -413,9 +366,7 @@ end;
 (*
 TTarget.Focus
 -------------
-```
 function TTarget.Focus: Boolean;
-```
 *)
 procedure _LapeTarget_Focus(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -425,9 +376,7 @@ end;
 (*
 TTarget.ToString
 ----------------
-```
 function TTarget.ToString: String;
-```
 *)
 procedure _LapeTarget_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -437,10 +386,8 @@ end;
 (*
 TTarget.CustomClientArea
 ------------------------
-```
 property TTarget.CustomClientArea: TBox;
 property TTarget.CustomClientArea(Value: TBox);
-```
 
 Set a custom client area within the bounds of the target.
 
@@ -462,9 +409,7 @@ end;
 (*
 TTarget.Bounds
 --------------
-```
 property TTarget.Bounds: TBox;
-```
 *)
 procedure _LapeTarget_Bounds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -474,9 +419,7 @@ end;
 (*
 TTarget.Width
 -------------
-```
 property TTarget.Width: Integer;
-```
 *)
 procedure _LapeTarget_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -486,9 +429,7 @@ end;
 (*
 TTarget.Height
 --------------
-```
 property TTarget.Height: Integer;
-```
 *)
 procedure _LapeTarget_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -498,9 +439,7 @@ end;
 (*
 TTarget.Size
 ------------
-```
 property TTarget.Size: TSize;
-```
 
 Returns the targets dimensions as in a TSize.
 *)
@@ -512,22 +451,21 @@ end;
 (*
 TTarget.Info
 ------------
-```
 property TTarget.Info: TTargetInfo;
-```
+
 Return (read only) info for the current target.
 This includes the target type and such info relating to what is targetted.
 
 ```
-  TTargetInfo = record
-    Kind: ETargetKind;
-    Image: TImage;
-    Window: TWindowHandle;
-    PluginFile: String;
-    PluginTarget: Pointer;
-    EIOSFile: String;
-    EIOSTarget: Pointer;
-  end;
+TTargetInfo = record
+  Kind: ETargetKind;
+  Image: TImage;
+  Window: TWindowHandle;
+  PluginFile: String;
+  PluginTarget: Pointer;
+  EIOSFile: String;
+  EIOSTarget: Pointer;
+end;
 ```
 *)
 procedure _LapeTarget_Info_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -538,9 +476,8 @@ end;
 (*
 TTarget.Options
 ---------------
-```
 property TTarget.Options: TTargetOptions;
-```
+
 Returns options for the target.
 Mostly contains input options controlling speed of mouse/keyboard.
 
@@ -557,9 +494,8 @@ end;
 (*
 TTarget.AddEvent
 ----------------
-```
 function TTarget.AddEvent(EventType: ETargetEvent; Event: TTargetEvent): Integer;
-```
+
 Add an event. Valid events are:
   - `ETargetEvent.TARGET_CHANGE`
   - `ETargetEvent.TARGET_INVALID`
@@ -577,9 +513,7 @@ end;
 (*
 TTarget.RemoveEvent
 -------------------
-```
 procedure TTarget.RemoveEvent(EventType: ETargetEventType; Index: Integer);
-```
 *)
 procedure _LapeTarget_RemoveEvent(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -589,9 +523,7 @@ end;
 (*
 TTarget.MouseTeleport
 ---------------------
-```
 procedure TTarget.MouseTeleport(P: TPoint);
-```
 
 Instantly moves the mouse to `P`
 *)
@@ -603,9 +535,7 @@ end;
 (*
 TTarget.MouseClick
 ------------------
-```
 procedure TTarget.MouseClick(Button: EMouseButton);
-```
 *)
 procedure _LapeTarget_MouseClick(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -615,9 +545,7 @@ end;
 (*
 TTarget.MouseDown
 -----------------
-```
 procedure TTarget.MouseDown(Button: EMouseButton);
-```
 *)
 procedure _LapeTarget_MouseDown(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -627,9 +555,7 @@ end;
 (*
 TTarget.MouseUp
 ---------------
-```
 procedure TTarget.MouseUp(Button: EMouseButton);
-```
 *)
 procedure _LapeTarget_MouseUp(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -639,9 +565,7 @@ end;
 (*
 TTarget.MouseScroll
 -------------------
-```
 procedure TTarget.MouseScroll(Scrolls: Integer);
-```
 *)
 procedure _LapeTarget_MouseScroll(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -651,9 +575,7 @@ end;
 (*
 TTarget.MousePressed
 --------------------
-```
 function TTarget.MousePressed(Button: EMouseButton): Boolean;
-```
 *)
 procedure _LapeTarget_MousePressed(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -663,16 +585,12 @@ end;
 (*
 TTarget.MouseMove
 -----------------
-```
 procedure TTarget.MouseMove(Dest: TPoint);
-```
 
 Move the mouse in a "human-like" way.
 Speed, Gravity and Wind variables of `Options` variable affects this.
 
-```{note}
-The algorithm used is WindMouse. For more details see <https://ben.land/post/2021/04/25/windmouse-human-mouse-movement>
-```
+@note The algorithm used is WindMouse. For more details see https://ben.land/post/2021/04/25/windmouse-human-mouse-movement
 *)
 procedure _LapeTarget_MouseMove1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -682,10 +600,8 @@ end;
 (*
 TTarget.MouseMove
 -----------------
-```
 procedure MouseMove(Box: TBox; ForcedMove: Boolean = False); overload;
 procedure MouseMove(Quad: TQuad; ForcedMove: Boolean = False); overload;
-```
 
 `MouseMove` overloads.
 Use `ForcedMove` to determine if the mouse will still move if it's already inside the box/quad.
@@ -703,10 +619,8 @@ end;
 (*
 TTarget.MouseXY
 ---------------
-```
 property TTarget.MouseXY: TPoint;
 property TTarget.MouseXY(Value: TPoint);
-```
 *)
 procedure _LapeTarget_MouseXY_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -721,10 +635,8 @@ end;
 (*
 TTarget.MouseX
 --------------
-```
 property TTarget.MouseX: Integer;
 property TTarget.MouseX(Value: Integer);
-```
 *)
 procedure _LapeTarget_MouseX_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -739,10 +651,8 @@ end;
 (*
 TTarget.MouseY
 --------------
-```
 property TTarget.MouseY: Integer;
 property TTarget.MouseY(Value: Integer);
-```
 *)
 procedure _LapeTarget_MouseY_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -757,9 +667,7 @@ end;
 (*
 TTarget.KeySend
 ---------------
-```
 procedure TTarget.KeySend(Text: String);
-```
 *)
 procedure _LapeTarget_KeySend(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -769,9 +677,7 @@ end;
 (*
 TTarget.KeyDown
 ---------------
-```
 procedure TTarget.KeyDown(Key: EKeyCode);
-```
 *)
 procedure _LapeTarget_KeyDown(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -781,9 +687,7 @@ end;
 (*
 TTarget.KeyUp
 -------------
-```
 procedure TTarget.KeyUp(Key: EKeyCode);
-```
 *)
 procedure _LapeTarget_KeyUp(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -793,9 +697,7 @@ end;
 (*
 TTarget.KeyPress
 ----------------
-```
 procedure TTarget.KeyPress(Key: EKeyCode);
-```
 *)
 procedure _LapeTarget_KeyPress(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -805,9 +707,7 @@ end;
 (*
 TTarget.KeyPressed
 ------------------
-```
 function TTarget.KeyPressed(Key: EKeyCode): Boolean;
-```
 *)
 procedure _LapeTarget_KeyPressed(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -817,9 +717,7 @@ end;
 (*
 TTarget.KeyCodeFromChar
 -----------------------
-```
 function TTarget.KeyCodeFromChar(C: Char): EKeyCode;
-```
 *)
 procedure _LapeTarget_KeyCodeFromChar(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -829,10 +727,8 @@ end;
 (*
 TTarget.GetPixelDifference
 --------------------------
-```
 function TTarget.GetPixelDifference(WaitTime: Integer; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
 function TTarget.GetPixelDifference(WaitTime: Integer; Tolerance: Single; Bounds: TBox = [-1,-1,-1,-1]): TPointArray;
-```
 
 The pixels that changed over `WaitTime` milliseconds.
 *)

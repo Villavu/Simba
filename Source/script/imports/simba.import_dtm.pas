@@ -19,9 +19,10 @@ uses
 (*
 DTM
 ===
+
 DTM related methods
 
-![dtm](../../images/dtm.png)
+@image dtm.png
 
 The first point is the main one: a match is where it is, and the other points are placed from it.
 *)
@@ -29,9 +30,7 @@ The first point is the main one: a match is where it is, and the other points ar
 (*
 TDTM.PointCount
 ---------------
-```
 function TDTM.PointCount: Integer;
-```
 *)
 procedure _LapeDTM_PointCount(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -41,9 +40,7 @@ end;
 (*
 TDTM.DeletePoints
 -----------------
-```
 procedure TDTM.DeletePoints;
-```
 *)
 procedure _LapeDTM_DeletePoints(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -52,10 +49,8 @@ end;
 
 (*
 TDTM.DeletePoint
------------------
-```
+----------------
 procedure TDTM.DeletePoint(Index: Integer);
-```
 *)
 procedure _LapeDTM_DeletePoint(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -64,10 +59,8 @@ end;
 
 (*
 TDTM.AddPoint
---------------
-```
+-------------
 procedure TDTM.AddPoint(Point: TDTMPoint);
-```
 *)
 procedure _LapeDTM_AddPoint1(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -76,10 +69,8 @@ end;
 
 (*
 TDTM.AddPoint
---------------
-```
+-------------
 procedure TDTM.AddPoint(X, Y, Color: Integer; Tolerance: Single; AreaSize: Integer);
-```
 *)
 procedure _LapeDTM_AddPoint2(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -89,9 +80,7 @@ end;
 (*
 TDTM.ToString
 -------------
-```
 function TDTM.ToString: String;
-```
 *)
 procedure _LapeDTM_ToString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -101,9 +90,8 @@ end;
 (*
 TDTM.FromString
 ---------------
-```
 procedure TDTM.FromString(Str: String);
-```
+
 Raises for a string that is not a DTM, and the DTM is left as it was.
 *)
 procedure _LapeDTM_FromString(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -114,9 +102,7 @@ end;
 (*
 TDTM.MovePoint
 --------------
-```
 procedure TDTM.MovePoint(AFrom, ATo: Integer);
-```
 *)
 procedure _LapeDTM_MovePoint(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin

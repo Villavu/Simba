@@ -19,20 +19,19 @@ uses
 (*
 Box
 ===
+
 The `TBox` type is a record which defines a box from top left and bottom right coords.
 
-- `X1` is the **top left** `X` coord
-- `Y1` is the **top left** `Y` coord
-- `X2` is the **bottom right** `X` coord
-- `Y2` is the **bottom right** `Y` coord
+- `X1` is the top left `X` coord
+- `Y1` is the top left `Y` coord
+- `X2` is the bottom right `X` coord
+- `Y2` is the bottom right `Y` coord
 *)
 
 (*
 Box
 ---
-```
 function Box(X1, Y1, X2, Y2: Integer): TBox;
-```
 *)
 procedure _LapeBox1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -42,9 +41,7 @@ end;
 (*
 Box
 ---
-```
 function Box(Mid: TPoint; XRad, YRad: Integer): TBox;
-```
 *)
 procedure _LapeBox2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -54,9 +51,7 @@ end;
 (*
 TBox.Create
 -----------
-```
 function TBox.Create(X1, Y1, X2, Y2: Integer): TBox; static;
-```
 *)
 procedure _LapeBox_Create1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -66,9 +61,7 @@ end;
 (*
 TBox.Create
 -----------
-```
 function TBox.Create(Center: TPoint; XRad, YRad: Integer): TBox; static;
-```
 *)
 procedure _LapeBox_Create2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -78,9 +71,7 @@ end;
 (*
 TBox.Area
 ---------
-```
 property TBox.Area: Int64;
-```
 *)
 procedure _LapeBox_Area(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -90,9 +81,7 @@ end;
 (*
 TBox.Size
 ---------
-```
 property TBox.Size: TSize;
-```
 *)
 procedure _LapeBox_Size_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -102,9 +91,7 @@ end;
 (*
 TBox.Expand
 -----------
-```
 function TBox.Expand(SizeMod: Integer): TBox;
-```
 *)
 procedure _LapeBox_Expand1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -114,9 +101,7 @@ end;
 (*
 TBox.Expand
 -----------
-```
 function TBox.Expand(WidMod, HeiMod: Integer): TBox;
-```
 *)
 procedure _LapeBox_Expand2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -126,9 +111,7 @@ end;
 (*
 TBox.Expand
 -----------
-```
 function TBox.Expand(SizeMod: Integer; MaxBounds: TBox): TBox;
-```
 *)
 procedure _LapeBox_Expand3(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -138,9 +121,7 @@ end;
 (*
 TBox.Expand
 -----------
-```
 function TBox.Expand(WidMod, HeiMod: Integer; MaxBounds: TBox): TBox;
-```
 *)
 procedure _LapeBox_Expand4(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -150,9 +131,7 @@ end;
 (*
 TBox.Contains
 -------------
-```
 function TBox.Contains(Point: TPoint): Boolean;
-```
 *)
 procedure _LapeBox_Contains(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -162,9 +141,7 @@ end;
 (*
 TBox.Partition
 --------------
-```
 function TBox.Partition(Rows, Cols: Integer): TBoxArray;
-```
 *)
 procedure _LapeBox_Partition(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -174,9 +151,7 @@ end;
 (*
 TBox.Offset
 -----------
-```
 function TBox.Offset(P: TPoint): TBox;
-```
 *)
 procedure _LapeBox_Offset1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -186,9 +161,7 @@ end;
 (*
 TBox.Combine
 ------------
-```
 function TBox.Combine(Other: TBox): TBox;
-```
 *)
 procedure _LapeBox_Combine(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -198,9 +171,7 @@ end;
 (*
 TBox.Invert
 -----------
-```
 function TBox.Invert(Space: TBox): TBoxArray;
-```
 *)
 procedure _LapeBox_Invert(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -210,9 +181,7 @@ end;
 (*
 TBox.NearestEdge
 ----------------
-```
 function TBox.NearestEdge(P: TPoint): TPoint;
-```
 *)
 procedure _LapeBox_NearestEdge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -222,9 +191,7 @@ end;
 (*
 TBox.Intersect
 --------------
-```
 function TBox.Intersect(P: TPoint): TPoint;
-```
 *)
 procedure _LapeBox_Intersect(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -234,9 +201,7 @@ end;
 (*
 TBox.Clip
 ---------
-```
 function TBox.Clip(Other: TBox): TBox;
-```
 *)
 procedure _LapeBox_Clip(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -246,9 +211,7 @@ end;
 (*
 TBox.Normalize
 --------------
-```
 function TBox.Normalize: TBox;
-```
 *)
 procedure _LapeBox_Normalize(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -258,9 +221,7 @@ end;
 (*
 TBox.Width
 ----------
-```
 property TBox.Width: Integer;
-```
 *)
 procedure _LapeBox_Width(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -270,9 +231,7 @@ end;
 (*
 TBox.Height
 -----------
-```
 property TBox.Height: Integer;
-```
 *)
 procedure _LapeBox_Height(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -282,9 +241,7 @@ end;
 (*
 TBox.Center
 -----------
-```
 property TBox.Center: TPoint;
-```
 *)
 procedure _LapeBox_Center(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -294,9 +251,7 @@ end;
 (*
 TBox.Corners
 ------------
-```
 function TBox.Corners: TPointArray;
-```
 *)
 procedure _LapeBox_Corners(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -306,9 +261,7 @@ end;
 (*
 TBox.RandomPoint
 ----------------
-```
 function TBox.RandomPoint: TPoint;
-```
 
 Returns a completely random point in the box.
 *)
@@ -320,9 +273,7 @@ end;
 (*
 TBox.RandomPointCenter
 ----------------------
-```
 function TBox.RandomPointCenter: TPoint;
-```
 
 Returns a random point in the box which is weighted towards the box center.
 *)
@@ -334,9 +285,7 @@ end;
 (*
 TBox.TopLeft
 ------------
-```
 property TBox.TopLeft: TPoint;
-```
 *)
 procedure _LapeBox_TopLeft(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -346,9 +295,7 @@ end;
 (*
 TBox.TopRight
 -------------
-```
 property TBox.TopRight: TPoint;
-```
 *)
 procedure _LapeBox_TopRight(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -358,9 +305,7 @@ end;
 (*
 TBox.BottomLeft
 ---------------
-```
 property TBox.BottomLeft: TPoint;
-```
 *)
 procedure _LapeBox_BottomLeft(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -370,9 +315,7 @@ end;
 (*
 TBox.BottomRight
 ----------------
-```
 property TBox.BottomRight: TPoint;
-```
 *)
 procedure _LapeBox_BottomRight(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -382,9 +325,7 @@ end;
 (*
 TBoxArray.Create
 ----------------
-```
 function TBoxArray.Create(Start: TPoint; Columns, Rows, Width, Height: Integer; Spacing: TPoint): TBoxArray; static;
-```
 *)
 procedure _LapeBoxArray_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -394,9 +335,7 @@ end;
 (*
 TBoxArray.Pack
 --------------
-```
 function TBoxArray.Pack: TBoxArray;
-```
 *)
 procedure _LapeBoxArray_Pack(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -406,9 +345,7 @@ end;
 (*
 TBoxArray.SortFrom
 ------------------
-```
 function TBoxArray.SortFrom(From: TPoint): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_SortFrom(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -418,9 +355,7 @@ end;
 (*
 TBoxArray.SortByX
 -----------------
-```
 function TBoxArray.SortByX(LowToHigh: Boolean): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_SortByX(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -430,9 +365,7 @@ end;
 (*
 TBoxArray.SortByY
 -----------------
-```
 function TBoxArray.SortByY(LowToHigh: Boolean; const Result: Pointer): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_SortByY(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -442,9 +375,7 @@ end;
 (*
 TBoxArray.SortByWidth
 ---------------------
-```
 function TBoxArray.SortByWidth(LowToHigh: Boolean; const Result: Pointer): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_SortByWidth(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -454,9 +385,7 @@ end;
 (*
 TBoxArray.SortByHeight
 ----------------------
-```
 function TBoxArray.SortByHeight(LowToHigh: Boolean; const Result: Pointer): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_SortByHeight(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -466,9 +395,7 @@ end;
 (*
 TBoxArray.SortByArea
 --------------------
-```
 function TBoxArray.SortByArea(LowToHigh: Boolean; const Result: Pointer): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_SortByArea(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -478,9 +405,7 @@ end;
 (*
 TBoxArray.Merge
 ---------------
-```
 function TBoxArray.Merge: TBox;
-```
 *)
 procedure _LapeBoxArray_Merge(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -490,9 +415,7 @@ end;
 (*
 TBoxArray.Centers
 -----------------
-```
 function TBoxArray.Centers: TPointArray;
-```
 *)
 procedure _LapeBoxArray_Centers(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -502,9 +425,7 @@ end;
 (*
 TBoxArray.Offset
 ----------------
-```
 function TBoxArray.Offset(P: TPoint): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_Offset(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -514,9 +435,7 @@ end;
 (*
 TBoxArray.Expand
 ----------------
-```
 function TBoxArray.Expand(SizeMod: Integer): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_Expand1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -526,9 +445,7 @@ end;
 (*
 TBoxArray.Expand
 ----------------
-```
 function TBoxArray.Expand(WidMod, HeiMod: Integer): TBoxArray;
-```
 *)
 procedure _LapeBoxArray_Expand2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -538,9 +455,7 @@ end;
 (*
 TBoxArray.ContainsPoint
 -----------------------
-```
 function TBoxArray.ContainsPoint(P: TPoint): Integer;
-```
 *)
 procedure _LapeBoxArray_ContainsPoint(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -550,9 +465,7 @@ end;
 (*
 TBoxArray.Sort
 --------------
-```
 function TBoxArray.Sort(Weights: TIntegerArray; LowToHigh: Boolean = True): TBoxArray
-```
 *)
 procedure _LapeBoxArray_Sort1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -562,9 +475,7 @@ end;
 (*
 TBoxArray.Sort
 --------------
-```
 function TBoxArray.Sort(Weights: TDoubleArray; LowToHigh: Boolean = True): TBoxArray
-```
 *)
 procedure _LapeBoxArray_Sort2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -573,10 +484,8 @@ end;
 
 (*
 in
---
-```
+---
 operator in(Left: TPoint; Right: TBox): Boolean;
-```
 *)
 procedure _LapePoint_IN_Box(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin

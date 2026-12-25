@@ -35,39 +35,31 @@ type
 (*
 Encoding
 ========
+
 Encoding & Hashing
 *)
 
 (*
 EDigest
 -------
-```
 type EDigest = enum(MD4, MD5, SHA1, SHA256, SHA512, WHIRLPOOL);
-```
 
-```{note}
-This enum is scoped, so must be used like `EDigest.SHA512`
-```
+@note This enum is scoped, so must be used like `EDigest.SHA512`
 *)
 
 (*
 EBaseEncoding
 -------------
-```
 type EBaseEncoding = enum(b64URL, b64, b32, b32Hex, b16);
-```
 
-```{note}
-This enum is scoped, so must be used like `EBaseEncoding.b64`
-```
+@note This enum is scoped, so must be used like `EBaseEncoding.b64`
 *)
 
 (*
 DigestString
 ------------
-```
 function DigestString(Algo: EDigest; S: String): String;
-```
+
 Cryptographic digest (lowercase hex) of a string.
 *)
 procedure _LapeDigestString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -78,9 +70,8 @@ end;
 (*
 DigestFile
 ----------
-```
 function DigestFile(Algo: EDigest; FileName: String): String;
-```
+
 Cryptographic digest (lowercase hex) of a file's contents.
 *)
 procedure _LapeDigestFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -91,9 +82,8 @@ end;
 (*
 DigestData
 ----------
-```
 function DigestData(Algo: EDigest; Data: Pointer; Len: Int32): String;
-```
+
 Cryptographic digest (lowercase hex) of a raw buffer.
 *)
 procedure _LapeDigestData(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -104,9 +94,8 @@ end;
 (*
 CrcString
 ---------
-```
 function CrcString(S: String): UInt32;
-```
+
 CRC32 checksum of a string.
 *)
 procedure _LapeCrcString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -117,9 +106,8 @@ end;
 (*
 CrcFile
 -------
-```
 function CrcFile(FileName: String): UInt32;
-```
+
 CRC32 checksum of a file's contents.
 *)
 procedure _LapeCrcFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -130,9 +118,8 @@ end;
 (*
 CrcData
 -------
-```
 function CrcData(Data: Pointer; Len: Int32): UInt32;
-```
+
 CRC32 checksum of a raw buffer.
 *)
 procedure _LapeCrcData(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -143,9 +130,8 @@ end;
 (*
 HashString
 ----------
-```
 function HashString(S: String; Seed: UInt32 = 0): UInt32;
-```
+
 Fast non-cryptographic 32-bit hash (xxHash32) of a string.
 https://xxhash.com/
 *)
@@ -157,9 +143,8 @@ end;
 (*
 HashFile
 --------
-```
 function HashFile(FileName: String; Seed: UInt32 = 0): UInt32;
-```
+
 Fast non-cryptographic 32-bit hash (xxHash32) of a file's contents.
 *)
 procedure _LapeHashFile(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -170,9 +155,8 @@ end;
 (*
 HashData
 --------
-```
 function HashData(Data: Pointer; Len: Int32; Seed: UInt32 = 0): UInt32;
-```
+
 Fast non-cryptographic 32-bit hash (xxHash32) of a raw buffer.
 *)
 procedure _LapeHashData(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -183,9 +167,7 @@ end;
 (*
 BaseEncode
 ----------
-```
 function BaseEncode(Encoding: EBaseEncoding; const Data: String): String;
-```
 *)
 procedure _LapeBaseEncode(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -195,9 +177,7 @@ end;
 (*
 BaseDecode
 ----------
-```
 function BaseDecode(Encoding: EBaseEncoding; const Data: String): String;
-```
 *)
 procedure _LapeBaseDecode(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -208,20 +188,15 @@ end;
 (*
 ECompressAlgo
 -------------
-```
 type ECompressAlgo = enum(ZLIB, SYNLZ, GZ, BZIP2, LZ4, LZMA);
-```
-```{note}
-This enum is scoped, so must be used like `ECompressAlgo.ZLIB`
-```
+
+@note This enum is scoped, so must be used like `ECompressAlgo.ZLIB`
 *)
 
 (*
 CompressData
 ------------
-```
 procedure CompressData(Algo: ECompressAlgo; InData: Pointer; InSize: Int64; out OutData: Pointer; out OutSize: Int64; Truncate: Boolean = True);
-```
 *)
 procedure _LapeCompressData(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -231,9 +206,7 @@ end;
 (*
 DecompressData
 --------------
-```
 procedure DecompressData(Algo: ECompressAlgo; InData: Pointer; InSize: Int64; out OutData: Pointer; out OutSize: Int64; Truncate: Boolean = True);
-```
 *)
 procedure _LapeDecompressData(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -243,9 +216,7 @@ end;
 (*
 CompressBytes
 -------------
-```
 function CompressBytes(Algo: ECompressAlgo; Bytes: TByteArray): TByteArray;
-```
 *)
 procedure _LapeCompressBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -255,9 +226,7 @@ end;
 (*
 DecompressBytes
 ---------------
-```
 function DecompressBytes(Algo: ECompressAlgo; Bytes: TByteArray): TByteArray;
-```
 *)
 procedure _LapeDecompressBytes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -267,9 +236,7 @@ end;
 (*
 CompressString
 --------------
-```
 function CompressString(Algo: ECompressAlgo; Encoding: EBaseEncoding; Str: String): String;
-```
 *)
 procedure _LapeCompressString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -279,9 +246,7 @@ end;
 (*
 DecompressString
 ----------------
-```
 function DecompressString(Algo: ESimbaCompressAlgo; Encoding: EBaseEncoding; Str: String): String;
-```
 *)
 procedure _LapeDecompressString(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -291,10 +256,8 @@ end;
 (*
 HOTPCalculateToken
 ------------------
-```
 function HOTPCalculateToken(const Secret: String; const Counter: Integer): Integer;
 function TOTPCalculateToken(const Secret: String): Integer;
-```
 
 HOTP and TOTP One-time password algorithms. Compatible with Google Authenticator.
 *)

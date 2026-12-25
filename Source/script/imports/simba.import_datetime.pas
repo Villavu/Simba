@@ -20,6 +20,7 @@ uses
 (*
 DateTime
 ========
+
 TDateTime type and timing methods.
 
 The TDateTime is stored as a double with the integer part representing days and the fractional part being fraction of a day.
@@ -54,9 +55,8 @@ end;
 (*
 TDateTime.Create
 ----------------
-```
 function TDateTime.Create(Year,Month,Week,Day: Integer; Hour,Min,Sec,MSec: Integer): TDateTime; static;
-```
+
 Create a TDateTime from scratch.
 *)
 procedure _LapeDateTime_Create(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -67,9 +67,8 @@ end;
 (*
 TDateTime.Create
 ----------------
-```
 function TDateTime.CreateFromSystem(): TDateTime; static;
-```
+
 Creates from the current system time.
 *)
 procedure _LapeDateTime_CreateFromSystem(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -80,9 +79,8 @@ end;
 (*
 TDateTime.CreateFromUnix
 ------------------------
-```
 function TDateTime.CreateFromUnix(): TDateTime; static;
-```
+
 Create from current unix timestamp.
 *)
 procedure _LapeDateTime_CreateFromUnix(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -93,9 +91,8 @@ end;
 (*
 TDateTime.CreateFromISO
 -----------------------
-```
 function TDateTime.CreateFromISO(Value: String): TDateTime; static;
-```
+
 Create from ISO 8601 string `YYYYMMDDThhmmss` and `YYYY-MM-DD hh:mm:ss` format
 
 Examples:
@@ -111,9 +108,7 @@ end;
 (*
 TDateTime.ToUnix
 ----------------
-```
 function TDateTime.ToUnix(IsUTC: Boolean = True): Int64;
-```
 
 Convert to unix time. `IsUTC` determines if `Self` is already UTC otherwise it will need to be converted.
 *)
@@ -125,9 +120,7 @@ end;
 (*
 TDateTime.ToISO
 ---------------
-```
 function TDateTime.ToISO(IsUTC: Boolean = True): String;
-```
 
 Convert to ISO 8601 string. `IsUTC` determines if `Self` is already UTC otherwise it will need to be converted.
 *)
@@ -139,13 +132,12 @@ end;
 (*
 TDateTime.ToString
 ------------------
-```
 function TDateTime.ToString(Fmt: String = 'c'): String;
-```
+
 Convert to a human like string.
 If fmt is unspecified `c` is used which will produce `YYYY-MM-DD hh:mm:ss`
 
-```{code-block} text
+```text
   y      = Year last 2 digits
   yy     = Year last 2 digits
   yyyy   = Year as 4 digits
@@ -195,9 +187,7 @@ end;
 (*
 TDateTime.AddYears
 ------------------
-```
 function TDateTime.AddYears(Amount: Integer = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddYears(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -207,9 +197,7 @@ end;
 (*
 TDateTime.AddMonths
 -------------------
-```
 function TDateTime.AddMonths(Amount: Integer = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddMonths(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -219,9 +207,7 @@ end;
 (*
 TDateTime.AddDays
 -----------------
-```
 function TDateTime.AddDays(Amount: Integer = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddDays(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -231,9 +217,7 @@ end;
 (*
 TDateTime.AddHours
 ------------------
-```
 function TDateTime.AddHours(Amount: Int64 = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddHours(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -243,9 +227,7 @@ end;
 (*
 TDateTime.AddMinutes
 --------------------
-```
 function TDateTime.AddMinutes(Amount: Int64 = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddMinutes(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -255,9 +237,7 @@ end;
 (*
 TDateTime.AddSeconds
 --------------------
-```
 function TDateTime.AddSeconds(Amount: Int64 = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddSeconds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -267,9 +247,7 @@ end;
 (*
 TDateTime.AddMilliseconds
 -------------------------
-```
 function TDateTime.AddMilliseconds(Amount: Int64 = 1): TDateTime;
-```
 *)
 procedure _LapeDateTime_AddMilliseconds(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -279,9 +257,7 @@ end;
 (*
 TDateTime.YearsBetween
 ----------------------
-```
 function TDateTime.YearsBetween(Other: TDateTime): Integer;
-```
 *)
 procedure _LapeDateTime_YearsBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -291,9 +267,7 @@ end;
 (*
 TDateTime.MonthsBetween
 -----------------------
-```
 function TDateTime.MonthsBetween(Other: TDateTime): Integer;
-```
 *)
 procedure _LapeDateTime_MonthsBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -303,9 +277,7 @@ end;
 (*
 TDateTime.WeeksBetween
 ----------------------
-```
 function TDateTime.WeeksBetween(Other: TDateTime): Integer;
-```
 *)
 procedure _LapeDateTime_WeeksBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -315,9 +287,7 @@ end;
 (*
 TDateTime.DaysBetween
 ---------------------
-```
 function TDateTime.DaysBetween(Other: TDateTime): Integer;
-```
 *)
 procedure _LapeDateTime_DaysBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -327,9 +297,7 @@ end;
 (*
 TDateTime.HoursBetween
 ----------------------
-```
 function TDateTime.HoursBetween(Other: TDateTime): Int64;
-```
 *)
 procedure _LapeDateTime_HoursBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -339,9 +307,7 @@ end;
 (*
 TDateTime.MinutesBetween
 ------------------------
-```
 function TDateTime.MinutesBetween(Other: TDateTime): Int64;
-```
 *)
 procedure _LapeDateTime_MinutesBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -351,9 +317,7 @@ end;
 (*
 TDateTime.SecondsBetween
 ------------------------
-```
 function TDateTime.SecondsBetween(Other: TDateTime): Int64;
-```
 *)
 procedure _LapeDateTime_SecondsBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -363,9 +327,7 @@ end;
 (*
 TDateTime.MilliSecondsBetween
 -----------------------------
-```
 function TDateTime.MilliSecondsBetween(Other: TDateTime): Int64;
-```
 *)
 procedure _LapeDateTime_MilliSecondsBetween(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -375,10 +337,8 @@ end;
 (*
 TDateTime.Date
 --------------
-```
 property TDateTime.Date: TDateTime
 property TDateTime.Date(NewValue: TDateTime)
-```
 
 Read or write just the date part.
 *)
@@ -395,10 +355,8 @@ end;
 (*
 TDateTime.Time
 --------------
-```
 property TDateTime.Time: TDateTime
 property TDateTime.Time(NewValue: TDateTime)
-```
 
 Read or write just the time part.
 *)
@@ -415,10 +373,8 @@ end;
 (*
 TDateTime.Year
 --------------
-```
 property TDateTime.Year: Integer
 property TDateTime.Year(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Year_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -432,11 +388,9 @@ end;
 
 (*
 TDateTime.Month
---------------
-```
+---------------
 property TDateTime.Month: Integer
 property TDateTime.Month(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Month_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -450,11 +404,9 @@ end;
 
 (*
 TDateTime.Day
---------------
-```
+-------------
 property TDateTime.Day: Integer
 property TDateTime.Day(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Day_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -469,10 +421,8 @@ end;
 (*
 TDateTime.Hour
 --------------
-```
 property TDateTime.Hour: Integer
 property TDateTime.Hour(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Hour_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -487,10 +437,8 @@ end;
 (*
 TDateTime.Minute
 ----------------
-```
 property TDateTime.Minute: Integer
 property TDateTime.Minute(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Minute_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -505,10 +453,8 @@ end;
 (*
 TDateTime.Second
 ----------------
-```
 property TDateTime.Second: Integer
 property TDateTime.Second(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Second_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -523,10 +469,8 @@ end;
 (*
 TDateTime.Millisecond
 ---------------------
-```
 property TDateTime.Millisecond: Integer
 property TDateTime.Millisecond(NewValue: Integer)
-```
 *)
 procedure _LapeDateTime_Millisecond_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -541,9 +485,8 @@ end;
 (*
 TDateTime.SystemTimeOffset
 --------------------------
-```
 function TDateTime.SystemTimeOffset: Integer; static;
-```
+
 Returns the systems timezone offset in minutes. This is the difference between UTC time and local time.
 *)
 procedure _LapeDateTime_SystemTimeOffset(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV

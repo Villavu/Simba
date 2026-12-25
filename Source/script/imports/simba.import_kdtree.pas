@@ -19,11 +19,12 @@ uses
 (*
 KDTree
 ======
+
 A version of a KDTree for n dimensional vectors (each a float).
 
 An Item is described as
 
-```pascal
+```
 TKDItem = record
   Ref: Integer;
   Vector: TSingleArray;
@@ -36,18 +37,16 @@ tree itself was built.
 Ref can also be used as a label / category to differentiate between various
 types of vectors in the tree, this can be further used alongside the methods:
 
-```pascal
+```
 function TKDTree.KNearestClassify(Vector: TSingleArray; K: Integer): Integer;
 function TKDTree.WeightedKNearestClassify(Vector: TSingleArray; K: Integer): Integer;
 ```
 
 Which means you can build a simple kNN system to classify objects.
 
-Note:
-  For a simpeler tree structure for 2D points, look into TSlackTree
+@note For a simpeler tree structure for 2D points, look into TSlackTree
 
-
-**Exposed methods so far**
+Exposed methods so far:
 ```
 function TKDTree.RefArray(): TKDNodeRefArray;
 function TKDTree.GetItem(i:Integer): PKDNode;
@@ -81,15 +80,13 @@ TTreeSettings = set of ETreeSetting;
 (*
 TKDTree.Create
 --------------
-```
 function TKDTree.Create(const AData: TKDItems): TKDTree; static;
-```
 
 Same as Init, just as a constructor to allow simplified usage as seen in the example:
 
-**Example:**
+Example:
 ```
-  TKDTree.Create(data).SaveToFile('file.kd');
+TKDTree.Create(data).SaveToFile('file.kd');
 ```
 *)
 procedure _LapeKDTreeCreate1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -100,9 +97,7 @@ end;
 (*
 TKDTree.Create
 --------------
-```
 function TKDTree.Create(const FileName: string): TKDTree; static;
-```
 
 Constructs the KDTree from a compatible KDTree file.
 *)
@@ -114,9 +109,7 @@ end;
 (*
 TKDTree.SaveToFile
 ------------------
-```
 function TKDTree.SaveToFile(const FileName: string): Boolean; static;
-```
 
 Writes the KDTree to a binary file, so that you dont have to rebuild it. 
 Should return True on success
@@ -143,10 +136,8 @@ end;
 
 (*
 TKDTree.KNearest
----------------------
-```
+----------------
 function TKDTree.KNearest(Vector: TSingleArray; K: Integer; Setting: TTreeSettings=[]; WorkingRef:Int32=NONE): TIntegerArray;
-```
 
 Returns an array that with the k elements (vectors) that are nearby the given vector.
 *)
@@ -158,9 +149,7 @@ end;
 (*
 TKDTree.KNearestIndex
 ---------------------
-```
 function TKDTree.KNearestIndex(Vector: TSingleArray; K: Integer; Setting: TTreeSettings=[]; WorkingRef:Int32=NONE): TIntegerArray;
-```
 
 Returns an array that with indices that can be used to access the kdtree data directly if needed. As an alterantive to getting the vector itself.
 *)
@@ -182,10 +171,8 @@ end;
 (*
 TKDTree.KNearestClassify
 ------------------------
-```
 function TKDTree.KNearestClassify(Vector: TSingleArray; K: Integer): Integer;
 function TKDTree.WeightedKNearestClassify(Vector: TSingleArray; K: Integer): Integer;
-```
 
 Finds the most frequent Ref (classification label) among the K-nearest neighbors of a given vector.
 
@@ -193,13 +180,10 @@ This function uses a KD-Tree to efficiently find the K-nearest neighbors and the
 most common Ref value among those neighbors. It assumes that Ref values are integers within a
 contiguous range [0..x]. This allows for efficient counting of Ref occurrences using a dynamic array.
 
-Parameters:
-  Vector: The point (TSingleArray) for which to find the K-nearest neighbors and classify.
-  K: The number of nearest neighbors to consider.
-
-Returns:
-  The most frequent Ref value (an integer) among the K-nearest neighbors. Returns -1 if no
-  neighbors are found (e.g., an empty tree or K=0).
+@param `Vector` The point (TSingleArray) for which to find the K-nearest neighbors and classify.
+@param `K` The number of nearest neighbors to consider.
+@return The most frequent Ref value (an integer) among the K-nearest neighbors. Returns -1 if no
+neighbors are found (e.g., an empty tree or K=0).
 
 Average Time Complexity:    O(log n * log k)
 Worst Case Time Complexity: O(n)
@@ -208,9 +192,9 @@ Where:
   n is the number of nodes in the KD-Tree.
   k is the number of nearest neighbors to consider (K).
 
-Note:
-  * The time complexity is typically closer to O(log n) when K is significantly smaller than n.
-  * WeightedKNearestClassify is the same as KNearestClassify except we weight the output towards our Vector so that closer vectors in the tree is slightly higher valued.
+@note
+  - The time complexity is typically closer to O(log n) when K is significantly smaller than n.
+  - WeightedKNearestClassify is the same as KNearestClassify except we weight the output towards our Vector so that closer vectors in the tree is slightly higher valued.
 *)
 procedure _LapeKDTreeKNearestClassify(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -225,9 +209,7 @@ end;
 (*
 TKDTree.Clusters
 ----------------
-```
 function TKDTree.Clusters(Radii: TSingleArray): T2DKDItems;
-```
 
 Like TPA.Cluster, a spatial clustering algorithm that clusters vectors based on
 proximity to each neigbor, but acts on the vectors in the tree, works in n dimensions.

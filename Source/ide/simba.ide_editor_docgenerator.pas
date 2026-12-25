@@ -14,13 +14,13 @@ uses
   SynEdit, SynEditTypes, SynEditKeyCmds;
 
 const
+  // %0:s is the name, %1:s an underline for it, %2:s the header
   DEFAULT_DOCUMENTATION_COMMENT =
     '(*'   + LineEnding +
-    '%s'   + LineEnding +
-    '%s'   + LineEnding +
-    '```'  + LineEnding +
-    '%s'   + LineEnding +
-    '```'  + LineEnding +
+    '%0:s' + LineEnding +
+    '%1:s' + LineEnding +
+    '%2:s' + LineEnding +
+    LineEnding +
     '*)'   + LineEnding;
 
 type

@@ -20,6 +20,7 @@ uses
 (*
 Timing
 ======
+
 Timing in milliseconds
 
 ```
@@ -41,13 +42,11 @@ end;
 (*
 Time
 ----
-```
 function Time: Int64;
-```
-Return a timestamp for measuring time.<br>
-```{note}
-The timestamp returned is unix time in milliseconds. Divide by 1000 to get seconds.
-```
+
+Return a timestamp for measuring time.
+
+@note The timestamp returned is unix time in milliseconds. Divide by 1000 to get seconds.
 *)
 procedure _LapeTime(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -57,9 +56,8 @@ end;
 (*
 PerformanceTime
 ---------------
-```
 function PerformanceTime: Double;
-```
+
 Return a high resolution timestamp. Use this for accurately measuring very short time intervals.
 *)
 procedure _LapePerformanceTime(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
@@ -70,17 +68,14 @@ end;
 (*
 Sleep
 -----
-```
 procedure Sleep(Milliseconds: UInt32);
-```
 *)
 
 (*
 PreciseSleep
 ------------
-```
 procedure PreciseSleep(Milliseconds: Double);
-```
+
 High resolution sleep, like `PerformanceTime` use this when needing to sleep very short time intervals accurately.
 *)
 procedure _LapePreciseSleep(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
@@ -91,9 +86,7 @@ end;
 (*
 MillisecondsToTime
 ------------------
-```
 function MillisecondsToTime(Time: Int64; out Days, Hours, Mins, Secs: Integer): Integer;
-```
 *)
 procedure _LapeMillisecondsToTime1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -103,9 +96,7 @@ end;
 (*
 MillisecondsToTime
 ------------------
-```
 function MillisecondsToTime(Time: Int64; out Years, Months, Weeks, Days, Hours, Mins, Secs: Integer): Integer;
-```
 *)
 procedure _LapeMillisecondsToTime2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -115,9 +106,7 @@ end;
 (*
 FormatMilliseconds
 ------------------
-```
 function FormatMilliseconds(Time: Int64; Format: String): String;
-```
 
 ```
 Y = years
@@ -131,10 +120,8 @@ s = seconds
 u = milliseconds
 ```
 
-```{note}
-Doubling an argument will add padding. Example `hh` will produce `01`
+@note Doubling an argument will add padding. Example `hh` will produce `01`
 `\` will escape the next character
-```
 *)
 procedure _LapeFormatMilliseconds1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -144,9 +131,7 @@ end;
 (*
 FormatMilliseconds
 ------------------
-```
 function FormatMilliseconds(Time: Int64; TimeSymbols: Boolean = False): String;
-```
 *)
 procedure _LapeFormatMilliseconds2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -156,148 +141,115 @@ end;
 (*
 TStopWatch.StartTime
 --------------------
-```
 property TStopwatch.StartTime: Int64
-```
+
 Returns the time this stopwatch was started at.
 *)
 
 (*
 TStopWatch.IsPaused
 -------------------
-```
 property TStopWatch.IsPaused: Boolean;
-```
 *)
 
 (*
 TStopWatch.Start
 ----------------
-```
 procedure TStopWatch.Start;
-```
 *)
 
 (*
 TStopWatch.Resume
 -----------------
-```
 procedure TStopWatch.Resume;
-```
 *)
 
 (*
 TStopWatch.Pause
 ----------------
-```
 procedure TStopWatch.Pause;
-```
 *)
 
 (*
 TStopWatch.Reset
 ----------------
-```
 procedure TStopWatch.Reset;
-```
 *)
 
 (*
 TStopWatch.Elapsed
 ------------------
-```
 property TStopwatch.Elapsed: Int64
-```
+
 Returns the milliseconds passed since the stopwatch was started.
 *)
 
 (*
 TStopWatch.ElapsedFmt
 ---------------------
-```
 function TStopwatch.ElapsedFmt(Format: String = 'u'): String;
-```
 *)
 
 (*
 TCountDown.StartTime
 --------------------
-```
 property TCountDown.StartTime: Int64;
-```
+
 Returns the time the countdown was started at.
 *)
 
 (*
 TCountDown.Start
 ----------------
-```
 procedure TCountDown.Start(Milliseconds: Int64);
-```
 *)
 
 (*
 TCountDown.Extend
 -----------------
-```
 procedure TCountDown.Extend(Milliseconds: Int64);
-```
 *)
 
 (*
 TCountDown.Remaining
 --------------------
-```
 property TCountDown.Remaining: Int64;
-```
 *)
 
 (*
 TCountDown.RemainingFmt
 -----------------------
-```
 function TCountDown.RemainingFmt(Format: String = 'u'): String;
-```
 *)
 
 (*
 TCountDown.IsFinished
 ---------------------
-```
 property TCountDown.IsFinished: Boolean;
-```
 *)
 
 (*
 TCountDown.IsPaused
 -------------------
-```
 property TCountDown.IsPaused: Boolean;
-```
 *)
 
 (*
 TCountDown.Pause
 ----------------
-```
 procedure TCountDown.Pause;
-```
 *)
 
 (*
 TCountDown.Resume
 -----------------
-```
 procedure TCountDown.Resume;
-```
 *)
 
 (*
 TCountDown.Restart
 ------------------
-```
 procedure TCountDown.Restart(Randomness: Integer = 0);
-```
 *)
 
 procedure ImportTiming(Script: TSimbaScript);
