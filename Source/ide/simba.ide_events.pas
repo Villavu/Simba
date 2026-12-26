@@ -28,11 +28,10 @@ type
     // General use for timer execute every 750ms. Data=nil
     TIMER_750,
 
-    // The application went idle / left idle (message queue). Data=nil
-    APP_IDLE,
-    APP_NOT_IDLE,
+    // Menu bar actions: Data=TMenuItem from the menu bar, the TToolButton from the toolbar, or nil when posted in code.
+    // Handlers that cast TMenuItem(Data) must only be reachable from the menu bar.
 
-    // "file" menu, Data=TMenuItem
+    // "file" menu
     ACTION_NEW,
     ACTION_OPEN,
     ACTION_OPEN_EXAMPLE,
@@ -45,7 +44,7 @@ type
     ACTION_CLOSE_ALL_TABS,
     ACTION_QUIT,
 
-    // "edit" menu, Data=TMenuItem
+    // "edit" menu
     ACTION_UNDO,
     ACTION_REDO,
     ACTION_CUT,
@@ -57,7 +56,7 @@ type
     ACTION_LOWER_SELECTION,
     ACTION_UPPER_SELECTION,
 
-    // "Search" menu, Data=TMenuItem
+    // "Search" menu
     ACTION_FIND,
     ACTION_FIND_NEXT,
     ACTION_FIND_PREV,
@@ -65,14 +64,14 @@ type
     ACTION_REPLACE,
     ACTION_GOTO_LINE,
 
-    // "Script" menu, Data=TMenuItem
+    // "Script" menu
     ACTION_COMPILE,
     ACTION_RUN,
     ACTION_PAUSE,
     ACTION_STOP,
     ACTION_COMPILER_HINTS,
 
-    // "Tools" menu, Data=TMenuItem
+    // "Tools" menu
     ACTION_SETTINGS,
     ACTION_PACKAGES,
     ACTION_ASSOCIATE,
@@ -83,7 +82,7 @@ type
     ACTION_FORMAT_SCRIPT,
     ACTION_DOWNLOAD_SIMBA,
 
-    // "View" menu, Data=TMenuItem
+    // "View" menu
     ACTION_VIEW_TRAYICON,
     ACTION_VIEW_COLORHISTORY,
     ACTION_VIEW_DEBUGIMAGE,
@@ -98,20 +97,19 @@ type
     ACTION_RESET_LAYOUT,
     ACTION_LOCK_LAYOUT,
 
-    // "Help" menu, Data=TMenuItem
+    // "Help" menu
     ACTION_ABOUT,
     ACTION_REPORTBUG,
     ACTION_SIMBAGITHUB,
     ACTION_ONLINEDOCS,
 
-    // Misc actions
-    // Data = nil
+    // Toolbar actions, Data=TToolButton
     ACTION_PICKCOLOR,
     ACTION_PICKTARGET,
     ACTION_PICKAREA,
     ACTION_CLEAROUTPUT,
 
-    // Editor popup menu, Data=nil
+    // Editor popup menu, Data=TSimbaScriptTab
     ACTION_FIND_DECL_AT_CARET,
     ACTION_COPY_FILENAME,
     ACTION_OPEN_DIRECTORY,
@@ -124,22 +122,24 @@ type
     TAB_CARETMOVED,
     TAB_MODIFIED,
     TAB_LOADED,
-    TAB_SEARCH,
-    TAB_BEFORECHANGE,
     TAB_CHANGE,
     TAB_ADD,
     TAB_CLOSED,
     TAB_CAPTION,
-    TAB_MOVED,
     TAB_CAN_SAVE,
     TAB_CANNOT_SAVE,
     TAB_ACTIVE_750,
     TAB_SCRIPT_START,
 
-    // Event called on a form dock/undock
+    // Data=TSimbaEditorFind
+    TAB_SEARCH,
+    // Data=^TSimbaEvents.TTabMoved
+    TAB_MOVED,
+
+    // A form was docked or undocked. Data=TSimbaAnchorDockHostSite
     FORM_DOCK,
     FORM_UNDOCK,
-    // Event called when a splitter is double clicked
+    // Data=TSimbaAnchorDockSplitter
     SPLITTER_DOUBLE_CLICK,
 
     // Event called when a tabs script state changes. Data=TSimbaScriptTab
@@ -148,7 +148,7 @@ type
     //Data=TDeclaration
     FUNCTIONLIST_SELECTION_CHANGE,
 
-    // Color selector used. Data=TSimbaEventData_ColorPicked
+    // Color selector used. Data=^TSimbaEvents.TColorPicked
     COLOR_PICKED
   );
   {$POP}
@@ -174,12 +174,10 @@ type
     FTimer: TTimer;
 
     procedure DoTimer(Sender: TObject);
-    procedure DoAppIdle(Sender: TObject; var Done: Boolean);
-    procedure DoAppIdleEnd(Sender: TObject);
   public
     procedure Post(Event: ESimbaEvent; Data: Pointer);
-    procedure Register(Owner: TComponent; Callback: TSimbaEventCallback; Events: array of ESimbaEvent); overload;
-    procedure Register(Callback: TSimbaEventCallback; Events: array of ESimbaEvent); overload;
+    // Unregistered when Owner is freed
+    procedure Register(Owner: TComponent; Callback: TSimbaEventCallback; Events: array of ESimbaEvent);
     procedure UnRegister(Callback: TSimbaEventCallback);
 
     constructor Create;
@@ -192,7 +190,6 @@ var
 implementation
 
 uses
-  Forms,
   simba.initializations;
 
 type
@@ -222,17 +219,7 @@ end;
 
 procedure TSimbaEvents.DoTimer(Sender: TObject);
 begin
-  SimbaEvents.Post(ESimbaEvent.TIMER_750, nil);
-end;
-
-procedure TSimbaEvents.DoAppIdle(Sender: TObject; var Done: Boolean);
-begin
-  Post(ESimbaEvent.APP_IDLE, nil);
-end;
-
-procedure TSimbaEvents.DoAppIdleEnd(Sender: TObject);
-begin
-  Post(ESimbaEvent.APP_NOT_IDLE, nil);
+  Post(ESimbaEvent.TIMER_750, nil);
 end;
 
 procedure TSimbaEvents.Post(Event: ESimbaEvent; Data: Pointer);
@@ -244,8 +231,13 @@ begin
     WriteLn(Event);
   {$ENDIF}
 
-  for I := 0 to FCallbacks[Event].Count - 1 do
+  // Count is re-read: a callback can unregister (free a form) mid-dispatch
+  I := 0;
+  while (I < FCallbacks[Event].Count) do
+  begin
     FCallbacks[Event][I](Event, Data);
+    Inc(I);
+  end;
 end;
 
 procedure TSimbaEvents.Register(Owner: TComponent; Callback: TSimbaEventCallback; Events: array of ESimbaEvent);
@@ -254,13 +246,7 @@ var
 begin
   for Event in Events do
     FCallbacks[Event].Add(Callback);
-  if (Owner <> nil) then
-    TManagedEvent.Create(Owner, Callback);
-end;
-
-procedure TSimbaEvents.Register(Callback: TSimbaEventCallback; Events: array of ESimbaEvent);
-begin
-  Register(nil, Callback, Events);
+  TManagedEvent.Create(Owner, Callback);
 end;
 
 procedure TSimbaEvents.UnRegister(Callback: TSimbaEventCallback);
@@ -294,18 +280,12 @@ begin
   FTimer.OnTimer := @DoTimer;
   FTimer.Interval := 750;
   FTimer.Enabled := True;
-
-  Application.AddOnIdleHandler(@DoAppIdle);
-  Application.AddOnIdleEndHandler(@DoAppIdleEnd);
 end;
 
 destructor TSimbaEvents.Destroy;
 var
   Event: ESimbaEvent;
 begin
-  Application.RemoveOnIdleHandler(@DoAppIdle);
-  Application.RemoveOnIdleEndHandler(@DoAppIdleEnd);
-
   FreeAndNil(FTimer);
   for Event in ESimbaEvent do
     FreeAndNil(FCallbacks[Event]);

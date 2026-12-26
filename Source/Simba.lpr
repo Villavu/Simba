@@ -154,4 +154,7 @@ begin
   end;
 
   Application.Run();
+
+  if (SimbaProcessType = ESimbaProcessType.IDE) then
+    SimbaInitialization_Call(ESimbaInit.IDE_DESTROY);
 end.

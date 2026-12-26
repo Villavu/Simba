@@ -57,12 +57,13 @@ type
     FTreeView: TSimbaTreeView;
     FFiles: TDirectoryInfo;
     FUpdating: Boolean;
+    FUpdateThread: TThread;
 
     FMaskList: TMaskList;
 
     procedure DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
     procedure DoFindFiles;
-    procedure DoPopluateTreeView(Sender: TObject);
+    procedure DoPopluateTreeView;
     function DoGetNodeHint(Node: TTreeNode): String;
     procedure DoDoubleClick(Sender: TObject);
     procedure DoAfterFilter(Sender: TObject);
@@ -87,6 +88,8 @@ uses
   simba.ide_docking,
   simba.component_images,
   simba.ide_controller,
+  simba.initializations,
+  simba.threading,
   simba.fs;
 
 procedure TSimbaFileBrowserForm.DoFindFiles;
@@ -128,10 +131,14 @@ procedure TSimbaFileBrowserForm.DoFindFiles;
 begin
   FFiles.Info := FileInfo(Application.Location, True);
 
-  Build(@FFiles);
+  try
+    Build(@FFiles);
+  finally
+    RunInMainThread(@DoPopluateTreeView);
+  end;
 end;
 
-procedure TSimbaFileBrowserForm.DoPopluateTreeView(Sender: TObject);
+procedure TSimbaFileBrowserForm.DoPopluateTreeView;
 
   function Add(const ParentNode: TTreeNode; const Info: TFileInfo): TTreeNode;
   begin
@@ -184,7 +191,8 @@ begin
     Exit;
   FUpdating := True;
 
-  TThread.ExecuteInThread(@DoFindFiles, @DoPopluateTreeView);
+  FreeAndNil(FUpdateThread);
+  FUpdateThread :=RunInThread(@DoFindFiles);
 end;
 
 procedure TSimbaFileBrowserForm.DoPopupClick(Sender: TObject);
@@ -335,11 +343,20 @@ end;
 
 destructor TSimbaFileBrowserForm.Destroy;
 begin
+  FreeAndNil(FUpdateThread); // terminates and waits
   if (FMaskList <> nil) then
     FreeAndNil(FMaskList);
 
   inherited Destroy();
 end;
+
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaFileBrowserForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaFileBrowserForm');
 
 end.
 

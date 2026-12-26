@@ -14,7 +14,7 @@ unit simba.initializations;
 interface
 
 uses
-  Classes, SysUtils, Forms,
+  Classes, SysUtils,
   simba.base;
 
 {$PUSH}
@@ -51,6 +51,7 @@ type
 
 var
   InitMethods: TInitMethods;
+  BackgroundThread: TThread;
 
 procedure SimbaInitialization_Add(Init: ESimbaInit; Proc: TProcedure; Name: TSimbaInitName; Priority: Integer = 0);
 var
@@ -115,26 +116,15 @@ begin
   // Spin up a thread for this
   if (Init = ESimbaInit.IDE_BEFORE_SHOW_BACKGROUND) then
   begin
-    RunInThread(@CallBackground, True);
+    BackgroundThread := RunInThread(@CallBackground);
     Exit;
   end;
 
+  if (Init = ESimbaInit.IDE_DESTROY) then
+    FreeAndNil(BackgroundThread); // terminates and waits
+
   Call(Init);
 end;
-
-type
-  TApplicationHelper = type helper for TApplication
-    procedure CallDestroy(Sender: TObject);
-  end;
-
-procedure TApplicationHelper.CallDestroy(Sender: TObject);
-begin
-  if (SimbaProcessType = ESimbaProcessType.IDE) then
-    SimbaInitialization_Call(ESimbaInit.IDE_DESTROY);
-end;
-
-initialization
-  Application.OnDestroy := @Application.CallDestroy;
 
 finalization
   SimbaInitialization_Call(ESimbaInit.DESTROY);

@@ -266,11 +266,7 @@ end;
 
 destructor TSimbaBackupsForm.Destroy;
 begin
-  if Assigned(FLoader) then
-  begin
-    FLoader.WaitFor();
-    FreeAndNil(FLoader);
-  end;
+  FreeAndNil(FLoader); // terminates and waits
 
   inherited Destroy();
 end;

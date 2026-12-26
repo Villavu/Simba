@@ -100,7 +100,10 @@ class function SimbaController.FindTab(TabID: Integer): TSimbaScriptTab;
 begin
   ASSERT_MAIN_THREAD
 
-  Result := SimbaScriptTabsForm.FindTab(TabID);
+  if (SimbaScriptTabsForm <> nil) then // nil while Simba is closing
+    Result := SimbaScriptTabsForm.FindTab(TabID)
+  else
+    Result := nil;
 end;
 
 class procedure SimbaController.NewTab(Script: String);

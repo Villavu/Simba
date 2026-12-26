@@ -194,7 +194,7 @@ procedure TSimbaMainForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 var
   I: Integer;
 begin
-  CanClose := SimbaScriptTabsForm.CloseAllTabs();
+  CanClose := SimbaScriptTabsForm.CloseAllTabs(False);
   if CanClose then
     for I := Screen.FormCount - 1 downto 0 do
       if (Screen.Forms[I] is TSimbaToolForm) then

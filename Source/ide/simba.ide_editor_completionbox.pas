@@ -785,6 +785,7 @@ end;
 
 destructor TSimbaCompletionBox.Destroy;
 begin
+  Application.RemoveAsyncCalls(Self);
   if (FCodeinsight <> nil) then
     FreeAndNil(FCodeinsight);
 

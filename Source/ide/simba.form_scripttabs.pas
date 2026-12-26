@@ -43,7 +43,6 @@ type
     procedure DoDropFiles(Sender: TObject; const FileNames: array of String);
     procedure DoMenuItemClick(Sender: TObject);
 
-    procedure DoTabCanChange(Sender: TSimbaTabControl; OldTab, NewTab: TSimbaTab; var AllowChange: Boolean);
     procedure DoTabChange(Sender: TSimbaTabControl; NewTab: TSimbaTab);
     procedure DoTabMoved(Sender: TSimbaTabControl; AFrom, ATo: Integer);
     procedure DoTabClosed(Sender: TSimbaTabControl; Tab: TSimbaTab; var CanClose: Boolean);
@@ -425,12 +424,6 @@ begin
   end;
 end;
 
-procedure TSimbaScriptTabsForm.DoTabCanChange(Sender: TSimbaTabControl; OldTab, NewTab: TSimbaTab; var AllowChange: Boolean);
-begin
-  if (OldTab is TSimbaScriptTab) then
-    SimbaEvents.Post(ESimbaEvent.TAB_BEFORECHANGE, OldTab);
-end;
-
 procedure TSimbaScriptTabsForm.DoTabChange(Sender: TSimbaTabControl; NewTab: TSimbaTab);
 begin
   SimbaEvents.Post(ESimbaEvent.TAB_CHANGE, NewTab);
@@ -633,7 +626,6 @@ begin
   FTabControl.PopupMenu := FTabPopup;
   FTabControl.OnTabMoved := @DoTabMoved;
   FTabControl.OnTabClose := @DoTabClosed;
-  FTabControl.OnTabCanChange := @DoTabCanChange;
   FTabControl.OnTabChange := @DoTabChange;
   FTabControl.OnMouseMove := @DoMouseMove;
   FTabControl.OnMouseDown := @DoMouseDown;
@@ -675,6 +667,7 @@ begin
     ESimbaEvent.ACTION_FIND_DECL_AT_CARET,
     ESimbaEvent.ACTION_COPY_FILENAME,
     ESimbaEvent.ACTION_OPEN_DIRECTORY,
+    ESimbaEvent.ACTION_DOC_COMMENT,
     ESimbaEvent.TIMER_750
   ]);
 
@@ -685,6 +678,7 @@ function TSimbaScriptTabsForm.Open(FileName: String; CheckOtherTabs: Boolean): B
 var
   I: Integer;
 begin
+  Result := False;
   FileName := ExpandFileName(FileName);
 
   if CheckOtherTabs then
@@ -752,7 +746,7 @@ end;
 function TSimbaScriptTabsForm.CloseTab(Tab: TSimbaScriptTab; KeepOne: Boolean): Boolean;
 begin
   Result := FTabControl.DeleteTab(Tab);
-  if (FTabControl.TabCount = 0) then
+  if KeepOne and (FTabControl.TabCount = 0) then
     AddTab();
 end;
 

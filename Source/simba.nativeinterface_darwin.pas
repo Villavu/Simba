@@ -93,8 +93,8 @@ type
 implementation
 
 uses
-  BaseUnix, Unix, LCLType, CocoaAll, CocoaUtils, DateUtils,
-  simba.process, simba.vartype_windowhandle, simba.vartype_box;
+  Forms, BaseUnix, Unix, LCLType, CocoaAll, CocoaUtils, DateUtils,
+  simba.initializations, simba.process, simba.vartype_windowhandle, simba.vartype_box;
 
 function CGPreflightScreenCaptureAccess: Boolean; external name '_CGPreflightScreenCaptureAccess';
 function CGRequestPostEventAccess: Boolean; external name '_CGRequestPostEventAccess';
@@ -922,7 +922,17 @@ begin
   LocalPool.release();
 end;
 
+type
+  TApplicationAccess = class(TApplication); // ProcessAsyncCallQueue is protected
+
+// Lazarus issue 42819: a queued resize can hold a freed control. Fixed after 4.8
+procedure ProcessQueuedResizes;
+begin
+  TApplicationAccess(Application).ProcessAsyncCallQueue();
+end;
+
 initialization
   mach_timebase_info(timeInfo{%H-});
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @ProcessQueuedResizes, 'ProcessQueuedResizes', 10);
 
 end.

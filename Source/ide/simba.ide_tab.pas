@@ -49,7 +49,7 @@ type
     procedure ShowError;
 
     procedure DoOutputThread;
-    procedure DoOutputThreadTerminated(Sender: TObject);
+    procedure DoOutputThreadFinished(Data: PtrInt);
 
     function GetTimeRunning: UInt64;
 
@@ -188,24 +188,23 @@ var
 
 begin
   try
-    while FProcess.Running do
+    // Polled, as a process the script started can keep the pipe open after the script has ended
+    while FProcess.Running and (not TThread.CurrentThread.CheckTerminated) do
     begin
       EmptyProcessOutput();
-      Sleep(500);
+      FProcess.WaitOnExit(100);
     end;
     EmptyProcessOutput();
   except
     on E: Exception do
       DebugLn('Script process[%d] output thread crashed: %s', [FProcess.ProcessID, E.Message]);
   end;
+
+  Application.QueueAsyncCall(@DoOutputThreadFinished, 0);
 end;
 
-procedure TSimbaScriptTabRunner.DoOutputThreadTerminated(Sender: TObject);
+procedure TSimbaScriptTabRunner.DoOutputThreadFinished(Data: PtrInt);
 begin
-  CheckMainThread('TSimbaScriptTabRunner.DoOutputThreadTerminated');
-  if FProcess.Running then
-    FProcess.Terminate(0);
-
   if FErrorSet then
     ShowError();
 
@@ -243,8 +242,7 @@ begin
     FProcess.Parameters.Add(FScriptFile);
   FProcess.Execute();
 
-  FOutputThread := RunInThread(@DoOutputThread, True);
-  FOutputThread.OnTerminate := @DoOutputThreadTerminated;
+  FOutputThread := RunInThread(@DoOutputThread);
 
   State := ESimbaScriptState.RUNNING;
 
@@ -331,6 +329,11 @@ end;
 
 destructor TSimbaScriptTabRunner.Destroy;
 begin
+  if FProcess.Running then
+    FProcess.Terminate(0);
+  FreeAndNil(FOutputThread); // terminates and waits
+  Application.RemoveAsyncCalls(Self);
+
   State := ESimbaScriptState.NONE;
 
   inherited Destroy();
@@ -668,6 +671,7 @@ end;
 
 destructor TSimbaScriptTab.Destroy;
 begin
+  FreeAndNil(FScriptRunner); // before TAB_CLOSED frees the output box it writes to
   Application.RemoveAsyncCalls(Self);
   SimbaEvents.Post(ESimbaEvent.TAB_CLOSED, Self);
 

@@ -83,6 +83,7 @@ type
     FButtonOpenAll: TSimbaButton;
 
     FSearching: Boolean;
+    FSearchThread: TThread;
     FSearchFileCount: Integer;
     FSearchedFiles: Integer;
 
@@ -124,6 +125,7 @@ type
     procedure DoShow; override;
   public
     constructor Create; reintroduce;
+    destructor Destroy; override;
 
     procedure OpenSelected;
     procedure OpenAllFiles;
@@ -245,6 +247,12 @@ begin
 
     for FileIndex := 0 to High(FileList) do
     begin
+      if TThread.CurrentThread.CheckTerminated then
+      begin
+        ATotal := 0; // so a replace doesn't ask
+        Exit(nil);
+      end;
+
       FileName := FileList[FileIndex];
       if (GetTickCount64() - LastTick >= 500) then
       begin
@@ -484,7 +492,8 @@ begin
   FButtonReplace.Enabled := False;
   FCountLabel.Caption := 'Searching...';
 
-  RunInThread(AProc, True);
+  FreeAndNil(FSearchThread);
+  FSearchThread := RunInThread(AProc);
 end;
 
 procedure TSimbaFindInFilesForm.DoStartSearch;
@@ -1049,13 +1058,21 @@ begin
     History.Free();
   end;
 
-  SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_FIND_IN_FILES]);
+  SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_FIND_IN_FILES, ESimbaEvent.ACTION_VIEW_FINDINFILES]);
+end;
+
+destructor TSimbaFindInFilesForm.Destroy;
+begin
+  FreeAndNil(FSearchThread); // terminates and waits
+  Application.RemoveAsyncCalls(Self);
+
+  inherited Destroy();
 end;
 
 procedure TSimbaFindInFilesForm.DoSimbaEvent(Event: ESimbaEvent; Data: Pointer);
 begin
   case Event of
-    ESimbaEvent.ACTION_FIND_IN_FILES:
+    ESimbaEvent.ACTION_FIND_IN_FILES, ESimbaEvent.ACTION_VIEW_FINDINFILES:
       SimbaDocking.Show(Self);
   end;
 end;

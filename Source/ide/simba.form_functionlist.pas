@@ -150,12 +150,7 @@ end;
 
 destructor TSimbaFunctionListForm.Destroy;
 begin
-  if (FUpdateThread <> nil) then
-  begin
-    FUpdateThread.Terminate();
-    FUpdateThread.WaitFor();
-    FreeAndNil(FUpdateThread);
-  end;
+  FreeAndNil(FUpdateThread); // terminates and waits
 
   inherited Destroy();
 end;

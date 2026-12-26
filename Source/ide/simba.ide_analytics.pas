@@ -15,19 +15,24 @@ uses
 implementation
 
 uses
-  simba.initializations, simba.httpclient;
+  simba.initializations, simba.httpclient, simba.threading;
 
-procedure SendAnalytics;
+procedure DoSendAnalytics;
 begin
-  if Application.HasOption('noanalytics') or (SIMBA_COMMIT = '') then // SIMBA_COMMIT = '' is a local build. Don't log.
-    Exit;
-
   try
     // Simple HTTP request - nothing extra is sent.
     // Only used for logging very basic (ide) launch count.
     Download(SIMBA_ANALYTICS_URL);
   except
   end;
+end;
+
+procedure SendAnalytics;
+begin
+  if Application.HasOption('noanalytics') or (SIMBA_COMMIT = '') then // SIMBA_COMMIT = '' is a local build. Don't log.
+    Exit;
+
+  RunInThread(@DoSendAnalytics, True); // its own thread, so closing Simba doesn't wait for the server
 end;
 
 initialization

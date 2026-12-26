@@ -22,6 +22,7 @@ type
   public
     class var EditorCommand: TSynEditorCommand;
     class constructor Create;
+    destructor Destroy; override;
   end;
 
 implementation
@@ -53,6 +54,13 @@ end;
 class constructor TSimbaEditorPlugin_MouseWheelZoom.Create;
 begin
   EditorCommand := AllocatePluginKeyRange(1);
+end;
+
+destructor TSimbaEditorPlugin_MouseWheelZoom.Destroy;
+begin
+  Application.RemoveAsyncCalls(Self);
+
+  inherited Destroy();
 end;
 
 end.
