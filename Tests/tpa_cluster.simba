@@ -4,24 +4,35 @@ const
   LO = Low(Integer);
   HI = High(Integer);
 
-// Split and Cluster must return the same groups. Expected is the size of each group, low to high
+// Expected is the size of each group, low to high
 procedure Test(TPA: TPointArray; DistX, DistY: Single; Expected: TIntegerArray);
 var
-  Splits, Clusters: T2DPointArray;
+  Clusters: T2DPointArray;
   Sizes: TIntegerArray;
   I: Integer;
 begin
-  Splits := TPA.Split(DistX, DistY);
   Clusters := TPA.Cluster(DistX, DistY);
-  Assert(Length(Splits) = Length(Clusters));
+  Assert(Clusters.Merge().SortByColumn().Equals(TPA.SortByColumn()));
 
-  for I := 0 to High(Splits) do
-  begin
-    Assert(Splits[I].SortByColumn().Equals(Clusters[I].SortByColumn()));
-    Sizes += Length(Splits[I]);
-  end;
+  for I := 0 to High(Clusters) do
+    Sizes += Length(Clusters[I]);
   Sizes.Sort();
   Assert(Sizes.Equals(Expected));
+end;
+
+// A point far away makes the grid too big, so Cluster compares every point instead. The groups must be the same
+procedure TestBoth(TPA: TPointArray; DistX, DistY: Single; Expected: TIntegerArray);
+var
+  Clusters, Fallback: T2DPointArray;
+  I: Integer;
+begin
+  Test(TPA, DistX, DistY, Expected);
+
+  Clusters := TPA.Cluster(DistX, DistY);
+  Fallback := (TPA + [Point(HI, HI)]).Cluster(DistX, DistY);
+  Assert(Length(Fallback) = Length(Clusters) + 1);
+  for I := 0 to High(Clusters) do
+    Assert(Clusters[I].SortByColumn().Equals(Fallback[I].SortByColumn()));
 end;
 
 function Circles: TPointArray;
@@ -60,24 +71,23 @@ var
 begin
   TPA := Circles();
 
-  Test(TPA, 1, 1, [5, 5, 5, 21, 21, 21, 37, 69, 69, 69, 69, 97, 349, 585, 673, 1093, 1217, 4937]);
-  Test(TPA, 2, 2, [5, 5, 5, 21, 21, 21, 37, 69, 69, 69, 69, 97, 349, 585, 673, 1093, 1217, 4937]);
-  Test(TPA, 25, 25, [5, 10, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
-  Test(TPA, 50, 50, [15, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
-  Test(TPA, 100, 100, [97, 207, 1217, 2211, 5610]);
-  Test(TPA, 500, 500, [9342]);
+  TestBoth(TPA, 1, 1, [5, 5, 5, 21, 21, 21, 37, 69, 69, 69, 69, 97, 349, 585, 673, 1093, 1217, 4937]);
+  TestBoth(TPA, 2, 2, [5, 5, 5, 21, 21, 21, 37, 69, 69, 69, 69, 97, 349, 585, 673, 1093, 1217, 4937]);
+  TestBoth(TPA, 25, 25, [5, 10, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
+  TestBoth(TPA, 50, 50, [15, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
+  TestBoth(TPA, 100, 100, [97, 207, 1217, 2211, 5610]);
+  TestBoth(TPA, 500, 500, [9342]);
 
-  Test(TPA, 1, 20, [5, 5, 5, 21, 37, 42, 69, 69, 69, 69, 97, 349, 585, 673, 1093, 1217, 4937]);
-  Test(TPA, 20, 1, [5, 5, 5, 21, 21, 21, 37, 69, 97, 207, 349, 585, 673, 1093, 1217, 4937]);
-  Test(TPA, 50, 10, [5, 10, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
-  Test(TPA, 80, 40, [15, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
-  Test(TPA, 300, 60, [97, 9245]);
-  Test(TPA, 60, 300, [627, 1217, 1776, 5722]);
-  Test(TPA, 100, 500, [9342]);
+  TestBoth(TPA, 1, 20, [5, 5, 5, 21, 37, 42, 69, 69, 69, 69, 97, 349, 585, 673, 1093, 1217, 4937]);
+  TestBoth(TPA, 20, 1, [5, 5, 5, 21, 21, 21, 37, 69, 97, 207, 349, 585, 673, 1093, 1217, 4937]);
+  TestBoth(TPA, 50, 10, [5, 10, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
+  TestBoth(TPA, 80, 40, [15, 21, 37, 42, 69, 97, 207, 349, 585, 1093, 1217, 5610]);
+  TestBoth(TPA, 300, 60, [97, 9245]);
+  TestBoth(TPA, 60, 300, [627, 1217, 1776, 5722]);
+  TestBoth(TPA, 100, 500, [9342]);
 end;
 
-// Cluster falls back to Split when the points are too spread out for its grid
-procedure TestFallback;
+procedure TestSpreadOut;
 var
   Corners, Pairs, Chain: TPointArray;
 begin
@@ -98,20 +108,13 @@ begin
   Chain := [Point(0, 0), Point(3000000, 0), Point(1000000, 0), Point(2000000, 0), Point(9000000, 0)];
   Test(Chain, 1000000, 1, [1, 4]);
   Test(Chain, 999999, 1, [1, 1, 1, 1, 1]);
-
-  // a lot of points, but one is far away
-  Test(Circles() + [Point(HI, HI)], 100, 100, [1, 97, 207, 1217, 2211, 5610]);
 end;
 
-// Split keeps duplicates, Cluster removes them
+// Cluster removes duplicates
 procedure TestDuplicates(TPA: TPointArray; Dist: Single; Groups: Integer);
 var
-  Splits, Clusters: T2DPointArray;
+  Clusters: T2DPointArray;
 begin
-  Splits := (TPA + TPA).Split(Dist);
-  Assert(Length(Splits) = Groups);
-  Assert(Splits.Merge().SortByColumn().Equals((TPA + TPA).SortByColumn()));
-
   Clusters := (TPA + TPA).Cluster(Dist);
   Assert(Length(Clusters) = Groups);
   Assert(Clusters.Merge().SortByColumn().Equals(TPA.SortByColumn()));
@@ -120,7 +123,7 @@ end;
 begin
   TestSmall();
   TestCircles();
-  TestFallback();
+  TestSpreadOut();
   TestDuplicates(Circles(), 25, 13);
-  TestDuplicates([Point(LO, LO), Point(LO, LO + 5), Point(HI, HI)], 5, 2); // fallback
+  TestDuplicates([Point(LO, LO), Point(LO, LO + 5), Point(HI, HI)], 5, 2);
 end.

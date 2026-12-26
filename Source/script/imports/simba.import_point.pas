@@ -751,28 +751,6 @@ begin
 end;
 
 (*
-TPointArray.Split
------------------
-function TPointArray.Split(Dist: Single): T2DPointArray;
-function TPointArray.Split(DistX, DistY: Single): T2DPointArray;
-
-Groups points into clusters - points within `Dist` of one another end up in the same cluster.
-@image tpa_clustering.webp
-
-@note `Cluster` produces the same result and should be used.
-It's usually faster and automatically uses `Split` when it wouldn't be.
-*)
-procedure _LapeTPASplit1(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  P2DPointArray(Result)^ := PPointArray(Params^[0])^.Split(PSingle(Params^[1])^);
-end;
-
-procedure _LapeTPASplit2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  P2DPointArray(Result)^ := PPointArray(Params^[0])^.Split(PSingle(Params^[1])^, PSingle(Params^[2])^);
-end;
-
-(*
 TPointArray.Cluster
 -------------------
 function TPointArray.Cluster(Dist: Single): T2DPointArray;
@@ -1370,8 +1348,6 @@ begin
     addGlobalFunc('function TPointArray.SortByRow(LowToHigh: Boolean = True): TPointArray', @_LapeTPASortByRow);
     addGlobalFunc('function TPointArray.SortByColumn(LowToHigh: Boolean = True): TPointArray', @_LapeTPASortByColumn);
 
-    addGlobalFunc('function TPointArray.Split(Dist: Single): T2DPointArray; overload', @_LapeTPASplit1);
-    addGlobalFunc('function TPointArray.Split(DistX, DistY: Single): T2DPointArray; overload', @_LapeTPASplit2);
     addGlobalFunc('function TPointArray.Cluster(Dist: Single): T2DPointArray; overload', @_LapeTPACluster1);
     addGlobalFunc('function TPointArray.Cluster(DistX, DistY: Single): T2DPointArray; overload', @_LapeTPACluster2);
 
