@@ -1,0 +1,18 @@
+{$assertions on}
+
+var
+  Q: TQuad;
+begin
+  // straight
+  Q := TPointArray.CreateFromBox([10, 20, 60, 40], True).MinAreaRect();
+  Assert(Q.Corners.Equals([Point(10, 20), Point(60, 20), Point(60, 40), Point(10, 40)]));
+
+  // tilted, any order and with a point inside
+  Q := TPointArray([Point(330, 90), Point(100, 80), Point(0, 100), Point(30, 190), Point(300, 0)]).MinAreaRect();
+  Assert(Q.Corners.Equals([Point(300, 0), Point(330, 90), Point(30, 190), Point(0, 100)]));
+
+  // line
+  Q := TPointArray([Point(0, 0), Point(10, 10), Point(20, 20), Point(30, 30)]).MinAreaRect();
+  Assert(Q.ShortSideLen = 0);
+  Assert(Q.Bounds = [0, 0, 30, 30]);
+end.

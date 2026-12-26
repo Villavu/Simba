@@ -638,11 +638,17 @@ begin
 end;
 
 function TPointArrayHelper.Density: Double;
+var
+  HullArea: Double;
 begin
-  if (Length(Self) > 0) then
-    Result := Min(Length(Self) / Self.ConvexHull().Area, 1)
+  if (Length(Self) = 0) then
+    Exit(0);
+
+  HullArea := Self.ConvexHull().Area; // zero for a line
+  if (HullArea > Length(Self)) then
+    Result := Length(Self) / HullArea
   else
-    Result := 0;
+    Result := 1;
 end;
 
 function TPointArrayHelper.Edges: TPointArray;
@@ -886,7 +892,10 @@ var
   procedure Push(const X, Y: Integer); inline;
   begin
     if (X >= 0) and (Y >= 0) and (X < Width) and (Y < Height) and (not Checked[Y, X]) then
+    begin
+      Checked[Y, X] := True;
       Queue.Add(Point(X, Y));
+    end;
   end;
 
   procedure CheckNeighbours(const P: TPoint); inline;
@@ -1067,8 +1076,8 @@ begin
     TPA := Self.ConvexHull();
 
     SetLength(Angles, Length(TPA));
-    for I := 0 to High(TPA) - 1 do
-      Angles[I] := TSimbaGeometry.AngleBetween(TPA[I], TPA[I+1]);
+    for I := 0 to High(TPA) do // within 90 degrees so Top is the top corner
+      Angles[I] := DegToRad(Modulo(TSimbaGeometry.AngleBetween(TPA[I], TPA[(I+1) mod Length(TPA)]), 90));
     Angles := Angles.Unique();
 
     BestBox.Area := Double.MaxValue;
@@ -1441,7 +1450,7 @@ end;
 
 function TPointArrayHelper.ExcludePie(StartDegree, EndDegree, MinRadius, MaxRadius: Single; Center: TPoint): TPointArray;
 begin
-  Result := Self.ExtractPie(StartDegree, EndDegree, MinRadius, MaxRadius, Center).Invert(Self.Bounds());
+  Result := Self.ExcludePoints(Self.ExtractPie(StartDegree, EndDegree, MinRadius, MaxRadius, Center));
 end;
 
 function TPointArrayHelper.ExcludePoints(Points: TPointArray): TPointArray;
@@ -2313,39 +2322,42 @@ end;
 
 function TPointArrayHelper.Intersection(Other: TPointArray): TPointArray;
 var
-  I: Integer;
-  X, Y, Tmp: TPointArray;
-  B: TBox;
-  HashSet: TPointTallyHashSet;
-  ScanSet: TPointTallySet;
+  I, Count: Integer;
+  Box: TBox;
+  ScanSet, ScanAdded: TPointSet;
+  HashSet, HashAdded: TPointHashSet;
 begin
-  X := Self;
-  Y := Other;
-  if (Length(X) > Length(Y)) then
-  begin
-    Tmp := X;
-    X := Y;
-    Y := Tmp;
-  end;
+  SetLength(Result, Length(Self));
+  Count := 0;
 
-  B := X.Bounds();
-  if ShouldHashSet(B, Length(X)) then
+  Box := Self.Bounds();
+  if ShouldHashSet(Box, Length(Self) + Length(Other)) then
   begin
-    HashSet.Init(Length(X));
-    for I := 0 to High(X) do
-      HashSet.Add(X[I]);
-    for I := 0 to High(Y) do
-      HashSet.IncrementIf(Y[I], 0);
-    Result := HashSet.ToArray(1);
+    HashSet.Init(Length(Other));
+    HashAdded.Init();
+    for I := 0 to High(Other) do
+      HashSet.Add(Other[I]);
+    for I := 0 to High(Self) do
+      if HashSet.Contains(Self[I]) and HashAdded.Add(Self[I]) then
+      begin
+        Result[Count] := Self[I];
+        Inc(Count);
+      end;
   end else
   begin
-    ScanSet.Init(B);
-    for I := 0 to High(X) do
-      ScanSet.Add(X[I]);
-    for I := 0 to High(Y) do
-      ScanSet.IncrementIf(Y[I], 0);
-    Result := ScanSet.ToArray(1);
+    ScanSet.Init(Box);
+    ScanAdded.Init(Box);
+    for I := 0 to High(Other) do
+      ScanSet.Add(Other[I]);
+    for I := 0 to High(Self) do
+      if ScanSet.Contains(Self[I]) and ScanAdded.Add(Self[I]) then
+      begin
+        Result[Count] := Self[I];
+        Inc(Count);
+      end;
   end;
+
+  SetLength(Result, Count);
 end;
 
 function TPointArrayHelper.SymmetricDifference(Other: TPointArray): TPointArray;
@@ -3252,46 +3264,14 @@ end;
 
 function T2DPointArrayHelper.Intersection: TPointArray;
 var
-  I, J, SmallestIndex: Integer;
-  B: TBox;
-  HashSet: TPointTallyHashSet;
-  ScanSet: TPointTallySet;
+  I: Integer;
 begin
-  Result := Default(TPointArray);
+  if (Length(Self) = 0) then
+    Exit([]);
 
-  if (Length(Self) = 0) then Exit;
-  if (Length(Self) = 1) then Exit(System.Copy(Self[0]));
-
-  // A point must be in the smallest array to be in all of them
-  SmallestIndex := 0;
+  Result := System.Copy(Self[0]);
   for I := 1 to High(Self) do
-    if (Length(Self[I]) < Length(Self[SmallestIndex])) then
-      SmallestIndex := I;
-  if (Length(Self[SmallestIndex]) = 0) then
-    Exit;
-
-  B := Self[SmallestIndex].Bounds();
-  if ShouldHashSet(B, Length(Self[SmallestIndex])) then
-  begin
-    HashSet.Init(Length(Self[SmallestIndex]));
-    for J := 0 to High(Self[SmallestIndex]) do
-      HashSet.Add(Self[SmallestIndex][J]);
-    for I := 0 to High(Self) do
-      for J := 0 to High(Self[I]) do
-        HashSet.IncrementIf(Self[I][J], I);
-
-    Result := HashSet.ToArray(Length(Self));
-  end else
-  begin
-    ScanSet.Init(B);
-    for J := 0 to High(Self[SmallestIndex]) do
-      ScanSet.Add(Self[SmallestIndex][J]);
-    for I := 0 to High(Self) do
-      for J := 0 to High(Self[I]) do
-        ScanSet.IncrementIf(Self[I][J], I);
-
-    Result := ScanSet.ToArray(Length(Self));
-  end;
+    Result := Result.Intersection(Self[I]);
 end;
 
 end.

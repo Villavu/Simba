@@ -1,0 +1,9 @@
+{$assertions on}
+
+begin
+  Assert(TPointArray([]).Density() = 0);
+  Assert(TPointArray([Point(5, 5)]).Density() = 1);
+  Assert(TPointArray.CreateFromLine([0, 0], [50, 0]).Density() = 1);
+  Assert(TPointArray.CreateFromBox([0, 0, 50, 50], True).Density() = 1);
+  Assert(TPointArray([Point(0, 0), Point(10, 0), Point(10, 10), Point(0, 10)]).Density() = 0.04);
+end.

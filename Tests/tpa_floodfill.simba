@@ -1,0 +1,19 @@
+{$assertions on}
+
+var
+  Outline, Inside: TPointArray;
+begin
+  Outline := TPointArray.CreateFromBox([10, 10, 110, 110], False);
+  Inside := TPointArray.CreateFromBox([11, 11, 109, 109], True).SortByColumn();
+
+  // every point once
+  Assert(Outline.FloodFill([50, 50], False).SortByColumn().Equals(Inside));
+  Assert(Outline.FloodFill([50, 50], True).SortByColumn().Equals(Inside));
+
+  // starting outside
+  Assert(Length(Outline.FloodFill([500, 500], False)) = 0);
+
+  // only eight way fits through a diagonal gap
+  Assert(Length(TPointArray([Point(1, 0), Point(0, 1), Point(2, 2)]).FloodFill([0, 0], False)) = 1);
+  Assert(Length(TPointArray([Point(1, 0), Point(0, 1), Point(2, 2)]).FloodFill([0, 0], True)) = 6);
+end.

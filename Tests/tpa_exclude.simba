@@ -26,6 +26,10 @@ begin
   Assert(ExcludedTPA.Bounds() = TestTPA.Bounds());
   Assert(ExcludedTPA.Length = 882);
 
+  // only returns points which were given
+  ExcludedTPA := TPointArray([Point(0,0), Point(60,40), Point(10,50), Point(99,99)]).ExcludePie(0, 90, 0, 1000, [50,50]);
+  Assert(ExcludedTPA.Equals([Point(0,0), Point(10,50), Point(99,99)]));
+
   // Poly
   ExcludedTPA := TestTPA.ExcludePolygon([TPoint.Create(15, 15), TPoint.Create(30, 25), TPoint.Create(15, 35)]);
   Assert(ExcludedTPA.Bounds() = TestTPA.Bounds());
