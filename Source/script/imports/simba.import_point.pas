@@ -539,7 +539,7 @@ end;
 (*
 TPointArray.SortByRow
 ---------------------
-function TPointArray.SortByRow(Reverse: Boolean = False): TPointArray;
+function TPointArray.SortByRow(LowToHigh: Boolean = True): TPointArray;
 *)
 procedure _LapeTPASortByRow(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -549,7 +549,7 @@ end;
 (*
 TPointArray.SortByColumn
 ------------------------
-function TPointArray.SortByColumn(Reverse: Boolean = False): TPointArray;
+function TPointArray.SortByColumn(LowToHigh: Boolean = True): TPointArray;
 *)
 procedure _LapeTPASortByColumn(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1367,8 +1367,8 @@ begin
     addGlobalFunc('function TPointArray.SortFrom(From: TPoint): TPointArray;', @_LapeTPASortFrom);
     addGlobalFunc('function TPointArray.SortCircular(Center: TPoint; StartDegrees: Integer; Clockwise: Boolean): TPointArray', @_LapeTPASortCircular);
 
-    addGlobalFunc('function TPointArray.SortByRow(Reverse: Boolean = False): TPointArray', @_LapeTPASortByRow);
-    addGlobalFunc('function TPointArray.SortByColumn(Reverse: Boolean = False): TPointArray', @_LapeTPASortByColumn);
+    addGlobalFunc('function TPointArray.SortByRow(LowToHigh: Boolean = True): TPointArray', @_LapeTPASortByRow);
+    addGlobalFunc('function TPointArray.SortByColumn(LowToHigh: Boolean = True): TPointArray', @_LapeTPASortByColumn);
 
     addGlobalFunc('function TPointArray.Split(Dist: Single): T2DPointArray; overload', @_LapeTPASplit1);
     addGlobalFunc('function TPointArray.Split(DistX, DistY: Single): T2DPointArray; overload', @_LapeTPASplit2);

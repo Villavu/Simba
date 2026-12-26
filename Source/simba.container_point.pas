@@ -15,8 +15,6 @@
     - "TPointSet" and "TPointTallySet" uses scanline for extremely fast lookup
       however needs allocate an array the size of entire point bounds.
     - "TPointHashSet" and "TPointTallyHashSet" uses a lightweight dictonary.
-
-  "TPointSpatialHash" is separate: buckets point-indices by cell for neighbourhood queries.
 }
 unit simba.container_point;
 
@@ -183,33 +181,6 @@ type
     function ToArray(const MinValue: Integer = 0): TPointArray;
   end;
 
-  // A spatial hash that buckets point indices by grid cell (a distance-sized tile) for neighbourhood queries.
-  // MoveTo(P, dx, dy) = head point (index) of P's cell offset by (dx,dy), or -1 if empty
-  // Next[i] steps a cell's chain.
-  TPointSpatialHash = record
-  private
-  type
-    TSlot = record
-      Key: Int64;
-      Head: Integer;
-    end;
-  private
-    FSlots: array of TSlot;
-    FNext: array of Integer;
-    FMask: Integer;
-    FMinX, FMinY: Int64;
-    FCellWidth, FCellHeight: Integer;
-    FCurPX, FCurPY: Integer;
-    FCurCX, FCurCY: Int64;
-
-    function SlotOf(CX, CY: Int64): Integer; inline;
-    function GetNext(Index: Integer): Integer; inline;
-  public
-    procedure Init(const Points: TPointArray; DistX, DistY: Single);
-    function MoveTo(const P: TPoint; DX, DY: Integer): Integer;
-    property Next[Index: Integer]: Integer read GetNext;
-  end;
-
   function ShouldHashSet(const ABounds: TBox; PointCount: Integer): Boolean;
 
 implementation
@@ -232,15 +203,16 @@ end;
 
 function ShouldHashSet(const ABounds: TBox; PointCount: Integer): Boolean;
 var
-  W, H, Space: Int64;
+  W, H: Int64;
+  Space: Double; // Int64 can overflow
 begin
   W := (Int64(ABounds.X2) - ABounds.X1) + 1;
   H := (Int64(ABounds.Y2) - ABounds.Y1) + 1;
-  Space := W * H;
+  Space := Double(W) * H;
 
   // hash when a scanline would be too big to allocate or too sparse to be worth it
   Result := (W < 1) or (H < 1) or (Space > MAX_SPACE) or
-            (Int64(PointCount * SPACE_PER_POINT) < Space);
+            (Int64(PointCount) * SPACE_PER_POINT < Space);
 end;
 
 procedure TPointBuffer.Grow(const Len: Integer);
@@ -816,81 +788,6 @@ begin
     end;
 
   SetLength(Result, Taken);
-end;
-
-function TPointSpatialHash.SlotOf(CX, CY: Int64): Integer;
-var
-  Key: Int64;
-begin
-  Key := (CX shl 32) or (CY and $FFFFFFFF);
-  Result := HashPoint(Key) and FMask;
-  while (FSlots[Result].Head >= 0) and (FSlots[Result].Key <> Key) do
-    Result := (Result + 1) and FMask;
-end;
-
-procedure TPointSpatialHash.Init(const Points: TPointArray; DistX, DistY: Single);
-var
-  Cap, I, Slot: Integer;
-  CX, CY: Int64;
-begin
-  if (Length(Points) = 0) then
-    Exit;
-
-  FCellWidth := Trunc(DistX) + 1;
-  FCellHeight := Trunc(DistY) + 1;
-
-  Cap := NextPower2(Length(Points) * 2);
-  if (Cap < 8) then
-    Cap := 8;
-  FMask := Cap - 1;
-
-  FSlots := nil;
-  SetLength(FSlots, Cap);
-  for I := 0 to Cap - 1 do
-    FSlots[I].Head := -1;
-  SetLength(FNext, Length(Points));
-
-  FMinX := Points[0].X;
-  FMinY := Points[0].Y;
-  for I := 1 to High(Points) do
-  begin
-    if (Points[I].X < FMinX) then
-      FMinX := Points[I].X;
-    if (Points[I].Y < FMinY) then
-      FMinY := Points[I].Y;
-  end;
-
-  FCurPX := Points[0].X;
-  FCurPY := Points[0].Y;
-  FCurCX := (Points[0].X - FMinX) div FCellWidth;
-  FCurCY := (Points[0].Y - FMinY) div FCellHeight;
-
-  for I := 0 to High(Points) do
-  begin
-    CX := (Points[I].X - FMinX) div FCellWidth;
-    CY := (Points[I].Y - FMinY) div FCellHeight;
-    Slot := SlotOf(CX, CY);
-    FNext[I] := FSlots[Slot].Head;
-    FSlots[Slot].Key := (CX shl 32) or (CY and $FFFFFFFF);
-    FSlots[Slot].Head := I;
-  end;
-end;
-
-function TPointSpatialHash.MoveTo(const P: TPoint; DX, DY: Integer): Integer;
-begin
-  if (P.X <> FCurPX) or (P.Y <> FCurPY) then // cache P's cell
-  begin
-    FCurCX := (P.X - FMinX) div FCellWidth;
-    FCurCY := (P.Y - FMinY) div FCellHeight;
-    FCurPX := P.X;
-    FCurPY := P.Y;
-  end;
-  Result := FSlots[SlotOf(FCurCX + DX, FCurCY + DY)].Head;
-end;
-
-function TPointSpatialHash.GetNext(Index: Integer): Integer;
-begin
-  Result := FNext[Index];
 end;
 
 end.

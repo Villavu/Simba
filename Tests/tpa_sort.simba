@@ -11,4 +11,10 @@ begin
 
   TPA := [[10,20],[-20,40],[5,5],[0,-5]];
   Assert(ToString(TPA.SortByY()) = '[{X = 0, Y = -5}, {X = 5, Y = 5}, {X = 10, Y = 20}, {X = -20, Y = 40}]');
+
+  TPA := [Point(High(Integer), High(Integer)), Point(0, 5), Point(High(Integer), Low(Integer)), Point(0, -5), Point(Low(Integer), High(Integer)), Point(Low(Integer), Low(Integer))];
+  Assert(TPA.SortByColumn(True).Equals([TPA[5], TPA[4], TPA[3], TPA[1], TPA[2], TPA[0]]));
+  Assert(TPA.SortByColumn(False).Equals([TPA[0], TPA[2], TPA[1], TPA[3], TPA[4], TPA[5]]));
+  Assert(TPA.SortByRow(True).Equals([TPA[5], TPA[2], TPA[3], TPA[1], TPA[4], TPA[0]]));
+  Assert(TPA.SortByRow(False).Equals([TPA[0], TPA[4], TPA[1], TPA[3], TPA[2], TPA[5]]));
 end;

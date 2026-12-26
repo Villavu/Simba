@@ -1868,13 +1868,16 @@ end;
 function TPointArrayHelper.SortByRow(LowToHigh: Boolean = True): TPointArray;
 var
   Weights: TInt64Array;
-  Width, I: Integer;
+  Box: TBox;
+  Width: Int64;
+  I: Integer;
 begin
-  Width := Self.Bounds.Width;
+  Box := Self.Bounds;
+  Width := Int64(Box.X2) - Box.X1 + 1;
 
   SetLength(Weights, Length(Self));
   for I := 0 to High(Self) do
-    Weights[i] := Int64(Self[i].Y * Width + Self[i].X);
+    Weights[I] := Self[I].Y * Width + (Int64(Self[I].X) - Box.X1);
 
   Result := Self.Sort(Weights, LowToHigh);
 end;
@@ -1882,13 +1885,16 @@ end;
 function TPointArrayHelper.SortByColumn(LowToHigh: Boolean = True): TPointArray;
 var
   Weights: TInt64Array;
-  Height, I: Integer;
+  Box: TBox;
+  Height: Int64;
+  I: Integer;
 begin
-  Height := Self.Bounds.Height;
+  Box := Self.Bounds;
+  Height := Int64(Box.Y2) - Box.Y1 + 1;
 
   SetLength(Weights, Length(Self));
   for I := 0 to High(Self) do
-    Weights[i] := Int64(Self[i].X * Height + Self[i].Y);
+    Weights[I] := Self[I].X * Height + (Int64(Self[I].Y) - Box.Y1);
 
   Result := Self.Sort(Weights, LowToHigh);
 end;
@@ -1939,79 +1945,59 @@ begin
   Result := Buffer.ToArray(False);
 end;
 
-// Single-linkage clustering by BFS flood-fill over a spatial hash: points bucket into DistX x DistY
-// cells, so a point's only candidate neighbours are the 3x3 block of cells around it. A neighbour joins
-// if it's inside the ellipse distance.
+// Low memory version of Cluster, which uses this for the extreme cases where its grid would be mostly empty over a very large area.
+//
+// Every point is compared with every other, so this is slow with a lot of points. Only needs a copy of the points.
 function TPointArrayHelper.Split(DistX, DistY: Single): T2DPointArray;
 var
-  Index, ClusterCount, Head, Tail, Neighbour, DeltaX, DeltaY: Integer;
-  Curr: TPoint;
-  RadiusXSq, RadiusYSq, MaxDist: Single;
-  Visited: TBooleanArray;
-  ClusterPts: TPointArray;
-  Grid: TPointSpatialHash;
+  Points: TPointArray; // finished groups, then the current group (Start..Stop-1), then the points that are left
+  P, Q: TPoint;
+  XSq, YSq, MaxDist: Double;
+  RadX, RadY: Int64;
+  I, J, Start, Stop, Count: Integer;
 begin
   if (DistX <= 0) or (DistY <= 0) then
     SimbaException('TPointArray.Split: DistX and DistY must be > 0');
 
-  if (Length(Self) = 0) then
-    Exit([]);
-  if (Length(Self) = 1) then
-    Exit([Copy(Self)]);
+  XSq := Sqr(Double(DistX));
+  YSq := Sqr(Double(DistY));
+  MaxDist := XSq * YSq;
+  RadX := Trunc(DistX);
+  RadY := Trunc(DistY);
 
-  RadiusXSq := Sqr(DistX);
-  RadiusYSq := Sqr(DistY);
-  MaxDist := RadiusXSq * RadiusYSq;
-
-  Grid.Init(Self, DistX, DistY);
-
-  SetLength(Visited, Length(Self));
-  SetLength(ClusterPts, Length(Self));
-  SetLength(Result, Min(Length(Self), 64));
-  ClusterCount := 0;
-
-  for Index := 0 to High(Self) do
+  Result := [];
+  Points := Copy(Self);
+  Count := 0;
+  Start := 0;
+  while (Start < Length(Points)) do
   begin
-    if Visited[Index] then
-      Continue;
-
-    Head := 0;
-    Tail := 0;
-    ClusterPts[Tail] := Self[Index];
-    Inc(Tail);
-    Visited[Index] := True;
-    while (Head < Tail) do
+    // the group starts as one point, and grows as points near it are found
+    Stop := Start + 1;
+    I := Start;
+    while (I < Stop) do
     begin
-      Curr := ClusterPts[Head];
-      Inc(Head);
-
-      for DeltaY := -1 to 1 do
-        for DeltaX := -1 to 1 do
+      P := Points[I];
+      for J := Stop to High(Points) do
+        if (Abs(Int64(P.X) - Points[J].X) <= RadX) and (Abs(Int64(P.Y) - Points[J].Y) <= RadY) and // quick check first
+           (Sqr(Double(P.X) - Points[J].X) * YSq + Sqr(Double(P.Y) - Points[J].Y) * XSq <= MaxDist) then
         begin
-          Neighbour := Grid.MoveTo(Curr, DeltaX, DeltaY);
-          while (Neighbour >= 0) do
-          begin
-            if (not Visited[Neighbour]) then
-              if (Sqr(Double(Curr.X - Self[Neighbour].X)) * RadiusYSq +
-                  Sqr(Double(Curr.Y - Self[Neighbour].Y)) * RadiusXSq <= MaxDist) then
-              begin
-                Visited[Neighbour] := True;
-                ClusterPts[Tail] := Self[Neighbour];
-                Inc(Tail);
-              end;
-            Neighbour := Grid.Next[Neighbour];
-          end;
+          // move it to the end of the group, keeping the points that are left in order
+          Q := Points[J];
+          if (J > Stop) then
+            Move(Points[Stop], Points[Stop + 1], (J - Stop) * SizeOf(TPoint));
+          Points[Stop] := Q;
+          Inc(Stop);
         end;
+      Inc(I);
     end;
 
-    if (ClusterCount > High(Result)) then
-      SetLength(Result, 2 * Length(Result));
-    SetLength(Result[ClusterCount], Tail);
-    Move(ClusterPts[0], Result[ClusterCount][0], Tail * SizeOf(TPoint));
-    Inc(ClusterCount);
+    if (Count = Length(Result)) then
+      SetLength(Result, Max(8, Count * 2));
+    Result[Count] := Copy(Points, Start, Stop - Start);
+    Inc(Count);
+    Start := Stop;
   end;
-
-  SetLength(Result, ClusterCount);
+  SetLength(Result, Count);
 end;
 
 function TPointArrayHelper.Split(Dist: Single): T2DPointArray;
@@ -2019,203 +2005,144 @@ begin
   Result := Split(Dist, Dist);
 end;
 
-// Same grouping as Split but the flood-fill runs over a bit-packed occupancy grid (not a spatial hash)
-// 1 bit per pixel so the BFS consumes 64 pixels at a time.
-// - Cluster is O(bounding-box area) at one bit per pixel.
-// - Split is O(point count) so Cluster wins on dense sets but falls back to Split when the grid would be too sparse or large.
+// Same grouping as Split, but flood fills a grid of one bit per pixel, so 64 pixels are checked at once.
+// Falls back to Split when the points are too spread out for a grid.
 function TPointArrayHelper.Cluster(DistX, DistY: Single): T2DPointArray;
 const
   AllBits = not UInt64(0);
-  OneBit  = UInt64(1);
 var
-  RadiusY: Integer;
-  BitStride: Int64;
-  RowSpans: TIntegerArray;
-  GridBits: array of UInt64; // occupancy grid
-  Queue: array of TPoint;    // BFS queue (grid pixels)
+  Grid: array of UInt64; // a set bit is a point that isn't in a group yet
+  Stride: Int64;        // bits in a row of the grid
+  Left, Top: Int64;     // the point at the first bit
+  Spans: TIntegerArray; // how far the ellipse goes to each side, per row
+  Queue: TPointArray;
+  Tail: Integer;
 
-  // per-row ellipse half-spans
-  function EllipseRowSpans: TIntegerArray;
+  procedure CalcSpans;
   var
-    xSq, ySq: Single;
-    dy, adx: Integer;
+    XSq, YSq: Double;
+    X, Y: Integer;
   begin
-    xSq := Sqr(DistX);
-    ySq := Sqr(DistY);
-    SetLength(Result, Trunc(DistY) + 1);
+    XSq := Sqr(Double(DistX));
+    YSq := Sqr(Double(DistY));
+    SetLength(Spans, Trunc(DistY) + 1);
 
-    adx := Trunc(DistX) + 1;
-    dy  := 0;
-    while (dy <= High(Result)) do
-      if (adx >= 0) and (Sqr(Double(adx)) * ysq + Sqr(Double(dy)) * xsq > (xsq * ysq)) then
-        Dec(adx)
-      else
-      begin
-        Result[dy] := adx;
-        Inc(dy);
-      end;
+    X := Trunc(DistX);
+    for Y := 0 to High(Spans) do
+    begin
+      while (X > 0) and (Sqr(Double(X)) * YSq + Sqr(Double(Y)) * XSq > XSq * YSq) do
+        Dec(X);
+      Spans[Y] := X;
+    end;
   end;
 
-  // consume a popped pixel's neighbourhood into the queue; returns new tail
-  function ScanNeighbourhood(CenterX, CenterY, QueueTail: Integer): Integer;
+  // Move the points around a row of touching points from the grid to the queue
+  procedure TakeNeighbours(X1, X2, Y: Integer);
   var
-    DeltaY, RowY, HalfSpan: Integer;
-    LoBit, HiBit, FirstChunk, LastChunk, ChunkIndex, RowStartBit, ChunkBaseX: Int64;
-    Occupied, SpanMask: UInt64;
+    Offset, Span, Chunk, LastChunk: Integer;
+    Row, First, Last: Int64;
+    Mask, Bits: UInt64;
   begin
-    Result := QueueTail;
-    RowY := CenterY - RadiusY;                        // first row
-    RowStartBit := Int64(RowY * BitStride);           // rows advance additively
-    for DeltaY := -RadiusY to RadiusY do
+    Row := (Y - High(Spans) - Top) * Stride - Left; // the bit of X = 0
+    for Offset := -High(Spans) to High(Spans) do
     begin
-      HalfSpan := RowSpans[Abs(DeltaY)];              // row half-width
-      if (HalfSpan >= 0) then
+      Span := Spans[Abs(Offset)];
+      First := Row + X1 - Span;
+      Last := Row + X2 + Span;
+      Chunk := First shr 6;
+      LastChunk := Last shr 6;
+
+      Mask := AllBits shl (First and 63);
+      while (Chunk <= LastChunk) do
       begin
-        LoBit := RowStartBit + (CenterX - HalfSpan);  // row span bits
-        HiBit := RowStartBit + (CenterX + HalfSpan);
-        FirstChunk := LoBit shr 6;
-        if (FirstChunk = (HiBit shr 6)) then
+        if (Chunk = LastChunk) then
+          Mask := Mask and (AllBits shr (63 - (Last and 63)));
+        Bits := Grid[Chunk] and Mask;
+        if (Bits <> 0) then
         begin
-          // span in one chunk (fast path)
-          SpanMask := (AllBits shl (LoBit and 63)) and (AllBits shr (63 - (HiBit and 63)));
-          Occupied := GridBits[FirstChunk] and SpanMask;
-          if (Occupied <> 0) then
-          begin
-            GridBits[FirstChunk] := GridBits[FirstChunk] xor Occupied;   // consume
-            ChunkBaseX := (FirstChunk shl 6) - RowStartBit;
-            repeat
-              Queue[Result].X := Integer(ChunkBaseX + BsfQWord(Occupied));
-              Queue[Result].Y := RowY;
-              Inc(Result);
-              Occupied := Occupied and (Occupied - 1);
-            until (Occupied = 0);
-          end;
-        end
-        else
-        begin
-          // span crosses chunks: masked ends, full interior
-          LastChunk := HiBit shr 6;
-          ChunkIndex := FirstChunk;
-          while (ChunkIndex <= LastChunk) do
-          begin
-            if (ChunkIndex = FirstChunk) then
-              SpanMask := AllBits shl (LoBit and 63)
-            else if (ChunkIndex = LastChunk) then
-              SpanMask := AllBits shr (63 - (HiBit and 63))
-            else
-              SpanMask := AllBits;
-
-            Occupied := GridBits[ChunkIndex] and SpanMask;
-            if (Occupied <> 0) then
-            begin
-              GridBits[ChunkIndex] := GridBits[ChunkIndex] xor Occupied;
-              ChunkBaseX := (ChunkIndex shl 6) - RowStartBit;
-              repeat
-                Queue[Result].X := Integer(ChunkBaseX + BsfQWord(Occupied)); Queue[Result].Y := RowY; Inc(Result);
-                Occupied := Occupied and (Occupied - 1);
-              until (Occupied = 0);
-            end;
-
-            Inc(ChunkIndex);
-          end;
+          Grid[Chunk] := Grid[Chunk] xor Bits;
+          First := Int64(Chunk) * 64 - Row; // X of the first bit in the chunk
+          repeat
+            Queue[Tail].X := First + BsfQWord(Bits);
+            Queue[Tail].Y := Y + Offset;
+            Inc(Tail);
+            Bits := Bits and (Bits - 1);
+          until (Bits = 0);
         end;
+        Mask := AllBits;
+        Inc(Chunk);
       end;
-      Inc(RowY);
-      RowStartBit := RowStartBit + BitStride;
+      Row := Row + Stride;
     end;
   end;
 
 var
-  Index, RadiusX, OffsetX, OffsetY: Integer;
-  MinX, MinY, ChunksPerRow: Integer;
-  ClusterCount, QueueHead, QueueTail, CenterX, CenterY, PixelIndex: Integer;
-  PixelBit, GridArea, GridChunks: Int64;
+  P: TPoint;
+  Box: TBox;
+  Width, Height, Bit: Int64;
+  GridSize: Double; // in bits. Int64 can overflow
+  X1, X2, Y, Head, Count: Integer;
 begin
   if (DistX <= 0) or (DistY <= 0) then
     SimbaException('TPointArray.Cluster: DistX and DistY must be > 0');
-
   if (Length(Self) = 0) then
     Exit([]);
-  if (Length(Self) = 1) then
-    Exit([Copy(Self)]);
 
-  // ellipse as per-row spans (flood does no distance math)
-  // RadiusY = rows
-  // RadiusX = widest half-span
-  RowSpans := EllipseRowSpans();
-  RadiusY := High(RowSpans);
-  RadiusX := RowSpans[0];
+  // room for the ellipse around every point
+  Box := Self.Bounds();
+  Left := Int64(Box.X1) - Trunc(DistX);
+  Top := Int64(Box.Y1) - Trunc(DistY);
+  Width := Box.X2 + Trunc(DistX) - Left + 1;
+  Height := Box.Y2 + Trunc(DistY) - Top + 1;
+  Stride := (Width + 63) and not 63;
+  // Split's time grows with points squared, the grid's with its size. 10 is where they were measured to cross.
+  // The grid is at most 256 MB
+  GridSize := Double(Stride) * Height;
+  if (GridSize > Sqr(Double(Length(Self))) * 10) or (GridSize > Int64(256) * 1024 * 1024 * 8) then
+    Exit(Self.Unique().Split(DistX, DistY)); // cluster removes duplicate, so make split act the same.
 
-  // grid sized to bbox: 1 bit/pixel, 64/chunk, whole chunks/row (BitStride), radius-padded
-  with Self.Bounds() do
+  CalcSpans();
+  SetLength(Grid, (Stride * Height) shr 6);
+  for P in Self do
   begin
-    MinX := X1;
-    MinY := Y1;
-
-    ChunksPerRow := (Width + 2 * RadiusX + 63) shr 6;
-    GridChunks   := Int64(ChunksPerRow * (Height + 2 * RadiusY));          // UInt64s allocated
-    GridArea     := (Int64(Width) + 2 * RadiusX) * (Int64(Height) + 2 * RadiusY); // grid cells (density)
-
-    // fall back to Split when too sparse for the grid to win (>640 cells/point), or the grid would
-    // exceed ~128mb (16M eight-byte chunks). All Int64 so a huge point count or bbox can't overflow the test.
-    if (GridArea > Int64(High(Self) * 640)) or (GridChunks > 16 * 1024 * 1024) then
-    begin
-      Result := Split(DistX, DistY);
-      Exit;
-    end;
-
-    BitStride := Int64(ChunksPerRow * 64);
-    SetLength(GridBits, GridChunks);
+    Bit := (P.Y - Top) * Stride + (P.X - Left);
+    Grid[Bit shr 6] := Grid[Bit shr 6] or (UInt64(1) shl (Bit and 63));
   end;
+
   SetLength(Queue, Length(Self));
-  OffsetX := MinX - RadiusX;
-  OffsetY := MinY - RadiusY;
-
-  // rasterize: 1 bit/point
-  for Index := 0 to High(Self) do
-  begin
-    PixelBit := Int64((Self[Index].Y - MinY + RadiusY) * BitStride + (Self[Index].X - MinX + RadiusX));
-    GridBits[PixelBit shr 6] := GridBits[PixelBit shr 6] or (OneBit shl (PixelBit and 63));
-  end;
-
-  // flood each component from an unconsumed seed
   SetLength(Result, Min(64, Length(Self)));
-  ClusterCount := 0;
-  for Index := 0 to High(Self) do
+  Count := 0;
+  for P in Self do
   begin
-    CenterX := Self[Index].X - MinX + RadiusX;
-    CenterY := Self[Index].Y - MinY + RadiusY;
-    PixelBit := Int64(CenterY * BitStride + CenterX);
-    if (GridBits[PixelBit shr 6] and (OneBit shl (PixelBit and 63))) = 0 then  // already taken
+    Bit := (P.Y - Top) * Stride + (P.X - Left);
+    if (Grid[Bit shr 6] and (UInt64(1) shl (Bit and 63)) = 0) then // already in a group
       Continue;
+    Grid[Bit shr 6] := Grid[Bit shr 6] xor (UInt64(1) shl (Bit and 63));
 
-    GridBits[PixelBit shr 6] := GridBits[PixelBit shr 6] and not (OneBit shl (PixelBit and 63));
-    Queue[0].X := CenterX;
-    Queue[0].Y := CenterY;
-    QueueTail := 1;
-    QueueHead := 0;
-
-    // BFS: consume each popped pixel's neighbourhood
-    while (QueueHead < QueueTail) do
+    Queue[0] := P;
+    Head := 0;
+    Tail := 1;
+    while (Head < Tail) do
     begin
-      CenterX := Queue[QueueHead].X;
-      CenterY := Queue[QueueHead].Y;
-      Inc(QueueHead);
-      QueueTail := ScanNeighbourhood(CenterX, CenterY, QueueTail);
+      // points that touch are done in one go. They are next to each other in the queue, as a row is added left to right
+      X1 := Queue[Head].X;
+      X2 := X1;
+      Y := Queue[Head].Y;
+      Inc(Head);
+      while (Head < Tail) and (Queue[Head].Y = Y) and (Queue[Head].X = X2 + 1) do
+      begin
+        Inc(X2);
+        Inc(Head);
+      end;
+      TakeNeighbours(X1, X2, Y);
     end;
 
-    if (ClusterCount > High(Result)) then
+    if (Count > High(Result)) then
       SetLength(Result, 2 * Length(Result));
-    SetLength(Result[ClusterCount], QueueTail);
-
-    for PixelIndex := 0 to QueueTail - 1 do
-      Result[ClusterCount][PixelIndex] := TPoint.Create(
-        Queue[PixelIndex].X + OffsetX,
-        Queue[PixelIndex].Y + OffsetY
-      );
-    Inc(ClusterCount);
+    Result[Count] := Copy(Queue, 0, Tail);
+    Inc(Count);
   end;
-  SetLength(Result, ClusterCount);
+  SetLength(Result, Count);
 end;
 
 function TPointArrayHelper.Cluster(Dist: Single): T2DPointArray;
