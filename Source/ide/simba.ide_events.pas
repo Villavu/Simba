@@ -210,9 +210,7 @@ end;
 
 destructor TManagedEvent.Destroy;
 begin
-  // application-owned forms are freed after IDE_DESTROY frees SimbaEvents
-  if (SimbaEvents <> nil) then
-    SimbaEvents.UnRegister(FCallback);
+  SimbaEvents.UnRegister(FCallback);
 
   inherited Destroy();
 end;

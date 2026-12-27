@@ -58,7 +58,7 @@ uses
   Clipbrd, LCLType, AnchorDocking,
   simba.dialog,
   simba.colormath, simba.component_theme, simba.settings, simba.vartype_string,
-  simba.ide_docking, simba.form_main;
+  simba.initializations, simba.ide_docking, simba.form_main;
 
 type
   TColorHistoryValue = packed record
@@ -315,6 +315,14 @@ begin
 end;
 
 {$R *.lfm}
+
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaColorPickHistoryForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaColorPickHistoryForm');
 
 end.
 

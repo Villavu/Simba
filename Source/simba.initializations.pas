@@ -5,6 +5,10 @@
   --------------------------------------------------------------------------
   Handler for managing initialization and finalization
   This is used to not rely on unit import order with initialization/finalization sections
+
+  IDE_DESTROY:  for IDE units, runs before DESTROY.
+  DESTROY:      shared by all of Simba, also runs in script processes.
+  finalization: private to one unit, nothing else needs it at close.
 }
 unit simba.initializations;
 

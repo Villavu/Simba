@@ -65,7 +65,7 @@ implementation
 {$R *.lfm}
 
 uses
-  simba.settings, simba.misc;
+  simba.settings, simba.misc, simba.initializations;
 
 procedure TSimbaSettingsForm.TreeViewSelectionChanged(Sender: TObject);
 begin
@@ -248,6 +248,14 @@ begin
 
   SimbaEvents.Register(Self, @DoSimbaEvent, [ESimbaEvent.ACTION_SETTINGS]);
 end;
+
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaSettingsForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaSettingsForm');
 
 end.
 

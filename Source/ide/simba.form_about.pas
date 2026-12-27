@@ -43,7 +43,7 @@ implementation
 
 uses
   lclintf, lazversion,
-  simba.fs;
+  simba.fs, simba.initializations;
 
 procedure TSimbaAboutForm.DoFirstShow;
 begin
@@ -104,6 +104,14 @@ procedure TSimbaAboutForm.VersionLabelMouseLeave(Sender: TObject);
 begin
   TLabel(Sender).Font.Underline := False;
 end;
+
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaAboutForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaAboutForm');
 
 end.
 

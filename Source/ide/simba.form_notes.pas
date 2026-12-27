@@ -37,7 +37,7 @@ implementation
 
 uses
   AnchorDocking, Menus,
-  simba.ide_docking, simba.form_main;
+  simba.initializations, simba.ide_docking, simba.form_main;
 
 procedure TSimbaNotesForm.FormCreate(Sender: TObject);
 begin
@@ -76,6 +76,14 @@ begin
 end;
 
 {$R *.lfm}
+
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaNotesForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaNotesForm');
 
 end.
 

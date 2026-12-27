@@ -318,7 +318,13 @@ begin
   SimbaMainForm.Setup();
 end;
 
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaMainForm);
+end;
+
 initialization
   SimbaInitialization_Add(ESimbaInit.IDE_BEFORE_SHOW, @SetupSimbaForm, 'SimbaForm');
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaForm', -8); // after what is docked in it, before SimbaEvents
 
 end.

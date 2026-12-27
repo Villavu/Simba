@@ -53,6 +53,7 @@ uses
   simba.component_images,
   simba.component_theme,
   simba.fs,
+  simba.initializations,
   simba.ide_controller;
 
 function ReadResourceString(ResourceName: String): String;
@@ -217,6 +218,14 @@ begin
 
   LeftPanel.Width := MaxWidth + TreeView.ScrollbarVert.Width + 1;
 end;
+
+procedure DoDestroy;
+begin
+  FreeAndNil(SimbaOpenExampleForm);
+end;
+
+initialization
+  SimbaInitialization_Add(ESimbaInit.IDE_DESTROY, @DoDestroy, 'SimbaOpenExampleForm');
 
 end.
 
