@@ -1,0 +1,25 @@
+// TKDTree quickly finds which vectors are close to another vector.
+// A vector can have any length, and each one has a Tag that can be any number.
+//
+// Here the vector is a color, and the tag is the index of its name.
+var
+  Names: TStringArray;
+  Items: TKDItems;
+  Tree: TKDTree;
+begin
+  Names := ['Red', 'Green', 'Blue', 'Yellow'];
+
+  SetLength(Items, 4);
+  Items[0].Vector := [255, 0, 0];
+  Items[0].Tag := 0;
+  Items[1].Vector := [0, 255, 0];
+  Items[1].Tag := 1;
+  Items[2].Vector := [0, 0, 255];
+  Items[2].Tag := 2;
+  Items[3].Vector := [255, 255, 0];
+  Items[3].Tag := 3;
+  Tree := TKDTree.Create(Items);
+
+  WriteLn('200, 30, 10 is closest to ', Names[Tree.Nearest([200, 30, 10]).Tag]);
+  WriteLn('220, 190, 40 is closest to ', Names[Tree.Nearest([220, 190, 40]).Tag]);
+end.

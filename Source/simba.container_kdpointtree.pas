@@ -14,54 +14,71 @@ uses
   simba.base, simba.vartype_box;
 
 type
+  PKDPointNode = ^TKDPointNode;
+  TKDPointNode = record
+    Split: TPoint;
+    L, R: Integer;
+    Hidden: Boolean;
+
+    function IsLeaf: Boolean; inline;
+    // How many points are here: this node and the ones after it if a leaf, else only this one
+    function Count: Integer; inline;
+  end;
+
+  TKDPointNodeArray = array of TKDPointNode;
+
   (*
     SlackTree is a static tree for quick "spatial lookups".
     Allows quick nearest neighbour lookup, and range-query.
 
-    Note: Might still exists some bugs here.
+    Like TKDTree, but only for TPoint and faster.
+
+    A node with L = -1 is a leaf: it and the nodes after it are the points, -R of them in total.
+    The others split by X and Y in turns, and always have both L and R.
   *)
-  PNode = ^TNode;
-  TNode = record
-    Split: TPoint;
-    L,R: Integer;
-    Hidden: Boolean;
-  end;
-
-  TNodeArray = array of TNode;
-  TNodeRefArray = array of PNode;
-
   TKDPointTree = record
-  public
-    data: TNodeArray;
-    size: Integer;
   private
-    function GetItem(i:Integer): PNode; inline;
+    FData: TKDPointNodeArray;
+
+    // Moves the point that belongs in the middle there, with the lower ones before it and the higher ones after it.
+    // Equal ones can be on either side
+    class function SelectMiddle(First, Last: PPoint; Axis: Integer): PPoint; static;
+
+    function GetNode(Index: Integer): PKDPointNode;
+    function GetCount: Integer;
+    function GetItem(Index: Integer): TPoint;
+    function GetHidden(Index: Integer): Boolean;
+    procedure SetHidden(Index: Integer; Value: Boolean);
   public
     class function Create(TPA: TPointArray): TKDPointTree; static;
 
-    property items[i:Integer]: PNode read GetItem; default;
-
-    function InitBranch: Integer; inline;
     function Copy: TKDPointTree;
 
-    function IndexOf(p:TPoint): Integer;
-    function Find(p:TPoint): PNode;
+    // Index in Items, or -1
+    function IndexOf(P: TPoint): Integer;
+    // False if it is not in the tree
+    function Hide(P: TPoint): Boolean;
 
-    procedure HideNode(idx:Integer);
-    function HideNode(pt:TPoint): Boolean; overload;
+    // [-1, -1] if there is nothing
+    function Nearest(P: TPoint): TPoint;
+    // The nearest is first
+    function KNearest(P: TPoint; K: Integer): TPointArray;
+    // Same but indexes in Items
+    function KNearestIndex(P: TPoint; K: Integer): TIntegerArray;
 
-    function RawNearest(pt:TPoint; notEqual:Boolean=False): PNode;
-    function Nearest(pt:TPoint; notEqual:Boolean=False): TPoint;
+    // Everything in the box
+    function RangeQuery(B: TBox): TPointArray;
+    // Same but indexes in Items
+    function RangeQueryIndex(B: TBox): TIntegerArray;
+    // Everything within the max ellipse but not within the min one, which can be 0
+    function RangeQueryEx(Center: TPoint; XMin, YMin, XMax, YMax: Double): TPointArray;
+    // Same but indexes in Items
+    function RangeQueryExIndex(Center: TPoint; XMin, YMin, XMax, YMax: Double): TIntegerArray;
 
-    function RawKNearest(pt:TPoint; k:Integer; notEqual:Boolean=False): TNodeRefArray;
-    function KNearest(pt:TPoint; k:Integer; notEqual:Boolean=False): TPointArray;
-
-    function RawRangeQuery(B:TBox): TNodeRefArray;
-    function RangeQuery(B:TBox; hide:Boolean=False): TPointArray;
-    function RangeQueryEx(query:TPoint; xRad,yRad:Double; hide:Boolean=False): TPointArray;
-    function RangeQueryEx(query:TPoint; xmin,ymin,xmax,ymax:Double; hide:Boolean=False): TPointArray; overload;
-
-    function Clusters(RadX, RadY: Single): T2DPointArray;
+    property Count: Integer read GetCount;
+    property Data: TKDPointNodeArray read FData;
+    property Items[Index: Integer]: TPoint read GetItem;
+    property Hidden[Index: Integer]: Boolean read GetHidden write SetHidden;
   end;
 
 implementation
@@ -70,83 +87,148 @@ uses
   Math;
 
 const
-  NONE = -1;
+  LEAF_SIZE = 16; // this many points or less are not split any further
 
-// used to allow us indexing rather than x and y TPoint.
-type
-  IntInt = array [0..1] of Integer; //[0..1] represents a TPoint
-  TIntIntArray = array of IntInt;
+// Quickselect: pick a pivot, move the lower points to the front, then repeat on only the side the middle is in.
+// Faster than sorting, as the order within each side doesn't matter.
+//
+//   [9, 2, 7, 1, 5]  pivot 7: [2, 1, 5 | 9, 7]  the middle is on the left
+//   [2, 1, 5]        pivot 5: [2, 1 | 5]        5 is the middle, done
+class function TKDPointTree.SelectMiddle(First, Last: PPoint; Axis: Integer): PPoint;
+const
+  GOLDEN_RATIO = 1327217885; // 0.618.. of 2^31
 
-
-(*
-TODO:
-   There might be some optimizations in TKDTree that's not used here
-*)
-
-function SelectNth_Axis(var arr: TIntIntArray; k, start, stop: Integer; axis: Integer): TPoint;
-var
-  l, r: Integer;
-  tmp: IntInt;
-  pivot: Single;
-begin
-  while start < stop do
+  function Median(A, B, C: Integer): Integer;
   begin
-    l := start;
-    r := stop;
-    pivot := arr[(l + r) shr 1][axis];
-
-    while l <= r do
-    begin
-      while arr[l][axis] < pivot do Inc(l);
-      while arr[r][axis] > pivot do Dec(r);
-      if l <= r then
-      begin
-        tmp    := arr[l];
-        arr[l] := arr[r];
-        arr[r] := tmp;
-        Inc(l);
-        Dec(r);
-      end;
-    end;
-
-    if k <= r then      stop  := r
-    else if k >= l then start := l
-    else                break;
+    Result := Max(Min(A, B), Min(Max(A, B), C));
   end;
 
-  Result.x := arr[k][0];
-  Result.y := arr[k][1];
+  // Moves the ones below Pivot to the front, returns the first one that is not.
+  // Always swaps, because an "if" per point is guessed wrong half of the time
+  function Partition(First, Last: PPoint; Pivot: Int64; Axis: Integer): PPoint;
+  var
+    Tmp: TPoint;
+    Step: SizeInt;
+  begin
+    Result := First;
+    while (First <= Last) do
+    begin
+      Tmp := First^;
+      if (Axis = 0) then // before the swap: twice as fast
+        Step := Ord(Tmp.X < Pivot)
+      else
+        Step := Ord(Tmp.Y < Pivot);
+      First^ := Result^;
+      Result^ := Tmp;
+      Inc(Result, Step);
+      Inc(First);
+    end;
+  end;
+
+var
+  P: PPoint;
+  Pivot, Size, Step: Int64;
+begin
+  Result := First + (Last - First) shr 1;
+
+  while (First < Last) do
+  begin
+    // three points a third apart, the golden ratio picks the start so that regular shapes don't line up with them
+    Size := Last - First;
+    Step := Size div 3;
+    P := First + (((Size * GOLDEN_RATIO) and $7FFFFFFF) * Step) shr 31;
+    if (Axis = 0) then
+      Pivot := Median(P[0].X, P[Step].X, P[Step * 2].X)
+    else
+      Pivot := Median(P[0].Y, P[Step].Y, P[Step * 2].Y);
+
+    P := Partition(First, Last, Pivot, Axis);
+    if (Result < P) then
+      Last := P - 1
+    else
+    if (P > First) then
+      First := P
+    else
+    begin
+      // Pivot is the lowest, skip all of its duplicates
+      First := Partition(First, Last, Pivot + 1, Axis);
+      if (Result < First) then
+        Break;
+    end;
+  end;
 end;
 
-
-function TKDPointTree.GetItem(i:Integer): PNode;
+function TKDPointNode.IsLeaf: Boolean;
 begin
-  Result := @self.data[i];
+  Result := (L = -1);
+end;
+
+function TKDPointNode.Count: Integer;
+begin
+  if IsLeaf then
+    Result := -R
+  else
+    Result := 1;
+end;
+
+function TKDPointTree.GetNode(Index: Integer): PKDPointNode;
+begin
+  if (Index < 0) or (Index > High(FData)) then
+    SimbaException('TKDPointTree: Index %d is out of range', [Index]);
+
+  Result := @FData[Index];
+end;
+
+function TKDPointTree.GetCount: Integer;
+begin
+  Result := Length(FData);
+end;
+
+function TKDPointTree.GetItem(Index: Integer): TPoint;
+begin
+  Result := GetNode(Index)^.Split;
+end;
+
+function TKDPointTree.GetHidden(Index: Integer): Boolean;
+begin
+  Result := GetNode(Index)^.Hidden;
+end;
+
+procedure TKDPointTree.SetHidden(Index: Integer; Value: Boolean);
+begin
+  GetNode(Index)^.Hidden := Value;
 end;
 
 class function TKDPointTree.Create(TPA: TPointArray): TKDPointTree;
+var
+  Nodes: PKDPointNode;
 
-  procedure BuildTree(var node:TNode; left, right:Integer; depth:Integer=0);
+  procedure Build(Node: Integer; First, Last: PPoint; Axis: Integer);
   var
-    mid: Integer;
+    Middle: PPoint;
+    I, Count: Integer;
   begin
-    if (right - left < 0) then
-      Exit; // just nil back up..
-
-    mid := (right + left) shr 1;
-    node.split := SelectNth_Axis(TIntIntArray(TPA), mid, left, right, depth and 1);
-
-    if (mid - left > 0) then // lower half
+    Count := Last - First + 1;
+    if (Count <= LEAF_SIZE) then
     begin
-      node.L := Result.InitBranch();
-      BuildTree(Result.data[node.L], left, mid - 1, depth + 1);
+      for I := 0 to Count - 1 do
+      begin
+        Nodes[Node + I].Split := First[I];
+        Nodes[Node + I].L := -1;
+        Nodes[Node + I].R := -1;
+      end;
+      Nodes[Node].R := -Count;
+      Exit;
     end;
 
-    if (right - mid > 0) then // upper half
-    begin
-      node.R := Result.InitBranch();
-      BuildTree(Result.data[node.R], mid + 1,right, depth +1 );
-    end;
+    Middle := SelectMiddle(First, Last, Axis);
+
+    Nodes[Node].Split := Middle^;
+    Nodes[Node].L := Node + 1;
+    Nodes[Node].R := Node + 1 + (Middle - First);
+
+    Build(Nodes[Node].L, First, Middle - 1, Axis xor 1);
+    Build(Nodes[Node].R, Middle + 1, Last, Axis xor 1);
   end;
 
 begin
@@ -154,404 +236,317 @@ begin
 
   if (Length(TPA) > 0) then
   begin
-    SetLength(Result.Data, Length(TPA));
-    BuildTree(Result.Data[Result.InitBranch()], 0, High(TPA));
-  end;
-end;
+    TPA := System.Copy(TPA);
 
-function TKDPointTree.InitBranch: Integer;
-begin
-  Result := self.size;
-  with self.data[result] do
-  begin
-    L := -1;
-    R := -1;
-    hidden := False;
+    SetLength(Result.FData, Length(TPA));
+    Nodes := @Result.FData[0];
+    Build(0, @TPA[0], @TPA[High(TPA)], 0);
   end;
-  Inc(self.size);
 end;
 
 function TKDPointTree.Copy: TKDPointTree;
 begin
-  Result.Data := System.Copy(Data);
-  Result.Size := Size;
+  Result.FData := System.Copy(FData);
 end;
 
-function TKDPointTree.IndexOf(p:TPoint): Integer;
-  function __find(idx:Integer; depth:Integer=0): Integer;
+function TKDPointTree.IndexOf(P: TPoint): Integer;
+
+  function Find(Node, Axis: Integer): Integer;
   var
-    s:Integer;
-    this:PNode;
+    I: Integer;
+    Delta: Int64;
   begin
-    this := Self[idx];
-    if (this^.split = p) then
-      Exit(idx);
+    for I := Node to Node + FData[Node].Count - 1 do
+      if (FData[I].Split = P) then
+        Exit(I);
 
-    Result := NONE;
-    if (depth and 1 = 0) then
-      s := Sign(this^.split.x - p.x)
+    Result := -1;
+    if FData[Node].IsLeaf then
+      Exit;
+
+    if (Axis = 0) then
+      Delta := Int64(P.X) - FData[Node].Split.X
     else
-      s := Sign(this^.split.y - p.y);
+      Delta := Int64(P.Y) - FData[Node].Split.Y;
 
-    case s of
-       1: if this^.L <> NONE then Exit(__find(this^.L, depth+1));
-      -1: if this^.R <> NONE then Exit(__find(this^.R, depth+1));
-       0: begin
-            if this^.R <> NONE then Result := __find(this^.R, depth+1);
-            if (Result = NONE) and (this^.L <> NONE) then Result := __find(this^.L, depth+1);
-            Exit();
-          end;
-    end;
-  end;
-begin
-  Result := __find(0,0);
-end;
-
-function TKDPointTree.Find(p:TPoint): PNode;
-var i:Integer;
-begin
-  Result := nil;
-  i := Self.IndexOf(p);
-  if i <> NONE then Result := @self.data[i];
-end;
-
-procedure TKDPointTree.HideNode(idx:Integer);
-begin
-  Self[idx]^.hidden := True;
-end;
-
-function TKDPointTree.HideNode(pt:TPoint): Boolean; overload;
-var idx:Integer;
-begin
-  idx := self.IndexOf(pt);
-  Result := idx <> NONE;
-  if result then
-    self.data[idx].hidden := True;
-end;
-
-function TKDPointTree.RawNearest(pt:TPoint; notEqual:Boolean=False): PNode;
-var
-  resDist:Int64;
-  resNode:PNode;
-  procedure __nearest(node:Integer; depth:UInt8=0);
-  var
-    dist: Int64;
-    test,delta:Integer;
-    this:PNode;
-  begin
-    this := @self.data[node];
-
-    if depth and 1 = 0 then
-      delta := this^.split.x - pt.x
-    else
-      delta := this^.split.y - pt.y;
-
-    if not this^.hidden then
-    begin
-      dist := Sqr(Int64(this^.split.x - pt.x)) + Sqr(Int64(this^.split.y - pt.y));
-      if (dist < resDist) and not((dist = 0) and notEqual) then
-      begin
-        resDist := dist;
-        resNode := this;
-      end;
-      if resDist = 0 then Exit();
-    end;
-
-    if delta > 0 then test := this^.l else test := this^.r;
-    if (test <> NONE) then
-      __nearest(test, depth+1);
-
-    if (Sqr(Int64(delta)) >= resDist) then Exit();
-
-    if delta > 0 then test := this^.r else test := this^.l;
-    if (test <> NONE) then
-      __nearest(test, depth+1);
+    // if equal it can be on either side
+    if (Delta <= 0) then
+      Result := Find(FData[Node].L, Axis xor 1);
+    if (Delta >= 0) and (Result = -1) then
+      Result := Find(FData[Node].R, Axis xor 1);
   end;
 
 begin
-  resDist := High(Int64);
-  resNode := nil;
-  __nearest(0);
-  Result := resNode;
-end;
-
-
-function TKDPointTree.Nearest(pt:TPoint; notEqual:Boolean=False): TPoint;
-var tmp:PNode;
-begin
-  tmp := self.RawNearest(pt, notEqual);
-  if tmp <> nil then
-    Result := tmp^.split
+  if (Length(FData) > 0) then
+    Result := Find(0, 0)
   else
-    Result := Point(-1,-1);
+    Result := -1;
 end;
 
-
-function TKDPointTree.RawKNearest(pt:TPoint; k:Integer; notEqual:Boolean=False): TNodeRefArray;
-var i,c:Integer;
-begin
-  SetLength(Result, k);
-  c := 0;
-  while c < k do
-  begin
-     Result[c] := self.RawNearest(pt, notEqual);
-     if Result[c] = nil then break;
-     Result[c]^.hidden := True;
-     inc(c);
-  end;
-
-  for i:=0 to c-1 do Result[i]^.hidden := False;
-  SetLength(Result, c);
-end;
-
-
-function TKDPointTree.KNearest(pt:TPoint; k:Integer; notEqual:Boolean=False): TPointArray;
+function TKDPointTree.Hide(P: TPoint): Boolean;
 var
-  arr:TNodeRefArray;
-  i:Integer;
+  Index: Integer;
 begin
-  arr := RawKNearest(pt,k,notEqual);
-  SetLength(result, Length(arr));
-  for i:=0 to High(arr) do result[i] := arr[i]^.split;
+  Index := IndexOf(P);
+  Result := (Index <> -1);
+  if Result then
+    FData[Index].Hidden := True;
 end;
 
-
-function TKDPointTree.RawRangeQuery(B:TBox): TNodeRefArray;
+function TKDPointTree.Nearest(P: TPoint): TPoint;
 var
-  res_len, res_count: Integer;
-  procedure __query(node:Integer; var res:TNodeRefArray; depth:Integer=0);
+  Best: PKDPointNode;
+  BestDist: Int64;
+
+  procedure Search(Node: PKDPointNode; Axis: Integer);
   var
-    goright, goleft:Boolean;
-    this: PNode;
+    I: Integer;
+    Dist, Delta: Int64;
   begin
-    goleft  := False;
-    goright := False;
-    this := @self.data[node];
-    if depth and 1 = 0 then begin
-      goleft  := B.x1 <= this^.split.x;
-      goright := B.x2 >= this^.split.x;
-    end else begin
-      goleft  := B.y1 <= this^.split.y;
-      goright := B.y2 >= this^.split.y;
-    end;
-
-    if (not this^.hidden) and
-       (B.x1 <= this^.split.x) and (B.x2 >= this^.split.x) and
-       (B.y1 <= this^.split.y) and (B.y2 >= this^.split.y) then
-    begin
-      res[res_count] := this;
-      inc(res_count);
-
-      if res_count = res_len then
+    for I := 0 to Node^.Count - 1 do
+      if (not Node[I].Hidden) then
       begin
-        res_len := res_len*2;
-        Setlength(res, res_len);
+        Dist := Sqr(Int64(Node[I].Split.X) - P.X) + Sqr(Int64(Node[I].Split.Y) - P.Y);
+        if (Dist < BestDist) then
+        begin
+          BestDist := Dist;
+          Best := @Node[I];
+        end;
       end;
-    end;
 
-    if goleft and (this^.l <> NONE) then
-      __query(this^.l, res, depth+1);
+    if Node^.IsLeaf or (BestDist = 0) then
+      Exit;
 
-    if goright and (this^.r <> NONE) then
-      __query(this^.r, res, depth+1);
-  end;
-begin
-  res_len := 1024;
-  res_count := 0;
-  SetLength(result, res_len);
-  __query(0, result);
-  SetLength(result, res_count);
-end;
+    // the side which P is on first, then the other one if it can have something closer
+    if (Axis = 0) then
+      Delta := Int64(Node^.Split.X) - P.X
+    else
+      Delta := Int64(Node^.Split.Y) - P.Y;
 
-
-function TKDPointTree.RangeQuery(B:TBox; hide:Boolean=False): TPointArray;
-var
-  nodes:TNodeRefArray;
-  i:Integer;
-begin
-  nodes := self.RawRangeQuery(B);
-  SetLength(Result, length(nodes));
-  for i:=0 to High(nodes) do
-  begin
-    Result[i] := Nodes[i]^.Split;
-    if hide then
-      Nodes[i]^.Hidden := True;
-  end;
-end;
-
-
-function TKDPointTree.RangeQueryEx(query: TPoint; xRad, yRad: Double; hide: Boolean): TPointArray;
-var
-  i,c:Integer;
-  nodes:TNodeRefArray;
-  sqx,sqy,xxyy:Single;
-  pt:TPoint;
-begin
-  nodes := self.RawRangeQuery(
-    TBox.Create(query.x-Trunc(xrad), query.y-Trunc(yrad), query.x+Ceil(xrad), query.y+Ceil(yrad))
-  );
-  sqx := Sqr(xrad);
-  sqy := Sqr(yrad);
-  SetLength(Result, length(nodes));
-  c := 0;
-  if xrad <> yrad then
-  begin
-    xxyy := SqX*SqY;
-    for i:=0 to High(nodes) do
+    if (Delta > 0) then
     begin
-      pt := Nodes[i]^.split;
-      if Sqr(Double(pt.X-query.x)) * SqY + Sqr(Double(pt.Y-query.y)) * SqX <= xxyy then
-      begin
-        Result[c] := pt;
-        Inc(c);
-        if hide then Nodes[i]^.hidden := True;
-      end;
-    end;
-  end else
-    for i:=0 to High(nodes) do
+      Search(@FData[Node^.L], Axis xor 1);
+      if (Sqr(Delta) < BestDist) then
+        Search(@FData[Node^.R], Axis xor 1);
+    end else
     begin
-      pt := Nodes[i]^.split;
-      if Sqr(Double(pt.x-query.x)) + Sqr(Double(pt.y-query.y)) <= SqX then
-      begin
-        Result[c] := pt;
-        Inc(c);
-        if hide then Nodes[i]^.hidden := True;
-      end;
+      Search(@FData[Node^.R], Axis xor 1);
+      if (Sqr(Delta) < BestDist) then
+        Search(@FData[Node^.L], Axis xor 1);
     end;
-  SetLength(Result, c);
-end;
+  end;
 
-
-function TKDPointTree.RangeQueryEx(query:TPoint; xmin,ymin,xmax,ymax:Double; hide:Boolean=False): TPointArray; overload;
-var
-  i,c:Integer;
-  nodes:TNodeRefArray;
-  hisqx,hisqy,hixxyy,losqx,losqy,loxxyy:Single;
-  pt:TPoint;
 begin
-  nodes := self.RawRangeQuery(
-    TBox.Create(query.x-Trunc(xmax), query.y-Trunc(ymax), query.x+Ceil(xmax), query.y+Ceil(ymax))
-  );
+  Best := nil;
+  BestDist := High(Int64);
+  if (Length(FData) > 0) then
+    Search(@FData[0], 0);
 
-  SetLength(Result, length(nodes));
-  c := 0;
-
-  hisqx := Sqr(xmax);
-  hisqy := Sqr(ymax);
-  hixxyy := hisqx*hisqy;
-
-  losqx := Sqr(xmin);
-  losqy := Sqr(ymin);
-  loxxyy := losqx*losqy;
-
-  for i:=0 to High(nodes) do
-  begin
-    pt := Nodes[i]^.split;
-    if (Sqr(Double(pt.X-query.x)) * hisqy + Sqr(Double(pt.Y-query.y)) * hisqx <= hixxyy) and
-       (Sqr(Double(pt.X-query.x)) * losqy + Sqr(Double(pt.Y-query.y)) * losqx >= loxxyy) then
-    begin
-      Result[c] := pt;
-      Inc(c);
-      if hide then Nodes[i]^.hidden := True;
-    end;
-  end;
-  SetLength(Result, c);
+  if (Best = nil) then
+    Result := Point(-1, -1)
+  else
+    Result := Best^.Split;
 end;
 
-
-function TKDPointTree.Clusters(RadX, RadY: Single): T2DPointArray;
+function TKDPointTree.KNearest(P: TPoint; K: Integer): TPointArray;
 var
-  ResCount, qCount: Integer;
-  Radii: array[0..1] of Single;
-  Queue: array of PNode;
-  sqrx,sqry,sqrxy: Single;
+  Indexes: TIntegerArray;
+  I: Integer;
+begin
+  Indexes := KNearestIndex(P, K);
 
-  (*
-    If Fits = (Abs(p.x-c.x) <= RadX) and (Abs(p.y-c.y) <= RadY);
-    Then this is equal to ClusterEx
+  SetLength(Result, Length(Indexes));
+  for I := 0 to High(Indexes) do
+    Result[I] := FData[Indexes[I]].Split;
+end;
 
-    Further more if RadX, and RadY are integers like in ClusterEx, once the tree
-    is built, this is faster than ClusterTPA. Even as is, it's very competitive.
-  *)
-  function Fits(const p,c: TPoint): Boolean; inline;
-  begin
-    Result := (Sqr(Double(p.x-c.x))*sqry)+(Sqr(Double(p.y-c.y))*sqrx) <= sqrxy;
-  end;
+function TKDPointTree.KNearestIndex(P: TPoint; K: Integer): TIntegerArray;
+var
+  Dists: TInt64Array; // of what is in Result
+  Found: Integer;
+  Limit: Int64; // distance of the furthest one once there are K
 
-  procedure Cluster(const Test: TPoint; var Result: TPointArray; const This: PNode; const Depth:Integer=0);
+  // Keeps the nearest first. If there are K already the furthest one drops off.
+  procedure Add(Index: Integer; Dist: Int64);
   var
-    goright:Boolean = False;
-    goleft: Boolean = False;
-    split: Byte;
+    I: Integer;
   begin
-    // Early exit if this node and its subtree are fully explored
-    if Byte(this^.Hidden) = 2 then Exit;
+    if (Found < K) then
+      Inc(Found);
 
-    split := depth and 1;
-
-    goleft  := IntInt(test)[split] - Radii[split] <= IntInt(This^.Split)[split];
-    goright := IntInt(test)[split] + Radii[split] >= IntInt(This^.Split)[split];
-
-    if (not This^.Hidden) and ((goleft=goright)=True) and Fits(Test, This^.Split) then
+    I := Found - 1;
+    while (I > 0) and (Dists[I - 1] > Dist) do
     begin
-      if ResCount = Length(Result) then Setlength(Result, ResCount*2);
-      Result[ResCount] := this^.split;
-      Inc(ResCount);
-
-      Byte(This^.Hidden) := 1;
-
-      Inc(qCount);
-      Queue[qCount] := this;
+      Dists[I] := Dists[I - 1];
+      Result[I] := Result[I - 1];
+      Dec(I);
     end;
+    Dists[I] := Dist;
+    Result[I] := Index;
 
-    if goleft  and (this^.l <> -1) then Cluster(Test, Result, @self.data[this^.l], depth+1);
-    if goright and (this^.r <> -1) then Cluster(Test, Result, @self.data[this^.r], depth+1);
-
-    // Chop off branches completely visted! Avoids O(n^2) worst case
-    if (this^.Hidden) and
-       (((this^.l = -1) and (this^.r = -1)) or
-        ((this^.l = -1) and (Byte(self.data[this^.r].hidden) = 2)) or
-        ((this^.r = -1) and (Byte(self.data[this^.l].hidden) = 2)) or
-        ((Byte(self.data[this^.l].Hidden) = 2) and (Byte(self.data[this^.r].hidden) = 2)))
-    then
-      Byte(this^.Hidden) := 2;
+    if (Found = K) then
+      Limit := Dists[K - 1];
   end;
 
-var
-  i,j:Integer;
+  procedure Search(Index, Axis: Integer);
+  var
+    Node: PKDPointNode;
+    I: Integer;
+    Dist, Delta: Int64;
+  begin
+    Node := @FData[Index];
+    for I := 0 to Node^.Count - 1 do
+      if (not Node[I].Hidden) then
+      begin
+        Dist := Sqr(Int64(Node[I].Split.X) - P.X) + Sqr(Int64(Node[I].Split.Y) - P.Y);
+        if (Dist < Limit) then
+          Add(Index + I, Dist);
+      end;
+
+    if Node^.IsLeaf then
+      Exit;
+
+    // the side which P is on first, then the other one if it can have something closer
+    if (Axis = 0) then
+      Delta := Int64(Node^.Split.X) - P.X
+    else
+      Delta := Int64(Node^.Split.Y) - P.Y;
+
+    if (Delta > 0) then
+    begin
+      Search(Node^.L, Axis xor 1);
+      if (Sqr(Delta) < Limit) then
+        Search(Node^.R, Axis xor 1);
+    end else
+    begin
+      Search(Node^.R, Axis xor 1);
+      if (Sqr(Delta) < Limit) then
+        Search(Node^.L, Axis xor 1);
+    end;
+  end;
+
 begin
-  sqrx := Sqr(RadX);
-  sqry := Sqr(RadY);
-  radii[0] := RadX;
-  radii[1] := RadY;
-  sqrxy := sqrx*sqry;
+  Result := [];
+  K := Min(K, Length(FData));
+  if (K < 1) then
+    Exit;
 
-  SetLength(queue, Length(self.Data));
+  SetLength(Result, K);
+  SetLength(Dists, K);
+  Found := 0;
+  Limit := High(Int64);
+  Search(0, 0);
+  SetLength(Result, Found);
+end;
 
-  j := 0;
-  for i:=0 to High(self.Data) do
+function TKDPointTree.RangeQuery(B: TBox): TPointArray;
+var
+  Indexes: TIntegerArray;
+  I: Integer;
+begin
+  Indexes := RangeQueryIndex(B);
+
+  SetLength(Result, Length(Indexes));
+  for I := 0 to High(Indexes) do
+    Result[I] := FData[Indexes[I]].Split;
+end;
+
+function TKDPointTree.RangeQueryIndex(B: TBox): TIntegerArray;
+var
+  Found: Integer;
+
+  procedure Search(Index, Axis: Integer);
+  var
+    Node: PKDPointNode;
+    I: Integer;
   begin
-    if self.Data[i].Hidden then
-      continue;
+    Node := @FData[Index];
+    for I := 0 to Node^.Count - 1 do
+      if (not Node[I].Hidden) and
+         (Node[I].Split.X >= B.X1) and (Node[I].Split.X <= B.X2) and
+         (Node[I].Split.Y >= B.Y1) and (Node[I].Split.Y <= B.Y2) then
+      begin
+        if (Found = Length(Result)) then
+          SetLength(Result, Found * 2);
+        Result[Found] := Index + I;
+        Inc(Found);
+      end;
 
-    SetLength(Result, j+1);
-    rescount := 0;
-    SetLength(Result[j], 8);
+    if Node^.IsLeaf then
+      Exit;
 
-    qcount := 0;
-    queue[0] := @Self.Data[i];
-    while qcount >= 0 do
+    if (Axis = 0) then
     begin
-      Dec(qcount);
-      Cluster(queue[qcount+1]^.Split, Result[j], @Self.Data[0]);
+      if (B.X1 <= Node^.Split.X) then
+        Search(Node^.L, 1);
+      if (B.X2 >= Node^.Split.X) then
+        Search(Node^.R, 1);
+    end else
+    begin
+      if (B.Y1 <= Node^.Split.Y) then
+        Search(Node^.L, 0);
+      if (B.Y2 >= Node^.Split.Y) then
+        Search(Node^.R, 0);
     end;
-    SetLength(Result[j], resCount);
-    Inc(j);
   end;
 
-  for i:=0 to High(Self.Data) do
-    self.data[i].Hidden := False;
+begin
+  Result := [];
+  if (Length(FData) = 0) then
+    Exit;
+
+  SetLength(Result, 64);
+  Found := 0;
+  Search(0, 0);
+  SetLength(Result, Found);
+end;
+
+function TKDPointTree.RangeQueryEx(Center: TPoint; XMin, YMin, XMax, YMax: Double): TPointArray;
+var
+  Indexes: TIntegerArray;
+  I: Integer;
+begin
+  Indexes := RangeQueryExIndex(Center, XMin, YMin, XMax, YMax);
+
+  SetLength(Result, Length(Indexes));
+  for I := 0 to High(Indexes) do
+    Result[I] := FData[Indexes[I]].Split;
+end;
+
+function TKDPointTree.RangeQueryExIndex(Center: TPoint; XMin, YMin, XMax, YMax: Double): TIntegerArray;
+var
+  I, Found: Integer;
+  MinX, MinY, MaxX, MaxY: Double; // squared
+  X, Y, MinXY, MaxXY: Double;
+begin
+  Result := RangeQueryIndex(
+    TBox.Create(
+      Max(Center.X - Trunc(XMax), Low(Integer)), Max(Center.Y - Trunc(YMax), Low(Integer)),
+      Min(Center.X + Trunc(XMax), High(Integer)), Min(Center.Y + Trunc(YMax), High(Integer))
+    )
+  );
+  Found := 0;
+
+  MinX := Sqr(XMin);
+  MinY := Sqr(YMin);
+  MaxX := Sqr(XMax);
+  MaxY := Sqr(YMax);
+  // not exactly, so rounding doesn't lose what is right on the edge
+  MinXY := MinX * MinY * 0.999999999999;
+  MaxXY := MaxX * MaxY * 1.000000000001;
+
+  for I := 0 to High(Result) do
+  begin
+    X := Sqr(Double(FData[Result[I]].Split.X) - Center.X);
+    Y := Sqr(Double(FData[Result[I]].Split.Y) - Center.Y);
+    if (X * MaxY + Y * MaxX <= MaxXY) and (X * MinY + Y * MinX >= MinXY) then
+    begin
+      Result[Found] := Result[I];
+      Inc(Found);
+    end;
+  end;
+
+  SetLength(Result, Found);
 end;
 
 end.
-

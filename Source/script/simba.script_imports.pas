@@ -106,8 +106,8 @@ begin
   ImportProcess(Script);
   ImportTarget(Script);
   ImportMath(Script);
-  ImportKDPointTree(Script);
   ImportKDTree(Script);
+  ImportKDPointTree(Script);
   ImportString(Script);
   ImportRandom(Script);
   ImportDebugImage(Script);

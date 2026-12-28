@@ -17,7 +17,7 @@
         <TextDesc Value=""/>
       </XPManifest>
       <Icon Value="0"/>
-      <Resources Count="233">
+      <Resources Count="235">
         <Resource_0 FileName="..\Images\tick.png" Type="RCDATA" ResourceName="TICK"/>
         <Resource_1 FileName="..\Images\tick_150.png" Type="RCDATA" ResourceName="TICK_150"/>
         <Resource_2 FileName="..\Images\tick_200.png" Type="RCDATA" ResourceName="TICK_200"/>
@@ -251,6 +251,8 @@
         <Resource_230 FileName="..\Images\goto_line.png" Type="RCDATA" ResourceName="GOTO_LINE"/>
         <Resource_231 FileName="..\Images\goto_line_150.png" Type="RCDATA" ResourceName="GOTO_LINE_150"/>
         <Resource_232 FileName="..\Images\goto_line_200.png" Type="RCDATA" ResourceName="GOTO_LINE_200"/>
+        <Resource_233 FileName="..\Examples\kdtree.simba" Type="RCDATA" ResourceName="EXAMPLE_KDTREE"/>
+        <Resource_234 FileName="..\Examples\kdpointtree.simba" Type="RCDATA" ResourceName="EXAMPLE_KDPOINTTREE"/>
       </Resources>
     </General>
     <VersionInfo>

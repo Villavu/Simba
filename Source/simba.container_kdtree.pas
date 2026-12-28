@@ -11,22 +11,19 @@ unit simba.container_kdtree;
 interface
 
 uses
-  Classes, SysUtils,
+  Classes, SysUtils, Math,
   simba.base;
 
-const
-  NONE = -1;
-
 type
-  (*
-    KDTree is a static tree for quick "spatial lookups" that also contains `ref` per item added 
-    which means it can be used for simple classifcation for example.
-  *)
-  ETreeSetting = (tsNotEqual, tsHideResult, tsRefSensitive, tsIgnoreHidden);
-  TTreeSettings = set of ETreeSetting;
+  EKDTreeOption = (
+    SkipEqual,     // leave out what is equal to the searched vector. Does nothing in RangeQuery
+    IncludeHidden, // return hidden ones too
+    HideFound      // hide what is returned
+  );
+  EKDTreeOptions = set of EKDTreeOption;
 
   TKDItem = record
-    Ref: Integer;
+    Tag: Integer;
     Vector: TSingleArray;
   end;
 
@@ -41,845 +38,826 @@ type
   end;
 
   TKDNodeArray = array of TKDNode;
-  TKDNodeRefArray = array of PKDNode;
 
+  (*
+    KDTree is a static tree for quick "spatial lookups" that also contains `Tag` per item added
+    which means it can be used for simple classifcation for example.
+
+    Each level splits by the next dimension. L or R is -1 if there is nothing on that side.
+  *)
+  PKDTree = ^TKDTree;
   TKDTree = record
-    Dimensions: Integer;
-    Data: TKDNodeArray;
-    Size: Integer;
+  private
+    FDimensions: Integer;
+    FData: TKDNodeArray;
 
-    class function Create(const AData: TKDItems): TKDTree; static; overload;
-    class function Create(const FileName: string): TKDTree; static; overload;
-    function SaveToFile(FileName: string): Boolean;
+    // Moves the item that belongs in the middle there, with the lower ones before it and the higher ones after it.
+    // No two items can be equal
+    class function SelectMiddle(First, Last: PInt64): PInt64; static;
 
-    function RefArray(): TKDNodeRefArray;
-    function GetItem(i:Integer): PKDNode;
-    function InitBranch(): Integer; inline;
-    function Copy(): TKDTree;
-    function SqDistance(A, B: TSingleArray; Limit: Single = High(UInt32)): Single; inline;
+    function GetNode(Index: Integer): PKDNode;
+    function GetCount: Integer;
+    function GetItem(Index: Integer): TKDItem;
+    function GetHidden(Index: Integer): Boolean;
+    procedure SetHidden(Index: Integer; Value: Boolean);
+  public
+    class function Create(const AData: TKDItems): TKDTree; static;
+
+    procedure Load(FileName: String);
+    function Save(FileName: String): Boolean;
+    function Copy: TKDTree;
+
+    // Index in Items, or -1
     function IndexOf(const Value: TSingleArray): Integer;
-    function KNearest(Vector: TSingleArray; K: Integer; Setting: TTreeSettings=[]; WorkingRef:Int32=NONE): TKDItems;
-    function KNearestIndex(Vector: TSingleArray; K: Integer; Setting: TTreeSettings=[]; WorkingRef:Int32=NONE): TIntegerArray;
-    function RangeQuery(Low, High: TSingleArray; Setting: TTreeSettings = []; WorkingRef: Integer = NONE): TKDItems;
-    function RangeQueryEx(Center: TSingleArray; Radii: TSingleArray; Setting: TTreeSettings = []; WorkingRef: Integer = NONE): TKDItems;
-    function KNearestClassify(Vector: TSingleArray; K: Integer): Integer;
-    function WeightedKNearestClassify(Vector: TSingleArray; K: Integer): Integer;
-    function Clusters(Radii: TSingleArray): T2DKDItems;
-  end;
+    // False if it is not in the tree
+    function Hide(const Value: TSingleArray): Boolean;
 
-  PKDTree = ^TKDTree; 
-  
+    // Tag: only return items with this Tag, or -1 for any
+
+    // An empty Vector with a Tag of -1 if there is nothing
+    function Nearest(Vector: TSingleArray): TKDItem; overload;
+    function Nearest(Vector: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TKDItem; overload;
+    // The nearest is first
+    function KNearest(Vector: TSingleArray; K: Integer): TKDItems; overload;
+    function KNearest(Vector: TSingleArray; K: Integer; Options: EKDTreeOptions; Tag: Integer): TKDItems; overload;
+    // Same but indexes in Items
+    function KNearestIndex(Vector: TSingleArray; K: Integer): TIntegerArray; overload;
+    function KNearestIndex(Vector: TSingleArray; K: Integer; Options: EKDTreeOptions; Tag: Integer): TIntegerArray; overload;
+    // The most common Tag of the K nearest, or -1 if there are none. Every Tag must be 0 or higher.
+    // Closer ones count more if Weighted.
+    function KNearestClassify(Vector: TSingleArray; K: Integer; Weighted: Boolean = False): Integer;
+
+    // Everything with all values within Low and High
+    function RangeQuery(Low, High: TSingleArray): TKDItems; overload;
+    function RangeQuery(Low, High: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TKDItems; overload;
+    // Same but indexes in Items
+    function RangeQueryIndex(Low, High: TSingleArray): TIntegerArray; overload;
+    function RangeQueryIndex(Low, High: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TIntegerArray; overload;
+    // Everything within the max ellipsoid but not within the min one, which can be 0
+    function RangeQueryEx(Center, MinRadii, MaxRadii: TSingleArray): TKDItems; overload;
+    function RangeQueryEx(Center, MinRadii, MaxRadii: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TKDItems; overload;
+
+    // Groups of items with the same Tag that are within Radii of each other
+    function Clusters(Radii: TSingleArray): T2DKDItems;
+
+    property Dimensions: Integer read FDimensions;
+    property Count: Integer read GetCount;
+    property Data: TKDNodeArray read FData;
+    property Items[Index: Integer]: TKDItem read GetItem;
+    property Hidden[Index: Integer]: Boolean read GetHidden write SetHidden;
+  end;
 
 implementation
 
 uses
-  simba.fs;
+  simba.container_heaparray, simba.fs;
 
-(*
-  Quick select for the KDTree build process
-*)
-function QuickSelectOnAxis(var Arr:TKDItems; k, Start, Stop: Integer; Axis: Integer): TKDItem;
-var
-  l, r: Integer;
-  tmp: TKDItem;
-  pivot: Single;
-begin
-  while Start < Stop do
+// Quickselect: pick a pivot, move the lower items to the front, then repeat on only the side the middle is in.
+// Faster than sorting, as the order within each side doesn't matter.
+//
+//   [9, 2, 7, 1, 5]  pivot 7: [2, 1, 5 | 9, 7]  the middle is on the left
+//   [2, 1, 5]        pivot 5: [2, 1 | 5]        5 is the middle, done
+class function TKDTree.SelectMiddle(First, Last: PInt64): PInt64;
+const
+  GOLDEN_RATIO = 1327217885; // 0.618.. of 2^31
+
+  function Median(A, B, C: Int64): Int64;
   begin
-    l := Start;
-    r := Stop;
-    pivot := Arr[(l + r) shr 1].Vector[axis];
+    Result := Max(Min(A, B), Min(Max(A, B), C));
+  end;
 
-    while l <= r do
+  // Moves the ones below Pivot to the front, returns the first one that is not.
+  // Always swaps, because an "if" per item is guessed wrong half of the time
+  function Partition(First, Last: PInt64; Pivot: Int64): PInt64;
+  var
+    Tmp: Int64;
+    Step: SizeInt;
+  begin
+    Result := First;
+    while (First <= Last) do
     begin
-      while Arr[l].Vector[Axis] < pivot do Inc(l);
-      while Arr[r].Vector[Axis] > pivot do Dec(r);
-      if l <= r then
-      begin
-        tmp    := Arr[l];
-        Arr[l] := Arr[r];
-        Arr[r] := tmp;
-        Inc(l);
-        Dec(r);
-      end;
+      Tmp := First^;
+      Step := Ord(Tmp < Pivot); // before the swap: twice as fast
+      First^ := Result^;
+      Result^ := Tmp;
+      Inc(Result, Step);
+      Inc(First);
     end;
-
-    if      k <= r then Stop  := r
-    else if k >= l then Start := l
-    else                break;
   end;
 
-  Result := Arr[k];
-end;
-
-
-function TKDTree.RefArray(): TKDNodeRefArray;
 var
-  i:Integer;
+  P: PInt64;
+  Pivot, Size, Step: Int64;
 begin
-  SetLength(Result, Length(self.data));
-  for i:=0 to High(self.data) do Result[i] := @self.data[i];
-end;
+  Result := First + (Last - First) shr 1;
 
-
-function TKDTree.GetItem(i:Integer): PKDNode;
-begin
-  Result := @self.data[i];
-end;
-
-
-function TKDTree.InitBranch: Integer;
-begin
-  Result := self.size;
-  with self.data[result] do
+  while (First < Last) do
   begin
-    L := -1;
-    R := -1;
-    Hidden := False;
+    // three items a third apart, the golden ratio picks the start so that regular data doesn't line up with them
+    Size := Last - First;
+    Step := Size div 3;
+    P := First + (((Size * GOLDEN_RATIO) and $7FFFFFFF) * Step) shr 31;
+    Pivot := Median(P[0], P[Step], P[Step * 2]);
+
+    P := Partition(First, Last, Pivot);
+    if (Result < P) then
+      Last := P - 1
+    else
+    if (P > First) then
+      First := P
+    else
+    begin
+      // Pivot is the lowest, move it to the front
+      First := Partition(First, Last, Pivot + 1);
+      if (Result < First) then
+        Break;
+    end;
   end;
-  Inc(self.size);
 end;
 
-
-function TKDTree.Copy: TKDTree;
+// Can Node be returned?
+function Matches(const Node: TKDNode; Options: EKDTreeOptions; Tag: Integer): Boolean; inline;
 begin
-  Result.Data       := System.Copy(Self.Data);
-  Result.Dimensions := Self.Dimensions;
-  Result.Size       := Self.Size;
+  Result := ((not Node.Hidden) or (IncludeHidden in Options)) and
+            ((Tag = -1) or (Node.Split.Tag = Tag));
 end;
 
-
-function TKDTree.SqDistance(A, B: TSingleArray; Limit: Single = High(UInt32)): Single;
-var i: Integer;
+// Stops early once past Limit
+function SqDistance(const A, B: TSingleArray; Limit: Single = MaxSingle): Single; inline;
+var
+  I: Integer;
 begin
   Result := 0;
-  for i:=0 to High(a) do
+  for I := 0 to High(A) do
   begin
-    Result += Sqr(a[i]-b[i]);
-    if Result > Limit then Exit;
+    Result += Sqr(A[I] - B[I]);
+    if (Result > Limit) then
+      Exit;
   end;
+end;
+
+function RadiiWeights(const Radii: TSingleArray): TDoubleArray;
+var
+  I: Integer;
+begin
+  SetLength(Result, Length(Radii));
+  for I := 0 to High(Radii) do
+    if (Radii[I] = 0) then
+      Result[I] := 1e100 // only an equal value fits
+    else
+      Result[I] := 1 / Sqr(Double(Radii[I]));
+end;
+
+const
+  // not exactly 1, so rounding doesn't lose what is right on the edge
+  MAX_EDGE: Double = 1.000001;
+  MIN_EDGE: Double = 0.999999;
+
+function WithinRadii(const A, B: TSingleArray; const Weights: TDoubleArray; Edge: Double): Boolean;
+var
+  I: Integer;
+  Dist: Double;
+begin
+  Dist := 0;
+  for I := 0 to High(A) do
+  begin
+    Dist += Sqr(A[I] - B[I]) * Weights[I];
+    if (Dist > Edge) then
+      Exit(False);
+  end;
+
+  Result := True;
+end;
+
+// The Tag with the highest total weight, the lowest of them if equal
+function HeaviestTag(const Items: TKDItems; const Weights: TSingleArray): Integer;
+var
+  Totals: TSingleArray;
+  I: Integer;
+begin
+  Totals := [];
+  for I := 0 to High(Items) do
+  begin
+    if (Items[I].Tag > High(Totals)) then
+      SetLength(Totals, Items[I].Tag + 1);
+    Totals[Items[I].Tag] += Weights[I];
+  end;
+
+  Result := -1;
+  for I := 0 to High(Totals) do
+    if (Totals[I] > 0) and ((Result = -1) or (Totals[I] > Totals[Result])) then
+      Result := I;
+end;
+
+function TKDTree.GetNode(Index: Integer): PKDNode;
+begin
+  if (Index < 0) or (Index > High(FData)) then
+    SimbaException('TKDTree: Index %d is out of range', [Index]);
+
+  Result := @FData[Index];
+end;
+
+function TKDTree.GetCount: Integer;
+begin
+  Result := Length(FData);
+end;
+
+function TKDTree.GetItem(Index: Integer): TKDItem;
+begin
+  Result := GetNode(Index)^.Split;
+end;
+
+function TKDTree.GetHidden(Index: Integer): Boolean;
+begin
+  Result := GetNode(Index)^.Hidden;
+end;
+
+procedure TKDTree.SetHidden(Index: Integer; Value: Boolean);
+begin
+  GetNode(Index)^.Hidden := Value;
 end;
 
 class function TKDTree.Create(const AData: TKDItems): TKDTree;
 var
-  Sortable: TKDItems;
+  Nodes: PKDNode;
+  Dims: Integer;
 
-  procedure BuildTree(var Node: TKDNode; Left, Right:Integer; Depth:Integer=0);
+  // An item is its index in AData, with its value on the axis above it as an integer that sorts the same way
+  procedure SetValues(First, Last: PInt64; Axis: Integer);
   var
-    Mid: Integer;
+    Value: Int32;
   begin
-    if (Right-Left < 0) then Exit();     // just nil back up..
-
-    Mid := (Right + left) shr 1;
-    Node.Split := QuickSelectOnAxis(Sortable, Mid, Left, Right, depth mod Result.Dimensions);
-
-    if Mid-left > 0 then begin           //lower half
-      Node.L := Result.InitBranch();
-      BuildTree(Result.Data[Node.L], left,mid-1, depth+1);
-    end;
-
-    if Right-Mid > 0 then begin          //upper half
-      Node.R := Result.InitBranch();
-      BuildTree(Result.Data[Node.R], mid+1,right, depth+1);
+    while (First <= Last) do
+    begin
+      Value := PInt32(@AData[PInt32(First)^].Vector[Axis])^;
+      PInt32(First)[1] := Value xor (SarLongint(Value, 31) and $7FFFFFFF);
+      Inc(First);
     end;
   end;
+
+  procedure Build(Node: Integer; First, Last: PInt64; Depth: Integer);
+  var
+    Middle: PInt64;
+  begin
+    SetValues(First, Last, Depth mod Dims);
+    Middle := SelectMiddle(First, Last);
+
+    Nodes[Node].Split := AData[PInt32(Middle)^];
+    Nodes[Node].L := -1;
+    Nodes[Node].R := -1;
+
+    if (Middle > First) then
+    begin
+      Nodes[Node].L := Node + 1;
+      Build(Nodes[Node].L, First, Middle - 1, Depth + 1);
+    end;
+
+    if (Middle < Last) then
+    begin
+      Nodes[Node].R := Node + 1 + (Middle - First);
+      Build(Nodes[Node].R, Middle + 1, Last, Depth + 1);
+    end;
+  end;
+
+var
+  Values: TInt64Array;
+  I: Integer;
 begin
   Result := Default(TKDTree);
-  if Length(AData) = 0 then
+  if (Length(AData) = 0) then
     Exit;
 
-  Sortable := System.Copy(AData);
+  Dims := Length(AData[0].Vector);
+  Result.FDimensions := Dims;
+  SetLength(Result.FData, Length(AData));
 
-  Result.Dimensions := Length(AData[0].Vector);
-  Result.Size := 0;
-
-  SetLength(Result.Data, Length(Sortable));
-  BuildTree(Result.Data[Result.InitBranch()], 0, High(Sortable));
-end;
-
-class function TKDTree.Create(const FileName: string): TKDTree;
-var
-  bytes: TByteArray;
-  i,j,c: Integer;
-begin
-  Result := Default(TKDTree);
-
-  bytes := TSimbaFile.FileReadBytes(FileName);
-  Move(bytes[0], Result.Dimensions, 4);
-  Move(bytes[4], Result.Size,       4);
-  c := 8;
-
-  SetLength(Result.Data, Result.Size);
-  for i:=0 to Result.Size-1 do
+  SetLength(Values, Length(AData));
+  for I := 0 to High(Values) do
   begin
-    Result.Data[i].Hidden := Boolean(bytes[c]);
-    Inc(c);
-    Move(bytes[c], Result.Data[i].L, 4);
-    Inc(c, 4);
-    Move(bytes[c], Result.Data[i].R, 4);
-    Inc(c, 4);
-    Move(bytes[c], Result.Data[i].Split.Ref, 4);
-    Inc(c, 4);
-
-    SetLength(Result.Data[i].Split.Vector, Result.Dimensions);
-    for j:=0 to Result.Dimensions-1 do
-    begin
-      Move(bytes[c], Result.Data[i].Split.Vector[j], 4);
-      Inc(c, 4);
-    end;
-  end;
-end;
-
-
-
-function TKDTree.SaveToFile(FileName: string): Boolean;
-var
-  bytes: TByteArray;
-  i,j,c: Integer;
-begin
-  SetLength(bytes,
-    4 +
-    4 +
-    Length(Self.Data) * (1+4+4+4+Self.Dimensions*SizeOf(Single)) +
-    1
-  );                   //h,l,r,^,vectors
-
-  Move(self.Dimensions, bytes[0], 4);
-  Move(self.Size,       bytes[4], 4);
-  c := 8;
-
-  for i:=0 to High(self.Data) do
-  begin
-    bytes[c] := Byte(self.Data[i].Hidden);
-    Inc(c, 1);
-    Move(self.Data[i].L, bytes[c], 4);
-    Inc(c, 4);
-    Move(self.Data[i].R, bytes[c], 4);
-    Inc(c, 4);
-    Move(self.Data[i].Split.Ref, bytes[c], 4);
-    Inc(c, 4);
-
-    for j:=0 to self.Dimensions-1 do
-    begin
-      Move(self.Data[i].Split.Vector[j], bytes[c], 4);
-      Inc(c, 4);
-    end;
+    if (Length(AData[I].Vector) <> Dims) then
+      SimbaException('TKDTree.Create: All vectors must have the same dimensions');
+    Values[I] := I;
   end;
 
-  Result := TSimbaFile.FileWriteBytes(FileName, bytes);
+  Nodes := @Result.FData[0];
+  Build(0, @Values[0], @Values[High(Values)], 0);
 end;
 
+procedure TKDTree.Load(FileName: String);
+var
+  Bytes: TByteArray;
+  Offset: Integer;
 
+  procedure Read(out Value; Count: Integer);
+  begin
+    Move(Bytes[Offset], Value, Count);
+    Inc(Offset, Count);
+  end;
 
+var
+  Nodes: TKDNodeArray;
+  I, Dims, Size: Integer;
+begin
+  Bytes := TSimbaFile.FileReadBytes(FileName);
+  Offset := 0;
+  Dims := 0;
+  Size := 0;
+  if (Length(Bytes) >= 8) then
+  begin
+    Read(Dims, SizeOf(Int32));
+    Read(Size, SizeOf(Int32));
+  end;
+  if (Offset = 0) or (Dims < 0) or (Size < 0) or
+     ((Dims = 0) and (Size > 0)) or
+     (Length(Bytes) < 8 + Size * (13 + 4 * Double(Dims))) then
+    SimbaException('TKDTree.Load: "%s" does not exist or is not a KDTree file', [FileName]);
 
-(*
-  Returns an Index that can be used to access TKDTree.Data directly.
+  SetLength(Nodes, Size);
+  for I := 0 to High(Nodes) do
+    with Nodes[I] do
+    begin
+      Read(Hidden, SizeOf(Boolean));
+      Read(L, SizeOf(Int32));
+      Read(R, SizeOf(Int32));
+      Read(Split.Tag, SizeOf(Int32));
+      SetLength(Split.Vector, Dims);
+      Read(Split.Vector[0], Dims * SizeOf(Single));
 
-  Average Time Complexity: O(log n), worst case O(n)
-*)
+      // what is below a node is always after it
+      if ((L <> -1) and (not InRange(L, I + 1, Size - 1))) or
+         ((R <> -1) and (not InRange(R, I + 1, Size - 1))) then
+        SimbaException('TKDTree.Load: "%s" is damaged', [FileName]);
+    end;
+
+  FDimensions := Dims;
+  FData := Nodes;
+end;
+
+function TKDTree.Save(FileName: String): Boolean;
+var
+  Bytes: TByteArray;
+  Offset: Integer;
+
+  procedure Write(const Value; Count: Integer);
+  begin
+    Move(Value, Bytes[Offset], Count);
+    Inc(Offset, Count);
+  end;
+
+var
+  I, Size: Integer;
+begin
+  Size := Length(FData);
+  SetLength(Bytes, 8 + Size * (13 + 4 * FDimensions));
+  Offset := 0;
+
+  Write(FDimensions, SizeOf(Int32));
+  Write(Size, SizeOf(Int32));
+  for I := 0 to High(FData) do
+    with FData[I] do
+    begin
+      Write(Hidden, SizeOf(Boolean));
+      Write(L, SizeOf(Int32));
+      Write(R, SizeOf(Int32));
+      Write(Split.Tag, SizeOf(Int32));
+      if (Dimensions > 0) then
+        Write(Split.Vector[0], Dimensions * SizeOf(Single));
+    end;
+
+  Result := TSimbaFile.FileWriteBytes(FileName, Bytes);
+end;
+
+function TKDTree.Copy: TKDTree;
+begin
+  Result.FData := System.Copy(FData);
+  Result.FDimensions := FDimensions;
+end;
+
 function TKDTree.IndexOf(const Value: TSingleArray): Integer;
 const
-  EPS = 0.000001;
+  EPSILON = 0.000001;
 
-  function FloatEqual(const A, B: Single): Boolean;
+  function IsValue(const Vector: TSingleArray): Boolean;
+  var
+    I: Integer;
   begin
-    Result := Abs(A - B) <= EPS;
+    for I := 0 to Dimensions - 1 do
+      if (Abs(Vector[I] - Value[I]) > EPSILON) then
+        Exit(False);
+
+    Result := True;
   end;
 
-  function FindNode(Node: Integer; Depth: Integer): Integer;
+  function Search(Node, Depth: Integer): Integer;
   var
-    Axis, i: Integer;
-    SplitVal, Val: Single;
-    Equal: Boolean;
+    Delta: Single;
   begin
-    if Node = NONE then
-      Exit(NONE);
-
-    Equal := True;
-    for i := 0 to Self.Dimensions - 1 do
-      if not FloatEqual(Self.Data[Node].Split.Vector[i], Value[i]) then
-      begin
-        Equal := False;
-        Break;
-      end;
-
-    if Equal then
+    if (Node = -1) or IsValue(FData[Node].Split.Vector) then
       Exit(Node);
 
-    Axis := Depth mod Self.Dimensions;
-    SplitVal := Self.Data[Node].Split.Vector[Axis];
-    Val := Value[Axis];
-
-    if FloatEqual(Val, SplitVal) then
-    begin
-      Result := FindNode(Self.Data[Node].L, Depth + 1);
-      if Result = NONE then
-        Result := FindNode(Self.Data[Node].R, Depth + 1);
-    end
-    else if Val < SplitVal then
-      Result := FindNode(Self.Data[Node].L, Depth + 1)
-    else
-      Result := FindNode(Self.Data[Node].R, Depth + 1);
+    Result := -1;
+    Delta := FData[Node].Split.Vector[Depth mod Dimensions] - Value[Depth mod Dimensions];
+    if (Delta >= -EPSILON) then
+      Result := Search(FData[Node].L, Depth + 1);
+    if (Delta <= EPSILON) and (Result = -1) then
+      Result := Search(FData[Node].R, Depth + 1);
   end;
+
 begin
-  Result := FindNode(0, 0);
+  Result := -1;
+  if (Length(FData) = 0) then
+    Exit;
+  if (Length(Value) <> Dimensions) then
+    SimbaException('TKDTree.IndexOf: Input dimensions does not match the tree');
+
+  Result := Search(0, 0);
 end;
 
-
-// same as kNearest, but returns an array of indices.
-function TKDTree.KNearestIndex(Vector: TSingleArray; K: Integer; Setting: TTreeSettings=[]; WorkingRef:Integer=NONE): TIntegerArray;
-type
-  TNearestItem = record
-    Node: Integer;
-    DistSq: Single;
-  end;
-  TNearestHeap = array of TNearestItem;
-
+function TKDTree.Hide(const Value: TSingleArray): Boolean;
 var
-  Heap: TNearestHeap;
+  Index: Integer;
+begin
+  Index := IndexOf(Value);
+  Result := (Index <> -1);
+  if Result then
+    FData[Index].Hidden := True;
+end;
 
-  procedure Heapify(Index: Integer);
-  var
-    Largest: Integer;
-    Left, Right: Integer;
-    Temp: TNearestItem;
+function TKDTree.Nearest(Vector: TSingleArray): TKDItem;
+begin
+  Result := Nearest(Vector, [], -1);
+end;
+
+function TKDTree.Nearest(Vector: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TKDItem;
+var
+  Found: TKDItems;
+begin
+  Found := KNearest(Vector, 1, Options, Tag);
+  if (Length(Found) > 0) then
+    Exit(Found[0]);
+
+  Result.Tag := -1;
+  Result.Vector := [];
+end;
+
+function TKDTree.KNearest(Vector: TSingleArray; K: Integer): TKDItems;
+begin
+  Result := KNearest(Vector, K, [], -1);
+end;
+
+function TKDTree.KNearest(Vector: TSingleArray; K: Integer; Options: EKDTreeOptions; Tag: Integer): TKDItems;
+var
+  Indexes: TIntegerArray;
+  I: Integer;
+begin
+  Indexes := KNearestIndex(Vector, K, Options, Tag);
+
+  SetLength(Result, Length(Indexes));
+  for I := 0 to High(Indexes) do
+    Result[I] := FData[Indexes[I]].Split;
+end;
+
+function TKDTree.KNearestIndex(Vector: TSingleArray; K: Integer): TIntegerArray;
+begin
+  Result := KNearestIndex(Vector, K, [], -1);
+end;
+
+function TKDTree.KNearestIndex(Vector: TSingleArray; K: Integer; Options: EKDTreeOptions; Tag: Integer): TIntegerArray;
+var
+  Heap: TSimbaHeapArrayF; // the nearest so far, with the furthest of them first
+  Found: Integer;
+  Limit: Single; // distance of the furthest one once there are K
+
+  function IsWanted(Dist: Single): Boolean; inline;
   begin
-    Largest := Index;
-    Left    := 2 * Index + 1;
-    Right   := 2 * Index + 2;
-
-    if (Left < Length(Heap)) and (Heap[Left].DistSq > Heap[Largest].DistSq) then
-      Largest := Left;
-
-    if (Right < Length(Heap)) and (Heap[Right].DistSq > Heap[Largest].DistSq) then
-      Largest := Right;
-
-    if Largest <> Index then
-    begin
-      Temp := Heap[Index];
-      Heap[Index] := Heap[Largest];
-      Heap[Largest] := Temp;
-      Heapify(Largest);
-    end;
+    Result := (Dist < Limit) or (Found < K);
   end;
 
-  procedure FindKNearest(Node: Integer; Depth: UInt8);
+  procedure Search(Index, Depth: Integer);
   var
-    Delta, DistSq: Single;
-    Test: Integer;
-    This: PKDNode;
-    Axis: Integer;
-    Temp: TNearestItem;
-    I: Integer;
-  label
-      NextNode;
+    Node: PKDNode;
+    Dist, Delta: Single;
   begin
-    if Node = NONE then Exit;
+    if (Index = -1) then
+      Exit;
+    Node := @FData[Index];
 
-    This := @Self.Data[Node];
-    Axis := Depth mod Self.Dimensions;
-
-    Delta := This^.Split.Vector[Axis] - Vector[Axis];
-
-    if Length(Heap) < K then
-      DistSq := Self.SqDistance(This^.Split.Vector, Vector, High(UInt32)) // No limit if heap is not full
-    else
-      DistSq := Self.SqDistance(This^.Split.Vector, Vector, Heap[0].DistSq); // Limit is the furthest distance in the heap
-
-    if (tsRefSensitive in Setting) and (This^.Split.Ref <> WorkingRef) then
-      goto NextNode;
-
-    if (tsIgnoreHidden in Setting) and This^.Hidden then
-      goto NextNode;
-
-    if not((DistSq = 0) and (tsNotEqual in Setting)) then
+    if Matches(Node^, Options, Tag) then
     begin
-      if Length(Heap) < K then
+      Dist := SqDistance(Node^.Split.Vector, Vector, Limit);
+      if IsWanted(Dist) and ((Dist > 0) or (not (SkipEqual in Options))) then
       begin
-        // heap not full, add current node
-        SetLength(Heap, Length(Heap) + 1);
-        Heap[High(Heap)].Node := Node;
-        Heap[High(Heap)].DistSq := DistSq;
-
-        // heapify upwards
-        i := High(Heap);
-        while (i > 0) and (Heap[(i - 1) div 2].DistSq < Heap[i].DistSq) do
-        begin
-          Temp := Heap[i];
-          Heap[i] := Heap[(i - 1) div 2];
-          Heap[(i - 1) div 2] := Temp;
-          i := (i - 1) div 2;
-        end;
-      end
-      else
-      begin
-        if DistSq < Heap[0].DistSq then
-        begin
-          // replace the furthest node with the current node
-          Heap[0].Node := Node;
-          Heap[0].DistSq := DistSq;
-          // heapify downwards
-          Heapify(0);
-        end;
+        if (Found = K) then
+          Heap.Pop(False)
+        else
+          Inc(Found);
+        Heap.Push(Dist, Index, False);
+        if (Found = K) then
+          Limit := Heap.Peek.Value;
       end;
     end;
 
-  NextNode:
-
-    if Delta > 0 then Test := This^.L else Test := This^.R;
-    FindKNearest(Test, Depth + 1);
-
-    if (Length(Heap) < K) or (Sqr(Delta) < Heap[0].DistSq) then
+    // the side which Vector is on first, then the other one if it can have something closer
+    Delta := Node^.Split.Vector[Depth mod Dimensions] - Vector[Depth mod Dimensions];
+    if (Delta > 0) then
     begin
-      if Delta > 0 then Test := This^.R else Test := This^.L;
-      FindKNearest(Test, Depth + 1);
+      Search(Node^.L, Depth + 1);
+      if IsWanted(Sqr(Delta)) then
+        Search(Node^.R, Depth + 1);
+    end else
+    begin
+      Search(Node^.R, Depth + 1);
+      if IsWanted(Sqr(Delta)) then
+        Search(Node^.L, Depth + 1);
     end;
   end;
 
 var
-  i,j: Integer;
+  I: Integer;
 begin
-  SetLength(Heap, 0);
-  FindKNearest(0, 0);
+  Result := [];
+  if (Length(FData) = 0) or (K < 1) then
+    Exit;
+  if (Length(Vector) <> Dimensions) then
+    SimbaException('TKDTree.KNearest: Input dimensions does not match the tree');
 
-  SetLength(Result, Length(Heap));
-  j := 0;
-  for i := High(Heap) downto 0 do
+  Found := 0;
+  Limit := Infinity;
+  Search(0, 0);
+
+  SetLength(Result, Found);
+  for I := High(Result) downto 0 do
   begin
-    Result[j] := Heap[i].Node;
+    Result[I] := Heap.Peek.Index;
+    Heap.Pop(False);
 
-    if (tsHideResult in Setting) then
-      Self.Data[Heap[i].Node].Hidden := True;
-
-    Inc(j);
+    if (HideFound in Options) then
+      FData[Result[I]].Hidden := True;
   end;
 end;
 
-(*
-  Returns the K nearest vectors to the input vector
-
-  Average Time Complexity:    O(log n * log k)
-  Worst Case Time Complexity: O(n)
-
-  Note:
-    The time complexity is typically closer to O(log n) when K is significantly smaller than n.
-*)
-function TKDTree.KNearest(Vector: TSingleArray; K: Integer; Setting: TTreeSettings; WorkingRef:Integer=NONE): TKDItems;
+function TKDTree.KNearestClassify(Vector: TSingleArray; K: Integer; Weighted: Boolean): Integer;
 var
-  arr: TIntegerArray;
-  i: Int32;
-begin
-  arr := Self.KNearestIndex(Vector, k, setting, workingref);
-
-  SetLength(Result, Length(arr));
-  for i:=0 to High(arr) do
-  begin
-    Result[i] := Self.Data[arr[i]].Split;
-  end;
-end;
-
-
-(*
-  Returns the vectors that within the hyperrectangle defined by low and high vectors.
-
-  Average Time Complexity:    O(log n + k)
-  Worst Case Time Complexity: O(n^((d-1)/d) + k)
-
-  Where k is the number of output points (not known ahead of time)
-*)
-function TKDTree.RangeQuery(Low, High: TSingleArray; Setting: TTreeSettings = []; WorkingRef: Integer = NONE): TKDItems;
-var
-  ResultSize: Integer;
-
-  procedure Query(Node: Integer; Depth: UInt8);
-  var
-    This: PKDNode;
-    Axis: Integer;
-    i: Integer;
-  label
-    NextNode;
-  begin
-    if Node = NONE then Exit;
-
-    This := @Self.Data[Node];
-    Axis := Depth mod Self.Dimensions;
-
-    for i := 0 to Self.Dimensions - 1 do
-    begin
-      if (This^.Split.Vector[i] < Low[i]) or (This^.Split.Vector[i] > High[i]) then
-        Break; // break early to reduce dimensionality bottlenecking
-
-      if i = Self.Dimensions - 1 then // completed = within range
-      begin
-        if (not(tsIgnoreHidden in Setting)) and This^.Hidden then
-          goto NextNode;
-
-        if (tsRefSensitive in Setting) and (This^.Split.Ref <> WorkingRef) then
-          goto NextNode;
-
-        if ResultSize = Length(Result) then
-          SetLength(Result, Length(Result) * 2);
-
-        Result[ResultSize] := This^.Split;
-        Inc(ResultSize);
-
-        if tsHideResult in Setting then
-          This^.Hidden := True;
-      end;
-    end;
-
-  NextNode:
-
-    if (Low[Axis] <= This^.Split.Vector[Axis]) then
-    begin
-      if (High[Axis] < This^.Split.Vector[Axis]) then
-      begin
-        Query(This^.L, Depth + 1);
-        Exit;
-      end else
-        Query(This^.L, Depth + 1);
-    end;
-
-    if (High[Axis] >= This^.Split.Vector[Axis]) then
-    begin
-      if (Low[Axis] > This^.Split.Vector[Axis]) then
-      begin
-        Query(This^.R, Depth + 1);
-        Exit;
-      end else
-        Query(This^.R, Depth + 1);
-    end;
-  end;
-
-begin
-  SetLength(Result, 1024);
-  ResultSize := 0;
-
-  Query(0, 0);
-
-  SetLength(Result, ResultSize);
-end;
-
-
-(*
-  Returns the vectors thats within the query center and radii bounds defining the hypersphere.
-
-  Average Time Complexity:    O(log n + k)
-  Worst Case Time Complexity: O(n^((d-1)/d) + k)
-
-  Where k is the number of output points (not known ahead of time)
-*)
-function TKDTree.RangeQueryEx(Center: TSingleArray; Radii: TSingleArray; Setting: TTreeSettings = []; WorkingRef: Integer = NONE): TKDItems;
-var
-  i, ResultSize: Integer;
-  sqrProduct: Single;
-  sqRadii: array of single;
-
-  function Fits(const p,c: TSingleArray): Boolean; {inline; produces worse machinecode}
-  var
-    dsqr: Single;
-    i: Integer;
-  begin
-    dsqr := 0;
-    for i := 0 to High(p) do
-    begin
-      dsqr += (Sqr(p[i] - c[i]) * sqRadii[i]);
-      if dsqr > sqrProduct then Exit(False);
-    end;
-
-    Result := dsqr <= sqrProduct;
-  end;
-
-  procedure Query(Node: Integer; Depth: UInt8);
-  var
-    This: PKDNode;
-    Axis: Integer;
-  label
-    NextNode;
-  begin
-    if Node = NONE then Exit;
-
-    This := @Self.Data[Node];
-    Axis := Depth mod Self.Dimensions;
-
-    if Fits(This^.Split.Vector, Center) then
-    begin
-      if (not(tsIgnoreHidden in Setting)) and This^.Hidden then
-        goto NextNode;
-
-      if (tsRefSensitive in Setting) and (This^.Split.Ref <> WorkingRef) then
-        goto NextNode;
-
-      if ResultSize = Length(Result) then
-        SetLength(Result, Length(Result) * 2);
-
-      Result[ResultSize] := This^.Split;
-      Inc(ResultSize);
-
-      if tsHideResult in Setting then
-        This^.Hidden := True;
-    end;
-
-  NextNode:
-    if (Center[Axis] - Radii[Axis] <= This^.Split.Vector[Axis]) then
-        Query(This^.L, Depth + 1);
-
-    if (Center[Axis] + Radii[Axis] >= This^.Split.Vector[Axis]) then
-        Query(This^.R, Depth + 1);
-  end;
-
-begin
-  SetLength(sqRadii, Self.Dimensions);
-  for i:=0 to High(radii) do
-    sqRadii[i] := Sqr(Radii[i]);
-
-  sqrProduct := 1.0;
-  for i:=0 to High(radii) do
-    sqrProduct *= sqradii[i];
-
-  SetLength(Result, 1024);
-  ResultSize := 0;
-
-  Query(0, 0);
-
-  SetLength(Result, ResultSize);
-end;
-
-
-(*
-  Finds the most frequent Ref (classification label) among the K-nearest neighbors of a given vector.
-
-  This function uses a KD-Tree to efficiently find the K-nearest neighbors and then determines the
-  most common Ref value among those neighbors. It assumes that Ref values are integers within a
-  contiguous range [0..x]. This allows for efficient counting of Ref occurrences using a dynamic array.
-
-  Parameters:
-    Vector: The point (TSingleArray) for which to find the K-nearest neighbors and classify.
-    K: The number of nearest neighbors to consider.
-
-  Returns:
-    The most frequent Ref value (an integer) among the K-nearest neighbors. Returns -1 if no
-    neighbors are found (e.g., an empty tree or K=0).
-
-  Average Time Complexity:    O(log n * log k)
-  Worst Case Time Complexity: O(n)
-
-  Where:
-    n is the number of nodes in the KD-Tree.
-    k is the number of nearest neighbors to consider (K).
-
-  Note:
-    The time complexity is typically closer to O(log n) when K is significantly smaller than n.
-*)
-function TKDTree.KNearestClassify(Vector: TSingleArray; K: Integer): Integer;
-var
-  NearestNeighbors: TKDItems;
-  CategoryCounts: TIntegerArray;
-  i: Integer;
-  MostCommonCategory: Integer;
-  MaxCount: Integer;
-  Category: Integer;
-  LowCategory: Integer;
-begin
-  NearestNeighbors := Self.KNearest(Vector, K);
-
-  SetLength(CategoryCounts, NearestNeighbors[0].Ref + 1);
-  LowCategory := High(Integer);
-
-  for i := 0 to High(NearestNeighbors) do
-  begin
-    Category := NearestNeighbors[i].Ref;
-
-    if Category < LowCategory then
-      LowCategory := Category;
-
-    if Category >= Length(CategoryCounts) then
-      SetLength(CategoryCounts, Category + 1);
-
-    Inc(CategoryCounts[Category]);
-  end;
-
-  MostCommonCategory := -1;
-  MaxCount := 0;
-  for i := LowCategory to High(CategoryCounts) do
-  begin
-    if CategoryCounts[i] > MaxCount then
-    begin
-      MaxCount := CategoryCounts[i];
-      MostCommonCategory := i;
-    end;
-  end;
-
-  Result := MostCommonCategory;
-end;
-
-(*
-  Same as KNearestClassify except we weight the output towards our Vector so
-  that closer vectors in the tree is slightly higher valued.
-*)
-function TKDTree.WeightedKNearestClassify(Vector: TSingleArray; K: Integer): Integer;
-var
-  NearestNeighbors: TKDItems;
-  CategoryCounts: TSingleArray; // Dynamic array for weighted counts
-  i: Integer;
-  MostCommonCategory: Integer;
-  MaxWeight: Single;
-  Weight: Single;
+  Found: TKDItems;
+  Weights: TSingleArray;
   Dist: Single;
-  LowCategory: Integer;
+  I: Integer;
 begin
-  NearestNeighbors := Self.KNearest(Vector, K);
-
-  SetLength(CategoryCounts, 0);
-  LowCategory := High(Integer);
-
-  for i := 0 to High(NearestNeighbors) do
+  Found := KNearest(Vector, K);
+  SetLength(Weights, Length(Found));
+  for I := 0 to High(Found) do
   begin
-    if NearestNeighbors[i].Ref >= Length(CategoryCounts) then
-      SetLength(CategoryCounts, NearestNeighbors[i].Ref + 1);
-
-    if NearestNeighbors[i].Ref < LowCategory then
-      LowCategory := NearestNeighbors[i].Ref;
-
-    Dist := Sqrt(Self.SqDistance(Vector, NearestNeighbors[i].Vector));
-    Weight := 1.0 / Dist;
-
-    CategoryCounts[NearestNeighbors[i].Ref] := CategoryCounts[NearestNeighbors[i].Ref] + Weight;
-  end;
-
-  MostCommonCategory := -1;
-  MaxWeight := -1;
-
-  for i := LowCategory to High(CategoryCounts) do
-  begin
-    if CategoryCounts[i] > MaxWeight then
+    Weights[I] := 1;
+    if Weighted then
     begin
-      MaxWeight := CategoryCounts[i];
-      MostCommonCategory := i;
+      Dist := Sqrt(SqDistance(Vector, Found[I].Vector));
+      if (Dist = 0) then
+        Weights[I] := Infinity
+      else
+        Weights[I] := 1 / Dist;
     end;
   end;
 
-  Result := MostCommonCategory;
+  Result := HeaviestTag(Found, Weights);
+end;
+
+function TKDTree.RangeQuery(Low, High: TSingleArray): TKDItems;
+begin
+  Result := RangeQuery(Low, High, [], -1);
+end;
+
+function TKDTree.RangeQuery(Low, High: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TKDItems;
+var
+  Indexes: TIntegerArray;
+  I: Integer;
+begin
+  Indexes := RangeQueryIndex(Low, High, Options, Tag);
+
+  SetLength(Result, Length(Indexes));
+  for I := 0 to System.High(Indexes) do
+    Result[I] := FData[Indexes[I]].Split;
+end;
+
+function TKDTree.RangeQueryIndex(Low, High: TSingleArray): TIntegerArray;
+begin
+  Result := RangeQueryIndex(Low, High, [], -1);
+end;
+
+function TKDTree.RangeQueryIndex(Low, High: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TIntegerArray;
+var
+  Found: Integer;
+
+  function InRange(const Vector: TSingleArray): Boolean;
+  var
+    I: Integer;
+  begin
+    for I := 0 to Dimensions - 1 do
+      if (Vector[I] < Low[I]) or (Vector[I] > High[I]) then
+        Exit(False);
+
+    Result := True;
+  end;
+
+  procedure Search(Index, Depth: Integer);
+  var
+    Node: PKDNode;
+    Axis: Integer;
+  begin
+    if (Index = -1) then
+      Exit;
+    Node := @FData[Index];
+
+    if InRange(Node^.Split.Vector) and Matches(Node^, Options, Tag) then
+    begin
+      if (Found = Length(Result)) then
+        SetLength(Result, Found * 2);
+      Result[Found] := Index;
+      Inc(Found);
+
+      if (HideFound in Options) then
+        Node^.Hidden := True;
+    end;
+
+    Axis := Depth mod Dimensions;
+    if (Low[Axis] <= Node^.Split.Vector[Axis]) then
+      Search(Node^.L, Depth + 1);
+    if (High[Axis] >= Node^.Split.Vector[Axis]) then
+      Search(Node^.R, Depth + 1);
+  end;
+
+begin
+  Result := [];
+  if (Length(FData) = 0) then
+    Exit;
+  if (Length(Low) <> Dimensions) or (Length(High) <> Dimensions) then
+    SimbaException('TKDTree.RangeQuery: Input dimensions does not match the tree');
+
+  SetLength(Result, 64);
+  Found := 0;
+  Search(0, 0);
+  SetLength(Result, Found);
+end;
+
+function TKDTree.RangeQueryEx(Center, MinRadii, MaxRadii: TSingleArray): TKDItems;
+begin
+  Result := RangeQueryEx(Center, MinRadii, MaxRadii, [], -1);
+end;
+
+function TKDTree.RangeQueryEx(Center, MinRadii, MaxRadii: TSingleArray; Options: EKDTreeOptions; Tag: Integer): TKDItems;
+var
+  Found: Integer;
+  MinWeights, MaxWeights: TDoubleArray;
+  HasMin: Boolean;
+
+  function InRing(const Vector: TSingleArray): Boolean;
+  begin
+    Result := WithinRadii(Vector, Center, MaxWeights, MAX_EDGE) and
+              ((not HasMin) or (not WithinRadii(Vector, Center, MinWeights, MIN_EDGE)));
+  end;
+
+  procedure Search(Index, Depth: Integer);
+  var
+    Node: PKDNode;
+    Axis: Integer;
+  begin
+    if (Index = -1) then
+      Exit;
+    Node := @FData[Index];
+
+    if InRing(Node^.Split.Vector) and Matches(Node^, Options, Tag) and
+       ((not (SkipEqual in Options)) or (SqDistance(Node^.Split.Vector, Center) > 0)) then
+    begin
+      if (Found = Length(Result)) then
+        SetLength(Result, Found * 2);
+      Result[Found] := Node^.Split;
+      Inc(Found);
+
+      if (HideFound in Options) then
+        Node^.Hidden := True;
+    end;
+
+    Axis := Depth mod Dimensions;
+    if (Center[Axis] - MaxRadii[Axis] * MAX_EDGE <= Node^.Split.Vector[Axis]) then
+      Search(Node^.L, Depth + 1);
+    if (Center[Axis] + MaxRadii[Axis] * MAX_EDGE >= Node^.Split.Vector[Axis]) then
+      Search(Node^.R, Depth + 1);
+  end;
+
+var
+  I: Integer;
+begin
+  Result := [];
+  if (Length(FData) = 0) then
+    Exit;
+  if (Length(Center) <> Dimensions) or (Length(MinRadii) <> Dimensions) or (Length(MaxRadii) <> Dimensions) then
+    SimbaException('TKDTree.RangeQueryEx: Input dimensions does not match the tree');
+
+  MinWeights := RadiiWeights(MinRadii);
+  MaxWeights := RadiiWeights(MaxRadii);
+
+  // nothing is inside an ellipsoid that is flat
+  HasMin := True;
+  for I := 0 to High(MinRadii) do
+    if (MinRadii[I] = 0) then
+      HasMin := False;
+
+  SetLength(Result, 64);
+  Found := 0;
+  Search(0, 0);
+  SetLength(Result, Found);
 end;
 
 (*
-  Implements n-dimensional spatial clustering algorithm using a KD-Tree.
-  It supports label-based filtering to cluster points within specific categories.
-
   Best case:                  O(n)
   Average Time Complexity:    O(n log n)
-  Worst Case Time Complexity: O(n^2) in theory .. Maybe still just O(n log n) or thereabout.
 
   Best case of O(n) can happen when we prune all branches in the first pass,
   this requires a radii that covers all points from anywhere or luck point selection.
-
-  TODO: Add a version that returns T2DIntegerArray where each version represents
-        an index in KDTree.Data.
-
-  TODO2: Use a visited set to not mutate the tree's hidden states.
 *)
 function TKDTree.Clusters(Radii: TSingleArray): T2DKDItems;
+type
+  EState = (OPEN, TAKEN, FINISHED); // finished: this item and everything below it is taken
 var
-  resCount, qCount: Integer;
-  sqRadii: TSingleArray;
-  sqrProduct: Double;
-  queue: array of PKDNode;
+  States: array of EState;
+  Weights: TDoubleArray;
+  Group: TKDItems;
+  Queue: TIntegerArray;
+  Grouped, Queued: Integer;
 
-  function Fits(const p,c: TKDItem): Boolean; {inline; produces worse machinecode}
+  // Adds the open items around Middle to the group
+  procedure Search(const Middle: TKDItem; Index, Depth: Integer);
   var
-    dsqr: Single;
-    i: Integer;
+    Node: PKDNode;
+    Axis: Integer;
+    GoLeft, GoRight: Boolean;
   begin
-    if p.ref <> c.ref then Exit(False); //mismatch category
-    dsqr := 0;
-    for i := 0 to High(p.vector) do
+    if (Index = -1) or (States[Index] = FINISHED) then
+      Exit;
+    Node := @FData[Index];
+
+    Axis := Depth mod Dimensions;
+    GoLeft := Middle.Vector[Axis] - Radii[Axis] * MAX_EDGE <= Node^.Split.Vector[Axis];
+    GoRight := Middle.Vector[Axis] + Radii[Axis] * MAX_EDGE >= Node^.Split.Vector[Axis];
+
+    if GoLeft and GoRight and (States[Index] = OPEN) and
+       (Node^.Split.Tag = Middle.Tag) and WithinRadii(Node^.Split.Vector, Middle.Vector, Weights, MAX_EDGE) then
     begin
-      dsqr += (Sqr(p.vector[i] - c.vector[i]) * sqRadii[i]);
-      if dsqr > sqrProduct then Exit(False);
+      if (Grouped = Length(Group)) then
+        SetLength(Group, Grouped * 2);
+      Group[Grouped] := Node^.Split;
+      Inc(Grouped);
+      Queue[Queued] := Index;
+      Inc(Queued);
+
+      States[Index] := TAKEN;
     end;
 
-    Result := dsqr <= sqrProduct;
-  end;
+    if GoLeft then
+      Search(Middle, Node^.L, Depth + 1);
+    if GoRight then
+      Search(Middle, Node^.R, Depth + 1);
 
-  procedure Cluster(const test: TKDItem; var result: TKDItems; this: PKDNode; depth:Integer=0);
-  var
-    goright:Boolean = False;
-    goleft: Boolean = False;
-    splitDim: Integer;
-  begin
-    // Early exit if this node and its subtree are fully explored
-    if Byte(this^.hidden) = 2 then Exit;
-
-    splitDim := depth mod Self.Dimensions;
-
-    goleft  := test.Vector[splitDim] - radii[splitDim] <= this^.Split.Vector[splitDim];
-    goright := test.Vector[splitDim] + radii[splitDim] >= this^.Split.Vector[splitDim];
-
-    if (not this^.hidden) and ((goleft=goright)=True) and Fits(test, this^.Split) then
-    begin
-      if rescount = Length(result) then Setlength(result, rescount*2);
-      result[rescount] := this^.split;
-      Inc(rescount);
-
-      Byte(this^.Hidden) := 1;
-
-      Inc(qcount);
-      queue[qcount] := this;
-    end;
-
-    if goleft  and (this^.l <> -1) then Cluster(test, result, @self.data[this^.l], depth+1);
-    if goright and (this^.r <> -1) then Cluster(test, result, @self.data[this^.r], depth+1);
-
-    // Chop off branches completely visted! Avoids O(n^2) worst case
-    if (this^.Hidden) and
-       (((this^.l = -1) and (this^.r = -1)) or
-        ((this^.l = -1) and (Byte(self.data[this^.r].hidden) = 2)) or
-        ((this^.r = -1) and (Byte(self.data[this^.l].hidden) = 2)) or
-        ((Byte(self.data[this^.l].hidden) = 2) and (Byte(self.data[this^.r].hidden) = 2)))
-    then
-      Byte(this^.Hidden) := 2;
+    if (States[Index] = TAKEN) and
+       ((Node^.L = -1) or (States[Node^.L] = FINISHED)) and
+       ((Node^.R = -1) or (States[Node^.R] = FINISHED)) then
+      States[Index] := FINISHED;
   end;
 
 var
-  i,j:Integer;
+  I: Integer;
 begin
-  if Length(Radii) <> self.Dimensions then
-    raise Exception.Create('TKDTree.Clusters: Input dimensions does not match the tree');
+  Result := [];
+  if (Length(FData) = 0) then
+    Exit;
+  if (Length(Radii) <> Dimensions) then
+    SimbaException('TKDTree.Clusters: Input dimensions does not match the tree');
 
-  SetLength(sqRadii, Self.Dimensions);
-  for i:=0 to High(radii) do
-    sqRadii[i] := Sqr(Radii[i]);
+  Weights := RadiiWeights(Radii);
 
-  sqrProduct := 1.0;
-  for i:=0 to High(radii) do
-    sqrProduct *= sqradii[i];
+  SetLength(States, Length(FData));
+  for I := 0 to High(FData) do
+    if FData[I].Hidden then
+      States[I] := TAKEN;
 
-  SetLength(queue, Length(self.Data));
-
-  j := 0;
-  for i:=0 to High(self.Data) do
-  begin
-    if self.Data[i].Hidden then
-      continue;
-
-    SetLength(Result, j+1);
-    rescount := 0;
-    SetLength(Result[j], 8);
-
-    qcount := 0;
-    queue[0] := @Self.Data[i];
-    while qcount >= 0 do
+  SetLength(Queue, Length(FData));
+  SetLength(Group, 64);
+  for I := 0 to High(FData) do
+    if (States[I] = OPEN) then
     begin
-      Dec(qcount);
-      Cluster(queue[qcount+1]^.Split, Result[j], @Self.Data[0]);
-    end;
-    SetLength(Result[j], resCount);
-    Inc(j);
-  end;
+      States[I] := TAKEN;
+      Group[0] := FData[I].Split;
+      Grouped := 1;
+      Queue[0] := I;
+      Queued := 1;
+      while (Queued > 0) do
+      begin
+        Dec(Queued);
+        Search(FData[Queue[Queued]].Split, 0, 0);
+      end;
 
-  for i:=0 to High(Self.Data) do
-    self.data[i].Hidden := False;
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)] := System.Copy(Group, 0, Grouped);
+    end;
 end;
 
 end.
-

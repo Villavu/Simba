@@ -1350,7 +1350,7 @@ end;
 function TPointArrayHelper.ReduceByDistance(Dist: Integer): TPointArray;
 var
   Tree: TKDPointTree;
-  Nodes: TNodeRefArray;
+  Near: TIntegerArray;
   I, J: Integer;
   DistSqr: Int64;
   Query: TPoint;
@@ -1363,20 +1363,19 @@ begin
     Tree := TKDPointTree.Create(Self.Unique());
 
     DistSqr := Sqr(Int64(Dist));
-    for I := 0 to High(Tree.Data) do
-      if (not Tree.Data[I].Hidden) then
-      with Tree.Data[I].Split do
+    for I := 0 to Tree.Count - 1 do
+      if (not Tree.Hidden[I]) then
       begin
-        Query := Tree.Data[I].Split;
-        Nodes := Tree.RawRangeQuery(
+        Query := Tree.Items[I];
+        Near := Tree.RangeQueryIndex(
           TBox.Create(Query.X - Dist, Query.Y - Dist, Query.X + Dist, Query.Y + Dist)
         );
 
-        for J := 0 to High(Nodes) do
-          with Nodes[J]^.Split do
-            Nodes[J]^.Hidden := Sqr(Int64(X - Query.X)) + Sqr(Int64(Y - Query.Y)) <= DistSqr;
+        for J := 0 to High(Near) do
+          with Tree.Items[Near[J]] do
+            Tree.Hidden[Near[J]] := Sqr(Int64(X - Query.X)) + Sqr(Int64(Y - Query.Y)) <= DistSqr;
 
-        Buffer.Add(Tree.Data[I].Split);
+        Buffer.Add(Query);
       end;
   end;
 
@@ -1685,36 +1684,27 @@ begin
 end;
 
 function TPointArrayHelper.PointsNearby(Other: TPointArray; MinDist, MaxDist: Double): TPointArray;
-var
-  Tree: TKDPointTree;
-  I: Integer;
-  Buffer: TPointBuffer;
 begin
-  Buffer.Init();
-
-  if (Length(Self) > 0) and (Length(Other) > 0) then
-  begin
-    Tree := TKDPointTree.Create(Copy(Self));
-    for I := 0 to High(Other) do
-      Buffer.Add(Tree.RangeQueryEx(Other[I], MinDist, MinDist, MaxDist, MaxDist, True));
-  end;
-
-  Result := Buffer.ToArray(False);
+  Result := PointsNearby(Other, MinDist, MinDist, MaxDist, MaxDist);
 end;
 
 function TPointArrayHelper.PointsNearby(Other: TPointArray; MinDistX, MinDistY, MaxDistX, MaxDistY: Double): TPointArray;
 var
   Tree: TKDPointTree;
-  I: Integer;
+  I, Index: Integer;
   Buffer: TPointBuffer;
 begin
   Buffer.Init();
 
   if (Length(Self) > 0) and (Length(Other) > 0) then
   begin
-    Tree := TKDPointTree.Create(Copy(Self));
+    Tree := TKDPointTree.Create(Self);
     for I := 0 to High(Other) do
-      Buffer.Add(Tree.RangeQueryEx(Other[I], MinDistX, MinDistY, MaxDistX, MaxDistY, True));
+      for Index in Tree.RangeQueryExIndex(Other[I], MinDistX, MinDistY, MaxDistX, MaxDistY) do
+      begin
+        Buffer.Add(Tree.Items[Index]);
+        Tree.Hidden[Index] := True; // only add it once
+      end;
   end;
 
   Result := Buffer.ToArray(False);
@@ -2705,9 +2695,9 @@ begin
 
   Tree := TKDPointTree.Create(TPA);
   Buffer.Init(256);
-  for i:=0 to High(tree.data) do
+  for i:=0 to tree.Count - 1 do
   begin
-    pts := tree.KNearest(tree.data[i].split, kCount, False);
+    pts := tree.KNearest(tree.Items[i], kCount);
     if Length(pts) <= 1 then
       Continue;
     pts := TPointArray(pts.ConvexHull()).Connect();
@@ -2745,9 +2735,9 @@ begin
     MaxLeap := Ceil(Sqrt(TPA.ConvexHull().Area / Length(TPA)) * Sqrt(2));
 
   MaxLeap := Max(MaxLeap, Epsilon*2);
-  for i:=0 to High(tree.data) do
+  for i:=0 to tree.Count - 1 do
   begin
-    pts := tree.RangeQueryEx(tree.data[i].split, MaxLeap,MaxLeap, False);
+    pts := tree.RangeQueryEx(tree.Items[i], 0, 0, MaxLeap, MaxLeap);
     if Length(pts) <= 1 then
       Continue;
 

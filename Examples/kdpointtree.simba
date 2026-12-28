@@ -1,0 +1,24 @@
+// TKDPointTree quickly finds which points are close to another point.
+var
+  TPA: TPointArray;
+  Tree: TKDPointTree;
+  Img: TImage;
+begin
+  TPA := RandomTPA(250, [0, 0, 499, 499]);
+  Tree := TKDPointTree.Create(TPA);
+
+  Img := new TImage(500, 500);
+  Img.Canvas.DrawColor := Colors.WHITE;
+  Img.Canvas.DrawCrossArray(TPA, 4);
+
+  // everything within 100 of the middle
+  Img.Canvas.DrawColor := Colors.YELLOW;
+  Img.Canvas.DrawCircle([250, 250], 100);
+  Img.Canvas.DrawCrossArray(Tree.RangeQueryEx([250, 250], 0, 0, 100, 100), 4);
+
+  // the 10 closest to the middle
+  Img.Canvas.DrawColor := Colors.RED;
+  Img.Canvas.DrawCircleArray(Tree.KNearest([250, 250], 10), 8);
+
+  Img.Show();
+end.

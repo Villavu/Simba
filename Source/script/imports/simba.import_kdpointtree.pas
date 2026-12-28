@@ -23,10 +23,55 @@ type
 KDPointTree
 ===========
 
-A 2D version of a KDTree for TPoint datatype
+A tree for quickly finding which points are close to another one, without checking all of them.
 
-@note For more dimensions, and/or floating point values, along with category or
-index reference see TKDTree.
+Building the tree takes longer than checking every point once, so it is for when you search the same points many times.
+
+@note For more than two dimensions, decimals, or a number stored with each item use TKDTree, which has the same searches.
+
+@see KDTree
+
+```
+var
+  Tree: TKDPointTree;
+begin
+  Tree := TKDPointTree.Create([[10, 10], [13, 10], [50, 50], [52, 50], [90, 10]]);
+
+  WriteLn(Tree.Nearest([45, 45]));            // the closest point
+  WriteLn(Tree.KNearest([0, 0], 2));          // the two closest points
+  WriteLn(Tree.RangeQuery([0, 0, 60, 20]));   // the points in a box
+  WriteLn(Tree.RangeQueryEx([50, 50], 0, 0, 5, 5)); // the points within 5 of 50,50
+end;
+```
+*)
+
+(*
+Hiding
+------
+
+Points can't be removed from a tree, but they can be hidden. Searches skip hidden points.
+
+```
+Tree.Hide([50, 50]);     // by point
+Tree.Hidden[0] := True;  // by index
+Tree.Hidden[0] := False; // show it again
+```
+
+To hide what a search finds:
+
+```
+for Index in Tree.KNearestIndex([0, 0], 2) do
+  Tree.Hidden[Index] := True;
+```
+*)
+
+(*
+Indexes
+-------
+
+Every point has an index from 0 to `Count - 1`, which you use with `Items` and `Hidden`. `IndexOf`, `KNearestIndex`, `RangeQueryIndex` and `RangeQueryExIndex` return them.
+
+The order is not the order of the points you passed.
 *)
 
 (*
@@ -34,8 +79,7 @@ TKDPointTree.Create
 -------------------
 function TKDPointTree.Create(TPA: TPointArray): TKDPointTree; static;
 
-Builds the KDTree.
-Time complexity average is O(n log n)
+Builds a tree from the points.
 *)
 procedure _LapeKDPointTreeCreate(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -43,13 +87,65 @@ begin
 end;
 
 (*
+TKDPointTree.Count
+------------------
+property TKDPointTree.Count: Integer;
+
+How many points are in the tree, hidden ones included.
+*)
+procedure _LapeKDPointTreeCount_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PInteger(Result)^ := PKDPointTree(Params^[0])^.Count;
+end;
+
+(*
+TKDPointTree.Items
+------------------
+property TKDPointTree.Items(Index: Integer): TPoint;
+
+The point at the index.
+*)
+procedure _LapeKDPointTreeItems_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PPoint(Result)^ := PKDPointTree(Params^[0])^.Items[PInteger(Params^[1])^];
+end;
+
+(*
+TKDPointTree.Hidden
+-------------------
+property TKDPointTree.Hidden(Index: Integer): Boolean;
+property TKDPointTree.Hidden(Index: Integer; Value: Boolean);
+
+If the point at the index is hidden. Can be set.
+*)
+procedure _LapeKDPointTreeHidden_Read(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PBoolean(Result)^ := PKDPointTree(Params^[0])^.Hidden[PInteger(Params^[1])^];
+end;
+
+procedure _LapeKDPointTreeHidden_Write(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+begin
+  PKDPointTree(Params^[0])^.Hidden[PInteger(Params^[1])^] := PBoolean(Params^[2])^;
+end;
+
+(*
+TKDPointTree.Copy
+-----------------
+function TKDPointTree.Copy(): TKDPointTree;
+
+Returns a copy of the tree. Hiding points in one does not affect the other.
+*)
+procedure _LapeKDPointTreeCopy(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  PKDPointTree(Result)^ := PKDPointTree(Params^[0])^.Copy();
+end;
+
+(*
 TKDPointTree.IndexOf
 --------------------
 function TKDPointTree.IndexOf(P: TPoint): Integer;
 
-Search and find the index for use in TKDPointTree.Data for a given point `p`
-
-Time complexity average is O(log n)
+Returns the index of the point, or -1 if it is not in the tree. Hidden points are found too.
 *)
 procedure _LapeKDPointTreeIndexOf(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -57,169 +153,111 @@ begin
 end;
 
 (*
-TKDPointTree.Find
------------------
-function TKDPointTree.Find(P: TPoint): PSlackNode;
-
-Search and find the given point `p`, returns a node, a pointer to the tree node.
-
-Time complexity average is O(log n)
-*)
-procedure _LapeKDPointTreeFind(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PPointer(Result)^ := PKDPointTree(Params^[0])^.Find(PPoint(Params^[1])^);
-end;
-
-(*
 TKDPointTree.Hide
 -----------------
-procedure TKDPointTree.Hide(idx:Integer);
+function TKDPointTree.Hide(P: TPoint): Boolean;
 
-Hide the node (by index) so that queries will not return it.
+Hides the point, so that searches skip it. Returns False if it is not in the tree.
 
-Time complexity average is O(1)
+@note If the point is in the tree more than once only one of them is hidden.
 *)
-procedure _LapeKDPointTreeHideNode(const Params: PParamArray); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeKDPointTreeHide(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PKDPointTree(Params^[0])^.HideNode(PInteger(Params^[1])^);
-end;
-
-(*
-TKDPointTree.Hide
------------------
-function TKDPointTree.Hide(P: TPoint): Boolean; overload;
-
-Hide the node (by TPoint) so that queries will not return it.
-
-Time complexity average is O(log n)
-*)
-procedure _LapeKDPointTreeHideNode2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PBoolean(Result)^ := PKDPointTree(Params^[0])^.HideNode(PPoint(Params^[1])^);
-end;
-
-
-(*
-TKDPointTree.RawNearest
------------------------
-function TKDPointTree.RawNearest(P: TPoint; NotEqual: Boolean = False): PSlackNode;
-
-Returns the closest node to the point given.
-
-Time complexity average is O(log n)
-*)
-procedure _LapeKDPointTreeRawNearest(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PPointer(Result)^ := PKDPointTree(Params^[0])^.RawNearest(PPoint(Params^[1])^, PBoolean(Params^[2])^);
+  PBoolean(Result)^ := PKDPointTree(Params^[0])^.Hide(PPoint(Params^[1])^);
 end;
 
 
 (*
 TKDPointTree.Nearest
 --------------------
-function TKDPointTree.Nearest(P: TPoint; NotEqual :Boolean = False): TPoint;
+function TKDPointTree.Nearest(P: TPoint): TPoint;
 
-Returns the closest point to the point given.
-
-Time complexity average is O(log n)
+Returns the point closest to `P`, or [-1, -1] if there is nothing.
 *)
 procedure _LapeKDPointTreeNearest(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPoint(Result)^ := PKDPointTree(Params^[0])^.Nearest(PPoint(Params^[1])^, PBoolean(Params^[2])^);
+  PPoint(Result)^ := PKDPointTree(Params^[0])^.Nearest(PPoint(Params^[1])^);
 end;
-
-
-(*
-TKDPointTree.RawKNearest
-------------------------
-function TKDPointTree.RawKNearest(P: TPoint; k:Integer; NotEqual: Boolean = False): TSlackRefArray;
-
-Returns the `k` closest node to the point given.
-
-Time complexity average is O(k * log n)
-*)
-procedure _LapeKDPointTreeRawKNearest(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  TNodeRefArray(Result^) := PKDPointTree(Params^[0])^.RawKNearest(PPoint(Params^[1])^, PInteger(Params^[2])^, PBoolean(Params^[3])^);
-end;
-
 
 (*
 TKDPointTree.KNearest
 ---------------------
-function TKDPointTree.KNearest(P: TPoint; k:Integer; NotEqual: Boolean = False): TPointArray;
+function TKDPointTree.KNearest(P: TPoint; K: Integer): TPointArray;
 
-Returns the `k` closest points to the point given.
-
-Time complexity average is O(k * log n)
+Returns the `K` points closest to `P`, the nearest is first. There are fewer if the tree doesn't have that many.
 *)
 procedure _LapeKDPointTreeKNearest(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PKDPointTree(Params^[0])^.KNearest(PPoint(Params^[1])^, PInteger(Params^[2])^, PBoolean(Params^[3])^);
+  PPointArray(Result)^ := PKDPointTree(Params^[0])^.KNearest(PPoint(Params^[1])^, PInteger(Params^[2])^);
+end;
+
+(*
+TKDPointTree.KNearestIndex
+--------------------------
+function TKDPointTree.KNearestIndex(P: TPoint; K: Integer): TIntegerArray;
+
+Same as `KNearest`, but returns the indexes of the points.
+*)
+procedure _LapeKDPointTreeKNearestIndex(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  TIntegerArray(Result^) := PKDPointTree(Params^[0])^.KNearestIndex(PPoint(Params^[1])^, PInteger(Params^[2])^);
 end;
 
 (*
 TKDPointTree.RangeQuery
 -----------------------
-function TKDPointTree.RangeQuery(B:TBox; hide:Boolean = False): TPointArray;
+function TKDPointTree.RangeQuery(B: TBox): TPointArray;
 
-Returns all the points that are within the given box.
-
-Time complexity average is O(k * log n)
-where `k` is the number of points returned
+Returns the points that are in the box.
 *)
 procedure _LapeKDPointTreeRangeQuery(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PKDPointTree(Params^[0])^.RangeQuery(PBox(Params^[1])^, PBoolean(Params^[2])^);
+  PPointArray(Result)^ := PKDPointTree(Params^[0])^.RangeQuery(PBox(Params^[1])^);
 end;
 
+(*
+TKDPointTree.RangeQueryIndex
+----------------------------
+function TKDPointTree.RangeQueryIndex(B: TBox): TIntegerArray;
+
+Same as `RangeQuery`, but returns the indexes of the points.
+*)
+procedure _LapeKDPointTreeRangeQueryIndex(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+begin
+  TIntegerArray(Result^) := PKDPointTree(Params^[0])^.RangeQueryIndex(PBox(Params^[1])^);
+end;
 
 (*
 TKDPointTree.RangeQueryEx
 -------------------------
-function TKDPointTree.RangeQueryEx(query:TPoint; xRad,yRad:Double; hide: Boolean = False): TPointArray;
+function TKDPointTree.RangeQueryEx(Center: TPoint; XMin, YMin, XMax, YMax: Double): TPointArray;
 
-Returns all the points that are within the given range `xRad` and `yRad`.
+Returns the points within `XMax` and `YMax` of `Center`, but not the ones closer than `XMin` and `YMin`. Use 0 for `XMin` and `YMin` to get everything within `XMax` and `YMax`.
 
-Time complexity average is O(k * log n)
-where `k` is the number of points returned
+This is a circle if X and Y are the same, else an ellipse.
+
+```
+// Within 20
+Tree.RangeQueryEx([100, 100], 0, 0, 20, 20);
+// Between 10 and 20 away
+Tree.RangeQueryEx([100, 100], 10, 10, 20, 20);
+```
 *)
 procedure _LapeKDPointTreeRangeQueryEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPointArray(Result)^ := PKDPointTree(Params^[0])^.RangeQueryEx(PPoint(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PBoolean(Params^[4])^);
-end;
-
-
-(*
-TKDPointTree.RangeQueryEx
--------------------------
-function TKDPointTree.RangeQueryEx(query:TPoint; xmin,ymin,xmax,ymax: Double; hide: Boolean = False): TPointArray;
-
-Returns all the points that are further away than xmin, and ymin, but closer than xmax, and ymax from the query.
-
-Time complexity average is O(k * log n)
-where `k` is the number of points returned
-*)
-procedure _LapeKDPointTreeRangeQueryEx2(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PPointArray(Result)^ := PKDPointTree(Params^[0])^.RangeQueryEx(PPoint(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDouble(Params^[5])^, PBoolean(Params^[6])^);
+  PPointArray(Result)^ := PKDPointTree(Params^[0])^.RangeQueryEx(PPoint(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDouble(Params^[5])^);
 end;
 
 (*
-TKDPointTree.Clusters
----------------------
-function TKDPointTree.Clusters(xRad,yRad: Single): T2DPointArray;
+TKDPointTree.RangeQueryExIndex
+------------------------------
+function TKDPointTree.RangeQueryExIndex(Center: TPoint; XMin, YMin, XMax, YMax: Double): TIntegerArray;
 
-Like TPA.Cluster, but acts on the points in the tree, and allows you to use floats for xRad, and yRad.
-This methods also exists in TKDTree and works in n dimensions.
-
-Time complexity average is between O(n) and O(n log n)
-
-Speedwise, once the tree is built this method is on pair with ClusterTPA.
+Same as `RangeQueryEx`, but returns the indexes of the points.
 *)
-procedure _LapeKDPointTreeClusters(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
+procedure _LapeKDPointTreeRangeQueryExIndex(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  T2DPointArray(Result^) := PKDPointTree(Params^[0])^.Clusters(Single(Params^[1]^), Single(Params^[2]^));
+  TIntegerArray(Result^) := PKDPointTree(Params^[0])^.RangeQueryExIndex(PPoint(Params^[1])^, PDouble(Params^[2])^, PDouble(Params^[3])^, PDouble(Params^[4])^, PDouble(Params^[5])^);
 end;
 
 procedure ImportKDPointTree(Script: TSimbaScript);
@@ -228,20 +266,24 @@ begin
   begin
     //DumpSection := 'KDPointTree';
 
-    addGlobalType('record Split: TPoint; L, R: Integer; Hidden: Boolean; end;', 'TKDPointNode');
-    addGlobalType('record Data: array of TKDPointNode; Size: Integer; end;', 'TKDPointTree');
+    addGlobalType('record InternalData: array of record Split: TPoint; L, R: Integer; Hidden: Boolean; end; end;', 'TKDPointTree');
+
+    addGlobalFunc('property TKDPointTree.Count: Integer;', @_LapeKDPointTreeCount_Read);
+    addGlobalFunc('property TKDPointTree.Items(Index: Integer): TPoint;', @_LapeKDPointTreeItems_Read);
+    addGlobalFunc('property TKDPointTree.Hidden(Index: Integer): Boolean;', @_LapeKDPointTreeHidden_Read);
+    addGlobalFunc('property TKDPointTree.Hidden(Index: Integer; Value: Boolean);', @_LapeKDPointTreeHidden_Write);
 
     addGlobalFunc('function TKDPointTree.Create(TPA: TPointArray): TKDPointTree; static;', @_LapeKDPointTreeCreate);
+    addGlobalFunc('function TKDPointTree.Copy(): TKDPointTree;', @_LapeKDPointTreeCopy);
     addGlobalFunc('function TKDPointTree.IndexOf(P: TPoint): Integer;', @_LapeKDPointTreeIndexOf);
-    addGlobalFunc('function TKDPointTree.Find(P: TPoint): ^TKDPointNode;', @_LapeKDPointTreeFind);
-    addGlobalFunc('procedure TKDPointTree.Hide(idx:Integer); overload;', @_LapeKDPointTreeHideNode);
-    addGlobalFunc('function TKDPointTree.Hide(P: TPoint): Boolean; overload;', @_LapeKDPointTreeHideNode2);
-    addGlobalFunc('function TKDPointTree.Nearest(P: TPoint; NotEqual:Boolean = False): TPoint;', @_LapeKDPointTreeNearest);
-    addGlobalFunc('function TKDPointTree.KNearest(P: TPoint; k:Integer; NotEqual: Boolean = False): TPointArray;', @_LapeKDPointTreeKNearest);
-    addGlobalFunc('function TKDPointTree.RangeQuery(B:TBox; hide:Boolean = False): TPointArray;', @_LapeKDPointTreeRangeQuery);
-    addGlobalFunc('function TKDPointTree.RangeQueryEx(query:TPoint; xRad,yRad:Double; hide: Boolean = False): TPointArray; overload;', @_LapeKDPointTreeRangeQueryEx);
-    addGlobalFunc('function TKDPointTree.RangeQueryEx(query:TPoint; xmin,ymin,xmax,ymax: Double; hide: Boolean = False): TPointArray; overload;', @_LapeKDPointTreeRangeQueryEx2);
-    addGlobalFunc('function TKDPointTree.Clusters(xRad,yRad: Single): T2DPointArray;', @_LapeKDPointTreeClusters);
+    addGlobalFunc('function TKDPointTree.Hide(P: TPoint): Boolean;', @_LapeKDPointTreeHide);
+    addGlobalFunc('function TKDPointTree.Nearest(P: TPoint): TPoint;', @_LapeKDPointTreeNearest);
+    addGlobalFunc('function TKDPointTree.KNearest(P: TPoint; K: Integer): TPointArray;', @_LapeKDPointTreeKNearest);
+    addGlobalFunc('function TKDPointTree.KNearestIndex(P: TPoint; K: Integer): TIntegerArray;', @_LapeKDPointTreeKNearestIndex);
+    addGlobalFunc('function TKDPointTree.RangeQuery(B: TBox): TPointArray;', @_LapeKDPointTreeRangeQuery);
+    addGlobalFunc('function TKDPointTree.RangeQueryIndex(B: TBox): TIntegerArray;', @_LapeKDPointTreeRangeQueryIndex);
+    addGlobalFunc('function TKDPointTree.RangeQueryEx(Center: TPoint; XMin, YMin, XMax, YMax: Double): TPointArray;', @_LapeKDPointTreeRangeQueryEx);
+    addGlobalFunc('function TKDPointTree.RangeQueryExIndex(Center: TPoint; XMin, YMin, XMax, YMax: Double): TIntegerArray;', @_LapeKDPointTreeRangeQueryExIndex);
   end;
 end;
 

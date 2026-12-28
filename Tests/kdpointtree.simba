@@ -1,0 +1,140 @@
+{$assertions on}
+
+// Compares against checking every point
+
+function Same(A, B: TPointArray): Boolean;
+begin
+  Result := A.SortByColumn().Equals(B.SortByColumn());
+end;
+
+// The same points in a TKDTree, which should find the same
+procedure TestSame(TPA: TPointArray; P: TPoint);
+
+  function ToPoints(Items: TKDItems): TPointArray;
+  var
+    Item: TKDItem;
+  begin
+    for Item in Items do
+      Result += TPA[Item.Tag];
+  end;
+
+var
+  Tree: TKDPointTree;
+  VecTree: TKDTree;
+  Items: TKDItems;
+  A, B: TPointArray;
+  V: TSingleArray;
+  I: Integer;
+begin
+  SetLength(Items, Length(TPA));
+  for I := 0 to High(TPA) do
+  begin
+    Items[I].Tag := I;
+    Items[I].Vector := [TPA[I].X, TPA[I].Y];
+  end;
+  Tree := TKDPointTree.Create(TPA);
+  VecTree := TKDTree.Create(Items);
+  V := [P.X, P.Y];
+
+  for I := 0 to High(TPA) div 2 do
+  begin
+    Assert(Tree.Hide(TPA[I]));
+    Assert(VecTree.Hide([TPA[I].X, TPA[I].Y]));
+  end;
+
+  Assert(Same(Tree.RangeQueryEx(P, 3, 5, 8, 12), ToPoints(VecTree.RangeQueryEx(V, [3, 5], [8, 12]))));
+  Assert(Same(Tree.RangeQueryEx(P, 0, 5, 9, 12), ToPoints(VecTree.RangeQueryEx(V, [0, 5], [9, 12]))));
+  Assert(Same(Tree.RangeQueryEx(P, 0, 0, 4, 7), ToPoints(VecTree.RangeQueryEx(V, [0, 0], [4, 7]))));
+  Assert(Same(Tree.RangeQuery([P.X - 5, P.Y - 5, P.X + 5, P.Y + 5]), ToPoints(VecTree.RangeQuery([P.X - 5, P.Y - 5], [P.X + 5, P.Y + 5]))));
+
+  A := Tree.KNearest(P, 9);
+  B := ToPoints(VecTree.KNearest(V, 9));
+  Assert(Length(A) = Length(B));
+  for I := 0 to High(A) do
+    Assert(A[I].DistanceTo(P) = B[I].DistanceTo(P));
+  if (Length(A) > 0) then
+  begin
+    Assert(Tree.Nearest(P).DistanceTo(P) = A[0].DistanceTo(P));
+    Assert(TPA[VecTree.Nearest(V).Tag].DistanceTo(P) = A[0].DistanceTo(P));
+    Assert(Tree.Items[Tree.KNearestIndex(P, 9)[0]] = A[0]);
+  end;
+
+  // hiding what is found
+  for I in Tree.RangeQueryExIndex(P, 0, 0, 9, 9) do
+    Tree.Hidden[I] := True;
+  Assert(Tree.RangeQueryEx(P, 0, 0, 9, 9).Length = 0);
+end;
+
+procedure Test(Count, Area: Integer);
+var
+  TPA, Expected, Found: TPointArray;
+  Tree, Copied: TKDPointTree;
+  P, Q: TPoint;
+  B: TBox;
+  I: Integer;
+begin
+  for I := 1 to Count do
+    TPA += Point(Random(-Area, Area), Random(-Area, Area));
+  TPA := TPA.Unique();
+  Tree := TKDPointTree.Create(TPA);
+
+  for P in TPA do
+    Assert(Tree.Items[Tree.IndexOf(P)] = P);
+  Assert(Tree.IndexOf([Area + 1, 0]) = -1);
+
+  for I := 1 to 20 do
+  begin
+    P := [Random(-Area, Area), Random(-Area, Area)];
+    B := [P.X - 10, P.Y - 5, P.X + 10, P.Y + 5];
+
+    Expected := TPA.SortFrom(P);
+    Assert(Tree.Nearest(P).DistanceTo(P) = Expected[0].DistanceTo(P));
+    Found := Tree.KNearest(P, 5);
+    Assert(Length(Found) = Min(5, Length(TPA)));
+    Assert(Found[High(Found)].DistanceTo(P) = Expected[High(Found)].DistanceTo(P));
+
+    Assert(Same(Tree.RangeQuery(B), TPA.ExtractBox(B)));
+    Assert(Same(Tree.RangeQueryEx(P, 0, 0, 10, 10), TPA.ExtractDist(P, 0, 10)));
+    Assert(Same(Tree.RangeQueryEx(P, 5, 5, 10, 10), TPA.ExtractDist(P, 5, 10)));
+  end;
+
+  TestSame(TPA, TPA[High(TPA)]);
+  TestSame(TPA, TPA[0]);
+
+  // each point once, even if it is near both
+  Assert(Same(TPA.PointsNearby([[0, 0], [5, 0]], 0, 10), (TPA.ExtractDist([0, 0], 0, 10) + TPA.ExtractDist([5, 0], 0, 10)).Unique()));
+
+  // hidden ones are not returned
+  Q := TPA[0];
+  Copied := Tree.Copy();
+  Assert(Tree.Hide(Q));
+  Assert(Tree.Nearest(Q) <> Q);
+  Assert(Copied.Nearest(Q) = Q);
+  Assert(Tree.RangeQuery([Q.X, Q.Y, Q.X, Q.Y]).Length = 0);
+end;
+
+var
+  Empty, Edge: TKDPointTree;
+begin
+  Test(10, 20);
+  Test(500, 30);
+  Test(500, 1000);
+
+  // right on the edge of a big radius
+  Edge := TKDPointTree.Create([[5001, 0], [-5001, 0], [0, 5001], [0, -5001]]);
+  Assert(Length(Edge.RangeQueryEx([0, 0], 0, 0, 5001, 5001)) = 4);
+  Assert(Length(Edge.RangeQueryEx([0, 0], 5001, 5001, 6000, 6000)) = 4);
+  Assert(Length(Edge.RangeQueryEx([0, 0], 0, 0, 5000.9, 5000.9)) = 0);
+  Assert(Length(Edge.RangeQueryEx([1, 1], 5, 5, High(Integer), High(Integer))) = 4);
+
+  // a radius of 0
+  Edge := TKDPointTree.Create([[0, 0], [0, 1], [1, 0]]);
+  Assert(Length(Edge.RangeQueryEx([0, 0], 0, 0, 0, 0.5)) = 1);
+  Assert(Length(Edge.RangeQueryEx([0, 0], 0, 0, 0, 1)) = 2);
+
+  Empty := TKDPointTree.Create([]);
+  Assert(Empty.IndexOf([0, 0]) = -1);
+  Assert(Empty.Nearest([0, 0]) = [-1, -1]);
+  Assert(Length(Empty.KNearest([0, 0], 5)) = 0);
+  Assert(Length(Empty.RangeQuery([0, 0, 10, 10])) = 0);
+end.
