@@ -894,33 +894,35 @@ end;
 (*
 TPointArray.ConcaveHull
 -----------------------
-function TPointArray.ConcaveHull(Epsilon:Double=2.5; kCount:Int32=5): TPolygon;
+function TPointArray.ConcaveHull: TPolygon;
+
+Returns an outline that follows the shape of the points, including its gaps. All the points are inside of it or on it.
+
+Gaps narrower than about 3 times the average distance between the points are filled in.
+
+@note
+  This is always one outline. Use `Cluster` first if there are separate groups of points.
+
+  Use `DouglasPeucker` on the result for fewer corners.
 *)
 procedure _LapeTPAConcaveHull(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
-  PPolygon(Result)^ := PPointArray(Params^[0])^.ConcaveHull(PDouble(Params^[1])^, PInteger(Params^[2])^);
-end;
-
-(*
-TPointArray.ConcaveHullEx
--------------------------
-function TPointArray.ConcaveHullEx(MaxLeap: Double=-1; Epsilon:Double=2): TPolygonArray;
-*)
-procedure _LapeTPAConcaveHullEx(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
-begin
-  PPolygonArray(Result)^ := PPointArray(Params^[0])^.ConcaveHullEx(PDouble(Params^[1])^, PDouble(Params^[2])^);
+  PPolygon(Result)^ := PPointArray(Params^[0])^.ConcaveHull();
 end;
 
 (*
 TPointArray.ConvexityDefects
 ----------------------------
-function TPointArray.ConvexityDefects(Epsilon: Single; Mode: EConvexityDefects = EConvexityDefects.NONE): TPointArray;
+function TPointArray.ConvexityDefects(Epsilon: Single = 0; Mode: EConvexityDefects = EConvexityDefects.NONE): TPointArray;
 
-Finds the defects in relation to a convex hull of the given concave hull.
+Finds the deepest point of each gap between an outline and its convex hull. The points must be an outline, such as from `ConcaveHull`.
 
- - EConvexityDefects.All     -> Keeps all convex points as well.
- - EConvexityDefects.Minimal -> Keeps the convex points that was linked to a defect
- - EConvexityDefects.None    -> Only defects
+Gaps less than `Epsilon` deep are ignored.
+
+- `EConvexityDefects.NONE` only defects
+- `EConvexityDefects.ALL` keeps all the convex points as well
+- `EConvexityDefects.MINIMAL` keeps the convex points either side of a defect
+- `EConvexityDefects.SORTED` only defects, deepest first
 *)
 procedure _LapeTPAConvexityDefects(const Params: PParamArray; const Result: Pointer); LAPE_WRAPPER_CALLING_CONV
 begin
@@ -1361,10 +1363,9 @@ begin
 
     addGlobalFunc('function TPointArray.Circularity: Double;', @_LapeTPACircularity);
 
-    addGlobalFunc('function TPointArray.ConcaveHull(Epsilon: Double = 2.5; kCount: Integer = 5): TPolygon;', @_LapeTPAConcaveHull);
-    addGlobalFunc('function TPointArray.ConcaveHullEx(MaxLeap: Double = -1; Epsilon: Double = 2): TPolygonArray;', @_LapeTPAConcaveHullEx);
+    addGlobalFunc('function TPointArray.ConcaveHull: TPolygon;', @_LapeTPAConcaveHull);
 
-    addGlobalType('enum(NONE, ALL, MINIMAL)', 'EConvexityDefects');
+    addGlobalType('enum(NONE, ALL, MINIMAL, SORTED)', 'EConvexityDefects');
     addGlobalFunc('function TPointArray.ConvexityDefects(Epsilon: Single = 0; Mode: EConvexityDefects = EConvexityDefects.NONE): TPointArray;', @_LapeTPAConvexityDefects);
 
     addGlobalFunc('procedure TPointArray.ToAxes(out X, Y: TIntegerArray);', @_LapeTPAToAxes);

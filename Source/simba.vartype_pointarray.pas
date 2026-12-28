@@ -40,7 +40,7 @@ uses
 type
   {$PUSH}
   {$SCOPEDENUMS ON}
-  EConvexityDefects = (NONE, ALL, MINIMAL);
+  EConvexityDefects = (NONE, ALL, MINIMAL, SORTED);
   {$POP}
 
   TPointArrayHelper = type helper for TPointArray
@@ -153,8 +153,7 @@ type
 
     function Circularity: Double;
 
-    function ConcaveHull(Epsilon:Double=2.5; kCount:Int32=5): TPolygon;
-    function ConcaveHullEx(MaxLeap: Double=-1; Epsilon:Double=2): TPolygonArray;
+    function ConcaveHull: TPolygon;
     function ConvexityDefects(Epsilon: Single; Mode: EConvexityDefects = EConvexityDefects.NONE): TPointArray;
 
     procedure ToAxes(out X, Y: TIntegerArray);
@@ -972,56 +971,63 @@ end;
 
 procedure TPointArrayHelper.FurthestPoints(out A, B: TPoint);
 begin
-  if (Length(Self) <= 1) then
-  begin
-    A := TPoint.ZERO;
-    B := TPoint.ZERO;
-
-    Exit;
-  end;
-
-  if (Length(Self) = 2) then
-  begin
-    A := Self[0];
-    B := Self[1];
-
-    Exit;
-  end;
-
-  Self.ConvexHull().FurthestPoints(A, B);
+  TPolygon(Self).FurthestPoints(A, B);
 end;
 
 function TPointArrayHelper.ConvexHull: TPolygon;
 var
-  pts: TPointArray;
-  h,i,k,u: Integer;
+  B: TBox;
+  Top, Bottom: TIntegerArray; // of each column. No other points can be on the hull
+  I, X, Count, Start: Integer;
+
+  procedure Add(X, Y: Integer);
+  var
+    P: TPoint;
+  begin
+    P := TPoint.Create(B.X1 + X, Y);
+    while (Count > Start) and (TSimbaGeometry.CrossProduct(Result[Count - 2], Result[Count - 1], P) <= 0) do
+      Dec(Count);
+    Result[Count] := P;
+    Inc(Count);
+  end;
+
 begin
-  if (Length(Self) <= 3) then
-    Exit(Copy(Self));
+  if (Length(Self) = 0) then
+    Exit([]);
 
-  pts := Self.SortByX();
-
-  k := 0;
-  H := High(pts);
-  SetLength(Result, 2 * (h+1));
-
-  for i:=0 to h do
+  B := Self.Bounds();
+  SetLength(Top, B.Width);
+  SetLength(Bottom, B.Width);
+  for X := 0 to High(Top) do
   begin
-    while (k >= 2) and (TSimbaGeometry.CrossProduct(Result[k-2], Result[k-1], pts[i]) <= 0) do
-      Dec(k);
-    Result[k] := pts[i];
-    Inc(k)
+    Top[X] := High(Integer);
+    Bottom[X] := Low(Integer);
   end;
 
-  u := k+1;
-  for i:=h downto 0 do
+  for I := 0 to High(Self) do
   begin
-    while (k >= u) and (TSimbaGeometry.CrossProduct(Result[k-2], Result[k-1], pts[i]) <= 0) do
-      Dec(k);
-    Result[k] := pts[i];
-    Inc(k);
+    X := Self[I].X - B.X1;
+    if (Self[I].Y < Top[X]) then
+      Top[X] := Self[I].Y;
+    if (Self[I].Y > Bottom[X]) then
+      Bottom[X] := Self[I].Y;
   end;
-  SetLength(Result, k-1);
+
+  // along the top, then back along the bottom
+  SetLength(Result, B.Width * 2);
+  Count := 0;
+  Start := 1;
+  for X := 0 to High(Top) do
+    if (Top[X] <= Bottom[X]) then // not an empty column
+      Add(X, Top[X]);
+  Start := Count;
+  for X := High(Top) downto 0 do
+    if (Top[X] <= Bottom[X]) then
+      Add(X, Bottom[X]);
+
+  if (Result[Count - 1] = Result[0]) then
+    Dec(Count);
+  SetLength(Result, Count);
 end;
 
 function TPointArrayHelper.Mean: TPoint;
@@ -2669,138 +2675,166 @@ begin
 end;
 
 (*
-  Concave hull approximation using k nearest neighbors
-  Instead of describing a specific max distance we assume that the boundary points are evenly spread out
-  so we can simply extract a number of neighbors and connect the hull of those.
-  Worst case it cuts off points.
-
-  Will reduce the TPA to a simpler shape if it's dense, defined by epsilon.
-
-  If areas are cut off, you have two options based on your needs:
-  1. Increase "Epsilon", this will reduce accurate.. But it's faster.
-  2. Increase "kCount", this will maintain accuracy.. But it's slower.
+  Starts as the convex hull, then long edges are bent inwards to go through another point (a chi-shape).
 *)
-function TPointArrayHelper.ConcaveHull(Epsilon:Double=2.5; kCount:Int32=5): TPolygon;
+function TPointArrayHelper.ConcaveHull: TPolygon;
 var
-  TPA, pts: TPointArray;
-  Buffer: TPointBuffer;
-  tree: TKDPointTree;
-  i: Int32;
-  B: TBox;
-begin
-  B := Self.Bounds();
-  TPA := Self.PartitionEx(TPoint.Create(B.X1-Round(Epsilon), B.Y1-Round(Epsilon)), Round(Epsilon*2-1), Round(Epsilon*2-1)).Means();
-  if Length(TPA) <= 2 then
-    Exit(TPA);
+  Tree: TKDPointTree;
+  Used: TPointSet; // points on the outline
+  Outline: TPointBuffer;
 
-  Tree := TKDPointTree.Create(TPA);
-  Buffer.Init(256);
-  for i:=0 to tree.Count - 1 do
+  // How wide the angle is that P sees the edge A,B at: the negative cotangent, which is faster than the angle
+  function Width(const A, B, P: TPoint): Double;
+  var
+    Cross, Dot: Int64;
   begin
-    pts := tree.KNearest(tree.Items[i], kCount);
-    if Length(pts) <= 1 then
-      Continue;
-    pts := TPointArray(pts.ConvexHull()).Connect();
-
-    Buffer.Add(pts);
+    Cross := TSimbaGeometry.CrossProduct(A, B, P);
+    Dot := Int64(A.X - P.X) * (B.X - P.X) + Int64(A.Y - P.Y) * (B.Y - P.Y);
+    if (Cross > 0) then
+      Result := -Dot / Cross
+    else
+    if (Cross = 0) and (Dot < 0) then
+      Result := Infinity // on the edge
+    else
+      Result := NegInfinity;
   end;
-  
-  Result := TPolygon(TPointArray(Buffer.ToArray(False)).Border()).DouglasPeucker(Max(2, Epsilon/2));
+
+  // The point that sees the edge A,B at the widest angle, or A if there is none nearby
+  function FindWidest(const A, B: TPoint): TPoint;
+  var
+    P, Middle: TPoint;
+    Size: Integer;
+    Best: Double;
+  begin
+    Result := A;
+    Middle := TPoint.Create((A.X + B.X) div 2, (A.Y + B.Y) div 2);
+    Size := Round((Abs(A.X - B.X) + Abs(A.Y - B.Y)) * 1.25);
+    Best := -1; // 45 degrees. Anything outside of the square is narrower
+
+    for P in Tree.RangeQuery(TBox.Create(Middle, Size, Size)) do
+      if (Width(A, B, P) > Best) then
+      begin
+        Best := Width(A, B, P);
+        Result := P;
+      end;
+  end;
+
+  // Adds the edge A,B to the outline, bent inwards until it's short enough
+  procedure AddEdge(const A, B: TPoint; Limit: Double);
+  var
+    P: TPoint;
+  begin
+    if (A.DistanceTo(B) > Limit) then
+    begin
+      P := FindWidest(A, B);
+      if Used.Add(P) then
+      begin
+        AddEdge(A, P, Limit);
+        AddEdge(P, B, Limit);
+        Exit;
+      end;
+    end;
+
+    Outline.Add(A);
+  end;
+
+var
+  Points, Hull: TPointArray;
+  B: TBox;
+  I: Integer;
+  Limit, MaxEdge: Double;
+begin
+  Points := Self.Unique();
+  Hull := Points.ConvexHull();
+  if (Length(Hull) < 3) then
+    Exit(Hull);
+
+  MaxEdge := Max(3, 3 * Sqrt(Hull.Area / Length(Points))); // 3 times the average distance between the points
+  B := Points.Bounds();
+  Tree := TKDPointTree.Create(Points.Edges()); // the others can't be on the outline
+  Used.Init(B);
+  for I := 0 to High(Hull) do
+    Used.Add(Hull[I]);
+
+  // long edges go first, or short ones take the points that are needed to get into a gap
+  Limit := Max(B.Width, B.Height);
+  repeat
+    Limit := Max(Limit / 2, MaxEdge);
+    Outline.Init();
+    for I := 0 to High(Hull) do
+      AddEdge(Hull[I], Hull[(I + 1) mod Length(Hull)], Limit);
+    Hull := Outline.ToArray(False);
+  until (Limit = MaxEdge);
+
+  // remove points in the middle of a straight line
+  for I := High(Hull) downto 0 do
+    if (Width(Hull[(I + High(Hull)) mod Length(Hull)], Hull[(I + 1) mod Length(Hull)], Hull[I]) = Infinity) then
+      Delete(Hull, I, 1);
+
+  Result := Hull;
 end;
 
 (*
-  Concave hull approximation using range query based on given distance "MaxLeap".
-  if maxleap doesn't cover all of the input then several output polygons will be created.
-  MaxLeap is by default automatically calulcated by the density of the polygon
-  described by convexhull. But can be changed.
-
-  Higher maxleap is slower.
-  Epsilon describes how accurate you want your output, and have some impact on speed.
-*)
-function TPointArrayHelper.ConcaveHullEx(MaxLeap: Double=-1; Epsilon:Double=2): TPolygonArray;
-var
-  TPA, pts: TPointArray;
-  tree: TKDPointTree;
-  i: Int32;
-  B: TBox;
-  Buffer: TPointBuffer;
-begin
-  B := Self.Bounds();
-  TPA := Self.PartitionEx(TPoint.Create(B.X1-Round(Epsilon), B.Y1-Round(Epsilon)), Round(Epsilon*2-1), Round(Epsilon*2-1)).Means();
-  if Length(TPA) <= 2 then
-    Exit([TPA]);
-  Tree := TKDPointTree.Create(TPA);
-
-  if MaxLeap = -1 then
-    MaxLeap := Ceil(Sqrt(TPA.ConvexHull().Area / Length(TPA)) * Sqrt(2));
-
-  MaxLeap := Max(MaxLeap, Epsilon*2);
-  for i:=0 to tree.Count - 1 do
-  begin
-    pts := tree.RangeQueryEx(tree.Items[i], 0, 0, MaxLeap, MaxLeap);
-    if Length(pts) <= 1 then
-      Continue;
-
-    Buffer.Add(TPointArray(pts.ConvexHull()).Connect());
-  end;
-
-  pts := Buffer.ToArray(False);
-  for pts in pts.Cluster(2) do
-    Result := Result + [TPolygon(pts.Border()).DouglasPeucker(Epsilon)];
-end;
-
-(*
-  Finds the defects in relation to a convex hull of the given concave hull.
-  EConvexityDefects.All     -> Keeps all convex points as well.
-  EConvexityDefects.Minimal -> Keeps the convex points that was linked to a defect
-  EConvexityDefects.None    -> Only defects
+  Finds the deepest point of each gap between an outline and its convex hull.
+  EConvexityDefects.NONE    -> Only defects
+  EConvexityDefects.ALL     -> Keeps all convex points as well
+  EConvexityDefects.MINIMAL -> Keeps the convex points either side of a defect
+  EConvexityDefects.SORTED  -> Only defects, deepest first
 *)
 function TPointArrayHelper.ConvexityDefects(Epsilon: Single; Mode: EConvexityDefects): TPointArray;
 var
-  x,y,i,j,k: Int32;
-  dist, best: Single;
-  pt: TPoint;
-  concavePoly: TPointArray;
-  convex: TPointArray;
+  Hull: TPointArray;
   Buffer: TPointBuffer;
+  Depths: TDoubleArray;
+  A, B, P, Deepest: TPoint;
+  I, J, Start, Last: Integer;
+  Dist, Best: Double;
 begin
-  concavePoly := Self;
-  convex := ConcavePoly.ConvexHull();
+  Hull := Self.ConvexHull();
+  Depths := [];
+  Start := 0;
+  while (Start < Length(Self)) and (Hull.IndexOf(Self[Start]) = -1) do
+    Inc(Start);
 
-  for x:=0 to High(ConcavePoly) do
+  Last := Start;
+  for I := Start + 1 to Start + Length(Self) do
   begin
-    i := convex.IndexOf(ConcavePoly[x]);
+    A := Self[Last mod Length(Self)];
+    B := Self[I mod Length(Self)];
+    if (Hull.IndexOf(B) = -1) then
+      Continue;
 
-    if i <> -1 then
+    // A,B is an edge of the convex hull. Find the point furthest inside of it
+    Best := 0;
+    for J := Last + 1 to I - 1 do
     begin
-      j := (i+1) mod Length(convex);
-      y := concavePoly.IndexOf(convex[j]);
-
-      best := 0;
-      for k:=y to x do
+      P := Self[J mod Length(Self)];
+      Dist := Abs(TSimbaGeometry.CrossProduct(A, B, P)) / Max(1, A.DistanceTo(B));
+      if (Dist > Best) then
       begin
-        dist := TSimbaGeometry.DistToLine(concavePoly[k], convex[i], convex[j]);
-        if (dist > best) then
-        begin
-          best := dist;
-          pt := concavePoly[k];
-        end;
+        Best := Dist;
+        Deepest := P;
       end;
+    end;
+    Last := I;
 
-      if (best >= Epsilon) then
-      begin
-        if (Mode = EConvexityDefects.MINIMAL) and ((Buffer.Count = 0) or (Buffer.Last <> convex[j])) then Buffer.Add(convex[j]);
-        if (best > 0) then
-          Buffer.Add(pt{%H-});
-        if (Mode = EConvexityDefects.MINIMAL) then Buffer.Add(convex[i]);
-      end;
-
-      if (Mode = EConvexityDefects.ALL) then
-        Buffer.Add(convex[i]);
+    if (Mode = EConvexityDefects.ALL) then
+      Buffer.Add(A);
+    if (Best > 0) and (Best >= Epsilon) then
+    begin
+      if (Mode = EConvexityDefects.MINIMAL) and ((Buffer.Count = 0) or (Buffer.Last <> A)) then
+        Buffer.Add(A);
+      Buffer.Add(Deepest{%H-});
+      if (Mode = EConvexityDefects.MINIMAL) and (B <> Buffer.First) then
+        Buffer.Add(B);
+      if (Mode = EConvexityDefects.SORTED) then
+        Depths += [Best];
     end;
   end;
 
   Result := Buffer.ToArray(False);
+  if (Mode = EConvexityDefects.SORTED) then
+    Result := Result.Sort(Depths, False);
 end;
 
 procedure TPointArrayHelper.ToAxes(out X, Y: TIntegerArray);

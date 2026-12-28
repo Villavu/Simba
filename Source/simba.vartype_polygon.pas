@@ -241,38 +241,35 @@ end;
 
 procedure TPolygonHelper.FurthestPoints(out A, B: TPoint);
 var
+  Hull: TPolygon;
   i, j, n: Integer;
   maxDist, dist: Double;
 begin
-  if Length(Self) = 0 then
-  begin
-    A := TPoint.ZERO;
-    B := TPoint.ZERO;
+  A := TPoint.ZERO;
+  B := TPoint.ZERO;
+  if (Length(Self) = 0) then
     Exit;
-  end;
 
-  if Length(Self) = 1 then
-  begin
-    A := Self[0];
-    B := Self[0];
-    Exit;
-  end;
+  // the furthest points are always on the convex hull
+  Hull := TPointArray(Self).ConvexHull();
+  A := Hull[0];
+  B := Hull[0];
 
-  n := Length(Self);
-  j := 1;
+  n := Length(Hull);
+  j := 1 mod n;
   maxDist := 0;
   for i:=0 to n-1 do
   begin
-    while Abs(TSimbaGeometry.CrossProduct(Self[i], Self[(i + 1) mod n], Self[(j + 1) mod n])) >
-          Abs(TSimbaGeometry.CrossProduct(Self[i], Self[(i + 1) mod n], Self[j])) do
+    while Abs(TSimbaGeometry.CrossProduct(Hull[i], Hull[(i + 1) mod n], Hull[(j + 1) mod n])) >
+          Abs(TSimbaGeometry.CrossProduct(Hull[i], Hull[(i + 1) mod n], Hull[j])) do
       j := (j + 1) mod n;
 
-    dist := Sqr(Int64(Self[i].x - Self[j].x)) + Sqr(Int64(Self[i].y - Self[j].y));
+    dist := Sqr(Int64(Hull[i].x - Hull[j].x)) + Sqr(Int64(Hull[i].y - Hull[j].y));
     if dist > maxDist then
     begin
       maxDist := dist;
-      A := Self[i];
-      B := Self[j];
+      A := Hull[i];
+      B := Hull[j];
     end;
   end;
 end;
