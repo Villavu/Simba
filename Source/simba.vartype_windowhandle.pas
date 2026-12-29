@@ -19,7 +19,7 @@ type
     function IsValid: Boolean;
     function IsActive: Boolean;
     function IsVisible: Boolean;
-    function GetPID: TProcessID;
+    function GetPID: Integer;
     function GetRootWindow: TWindowHandle;
     function GetClassName: String;
     function GetTitle: String;
@@ -68,7 +68,7 @@ begin
   Result := SimbaNativeInterface.IsWindowVisible(Self);
 end;
 
-function TWindowHandleHelper.GetPID: TProcessID;
+function TWindowHandleHelper.GetPID: Integer;
 begin
   Result := SimbaNativeInterface.GetWindowPID(Self);
 end;

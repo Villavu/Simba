@@ -55,12 +55,12 @@ type
     procedure KeyDown(Key: EKeyCode); override;
     procedure KeyUp(Key: EKeyCode); override;
 
-    function GetProcessStartTime(PID: SizeUInt): TDateTime; override;
-    function GetProcessMemUsage(PID: SizeUInt): Int64; override;
-    function GetProcessPath(PID: SizeUInt): String; override;
-    function IsProcess64Bit(PID: SizeUInt): Boolean; override;
-    function IsProcessRunning(PID: SizeUInt): Boolean; override;
-    procedure TerminateProcess(PID: SizeUInt); override;
+    function GetProcessStartTime(PID: Integer): TDateTime; override;
+    function GetProcessMemUsage(PID: Integer): Int64; override;
+    function GetProcessPath(PID: Integer): String; override;
+    function IsProcess64Bit(PID: Integer): Boolean; override;
+    function IsProcessRunning(PID: Integer): Boolean; override;
+    procedure TerminateProcess(PID: Integer); override;
     procedure SetHandleInheritable(Handle: THandle; Value: Boolean); override;
 
     function GetWindows: TWindowHandleArray; override;
@@ -86,15 +86,13 @@ type
     function HighResolutionTime: Double; override;
     function UnixTime: Int64; override;
     procedure PreciseSleep(Milliseconds: Double); override;
-
-    procedure OpenDirectory(Path: String); override;
   end;
 
 implementation
 
 uses
   Forms, BaseUnix, Unix, LCLType, CocoaAll, CocoaUtils, DateUtils,
-  simba.initializations, simba.process, simba.vartype_windowhandle, simba.vartype_box;
+  simba.initializations, simba.vartype_windowhandle, simba.vartype_box;
 
 function CGPreflightScreenCaptureAccess: Boolean; external name '_CGPreflightScreenCaptureAccess';
 function CGRequestPostEventAccess: Boolean; external name '_CGRequestPostEventAccess';
@@ -575,17 +573,17 @@ begin
   CGPostKeyboardEvent(0, SimbaToMacKeycode(Key), 0);
 end;
 
-function TSimbaNativeInterface_Darwin.GetProcessStartTime(PID: SizeUInt): TDateTime;
+function TSimbaNativeInterface_Darwin.GetProcessStartTime(PID: Integer): TDateTime;
 var
   info: proc_bsdinfo;
 begin
   Result := 0;
 
   if proc_pidinfo(PID, PROC_PIDTBSDINFO, 0, @info, sizeof(proc_bsdinfo)) > 0 then
-    Result := UnixToDateTime(info.pbi_start_tvsec)
+    Result := UnixToDateTime(info.pbi_start_tvsec, False);
 end;
 
-function TSimbaNativeInterface_Darwin.GetProcessMemUsage(PID: SizeUInt): Int64;
+function TSimbaNativeInterface_Darwin.GetProcessMemUsage(PID: Integer): Int64;
 var
   info: proc_taskinfo;
 begin
@@ -595,7 +593,7 @@ begin
     Result := info.resident_size;
 end;
 
-function TSimbaNativeInterface_Darwin.GetProcessPath(PID: SizeUInt): String;
+function TSimbaNativeInterface_Darwin.GetProcessPath(PID: Integer): String;
 const
   PROC_PIDPATHINFO_MAXSIZE = 4096;
 var
@@ -609,19 +607,20 @@ begin
     Result := Copy(Buffer, 1, Len);
 end;
 
-function TSimbaNativeInterface_Darwin.IsProcess64Bit(PID: SizeUInt): Boolean;
+function TSimbaNativeInterface_Darwin.IsProcess64Bit(PID: Integer): Boolean;
 begin
   Result := True;
 end;
 
-function TSimbaNativeInterface_Darwin.IsProcessRunning(PID: SizeUInt): Boolean;
+function TSimbaNativeInterface_Darwin.IsProcessRunning(PID: Integer): Boolean;
 begin
-  Result := fpkill(PID, 0) <> 0;
+  Result := (PID > 0) and ((fpkill(PID, 0) = 0) or (fpgeterrno() = ESysEPERM));
 end;
 
-procedure TSimbaNativeInterface_Darwin.TerminateProcess(PID: SizeUInt);
+procedure TSimbaNativeInterface_Darwin.TerminateProcess(PID: Integer);
 begin
-  fpkill(PID, SIGKILL);
+  if (PID > 0) then // 0 is us, and -1 is everything!
+    fpkill(PID, SIGKILL);
 end;
 
 procedure TSimbaNativeInterface_Darwin.SetHandleInheritable(Handle: System.THandle; Value: Boolean); // LCLType has its own THandle
@@ -872,11 +871,6 @@ end;
 function TSimbaNativeInterface_Darwin.ActivateWindow(Window: TWindowHandle): Boolean;
 begin
   Result := NSRunningApplication.runningApplicationWithProcessIdentifier(GetWindowPID(Window)).activateWithOptions(NSApplicationActivateIgnoringOtherApps);
-end;
-
-procedure TSimbaNativeInterface_Darwin.OpenDirectory(Path: String);
-begin
-  RunProcess('open', [Path]);
 end;
 
 procedure TSimbaNativeInterface_Darwin.BuildKeyMap;

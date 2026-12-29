@@ -70,7 +70,7 @@ type
     FTypes: array of TSimbaScriptPluginType;
     FMethods: array of TSimbaScriptPluginMethod;
   public
-    function Dump: TStringList;
+    procedure Dump(FileName: String);
 
     procedure Import(Compiler: TScriptCompiler);
     procedure Load;
@@ -218,19 +218,25 @@ begin
   if Assigned(FExports.OnStop) then FExports.OnStop();
 end;
 
-function TSimbaScriptPlugin.Dump: TStringList;
+// As source code, for codetools
+procedure TSimbaScriptPlugin.Dump(FileName: String);
 var
   I: Int32;
+  List: TStringList;
 begin
-  Result := TStringList.Create();
+  List := TStringList.Create();
+  try
+    for I := 0 to High(FTypes) do
+      List.Add('type ' + FTypes[I].Name + ' = ' + FTypes[I].Str);
+    for I := 0 to High(FMethods) do
+      List.Add(FMethods[I].Header + 'external;');
+    if (FCode <> '') then
+      List.Add(FCode);
 
-  for I := 0 to High(FTypes) do
-    Result.Add('type ' + FTypes[i].Name + ' = ' + FTypes[i].Str);
-  for I := 0 to High(FMethods) do
-    Result.Add(FMethods[i].Header + 'external;');
-
-  if (FCode <> '') then
-    Result.Add(FCode);
+    List.SaveToFile(FileName);
+  finally
+    List.Free();
+  end;
 end;
 
 procedure TSimbaScriptPlugin.Import(Compiler: TScriptCompiler);

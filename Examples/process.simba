@@ -1,0 +1,12 @@
+// Opens a program. It stays open when the script ends.
+
+var
+  Process: TProcess;
+begin
+  Process := new TProcess('notepad');
+  // Process := new TProcess('notepad', ['C:\some folder\file.txt']); // with parameters
+
+  Process.Start();
+
+  WriteLn('Started: ', ProcessPath(Process.PID));
+end.

@@ -52,7 +52,6 @@ implementation
 uses
   simba.ide_controller,
   simba.ide_debugimage,
-  simba.process,
   simba.threading,
   simba.vartype_matrix;
 
@@ -126,12 +125,12 @@ end;
 // Threadsafe
 procedure TSimbaScriptInstanceCommunication.GetSimbaPID;
 var
-  PID: TProcessID;
+  PID: Integer;
 begin
   PID := GetProcessID();
 
-  Incoming.BeginResponse(SizeOf(TProcessID));
-  Incoming.WriteData(PID, SizeOf(TProcessID));
+  Incoming.BeginResponse(SizeOf(Integer));
+  Incoming.WriteData(PID, SizeOf(Integer));
 end;
 
 // Threadsafe
@@ -148,12 +147,12 @@ end;
 // Threadsafe
 procedure TSimbaScriptInstanceCommunication.GetSimbaTargetPID;
 var
-  PID: TProcessID;
+  PID: Integer;
 begin
   PID := SimbaController.ProcessSelection;
 
-  Incoming.BeginResponse(SizeOf(TProcessID));
-  Incoming.WriteData(PID, SizeOf(TProcessID));
+  Incoming.BeginResponse(SizeOf(Integer));
+  Incoming.WriteData(PID, SizeOf(Integer));
 end;
 
 procedure TSimbaScriptInstanceCommunication.ScriptStateChanged;

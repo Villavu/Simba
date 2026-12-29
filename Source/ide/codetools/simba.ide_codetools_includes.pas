@@ -81,7 +81,7 @@ var
 implementation
 
 uses
-  simba.env, simba.fs, simba.plugin_dump,
+  simba.env, simba.fs, simba.ide_utils,
   simba.initializations;
 
 procedure TCodetoolsInclude.OnIncludeDirect(Sender: TPasLexer);
@@ -187,12 +187,22 @@ begin
 end;
 
 constructor TCodetoolsPlugin.Create(AFileName: String);
+var
+  Declarations: String;
 begin
   inherited Create(AFileName, Default(TSaveDefinesRec), nil);
 
   FSourceType := EParserSourceType.PLUGIN;
 
-  SetScript(DumpPluginInAnotherProcess(AFileName), AFileName);
+  Declarations := '';
+  try
+    Declarations := RunDump(AFileName, '--dumpplugin=' + AFileName);
+  except
+    on E: Exception do
+      DebugLn('[Codetools]: Failed to dump plugin "%s": %s', [AFileName, E.Message]);
+  end;
+
+  SetScript(Declarations, AFileName);
 end;
 
 function TCodetoolsIncludes.GetPlugin(FileName: String): TCodeParser;

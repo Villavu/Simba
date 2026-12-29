@@ -16,7 +16,6 @@ uses
   clipbrd, dialogs,
   lptypes, ffi,
   simba.script_classwrapper,
-  simba.process,
   simba.nativeinterface, simba.settings, simba.env,
   simba.dialog, simba.threading, simba.target, simba.image,
   simba.colormath, simba.aca, simba.multiprocessing,
@@ -281,7 +280,7 @@ end;
 (*
 GetSimbaPID
 -----------
-function GetSimbaPID: TProcessID;
+function GetSimbaPID: Integer;
 
 Returns the Simba's PID this script is running in.
 *)
@@ -291,14 +290,14 @@ begin
   begin
     if (SimbaCommunication = nil) then
       SimbaException('GetSimbaPID requires Simba communication');
-    PProcessID(Result)^ := SimbaCommunication.GetSimbaPID();
+    PInteger(Result)^ := SimbaCommunication.GetSimbaPID();
   end;
 end;
 
 (*
 GetSimbaTargetPID
 -----------------
-function GetSimbaTargetPID: TProcessID;
+function GetSimbaTargetPID: Integer;
 
 Returns the current Simba target PID (what is selected with the crosshair)
 *)
@@ -308,7 +307,7 @@ begin
   begin
     if (SimbaCommunication = nil) then
       SimbaException('GetSimbaTargetPID requires Simba communication');
-    PProcessID(Result)^ := SimbaCommunication.GetSimbaTargetPID();
+    PInteger(Result)^ := SimbaCommunication.GetSimbaTargetPID();
   end;
 end;
 
@@ -559,8 +558,8 @@ begin
     ]);
 
     addGlobalFunc('procedure PauseScript;', @_LapePauseScript, [Script]);
-    addGlobalFunc('function GetSimbaPID: TProcessID;', @_LapeGetSimbaPID, [Script]);
-    addGlobalFunc('function GetSimbaTargetPID: TProcessID;', @_LapeGetSimbaTargetPID, [Script]);
+    addGlobalFunc('function GetSimbaPID: Integer;', @_LapeGetSimbaPID, [Script]);
+    addGlobalFunc('function GetSimbaTargetPID: Integer;', @_LapeGetSimbaTargetPID, [Script]);
     addGlobalFunc('function GetSimbaTargetWindow: TWindowHandle;', @_LapeGetSimbaTargetWindow, [Script]);
     addGlobalFunc('procedure SetSimbaTitle(S: String);', @_LapeSetSimbaTitle, [Script]);
     addGlobalFunc('procedure ShowTrayNotification(Title, Message: String; Timeout: Integer = 3000);', @_LapeShowTrayNotfication, [Script]);

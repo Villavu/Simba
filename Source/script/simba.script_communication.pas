@@ -11,7 +11,7 @@ interface
 
 uses
   classes, sysutils,
-  simba.base, simba.image, simba.process, simba.ipc;
+  simba.base, simba.image, simba.ipc;
 
 type
   TSimbaScriptCommunication = class(TSimbaIPCConnection)
@@ -23,9 +23,9 @@ type
 
     procedure ShowTrayNotification(Title, Message: String; Timeout: Integer);
 
-    function GetSimbaPID: TProcessID;
+    function GetSimbaPID: Integer;
     function GetSimbaTargetWindow: TWindowHandle;
-    function GetSimbaTargetPID: TProcessID;
+    function GetSimbaTargetPID: Integer;
 
     procedure ScriptStateChanged(State: ESimbaScriptState);
     procedure ScriptError(Message: String; Line, Column: Integer; FileName: String);
@@ -87,13 +87,13 @@ begin
   end;
 end;
 
-function TSimbaScriptCommunication.GetSimbaPID: TProcessID;
+function TSimbaScriptCommunication.GetSimbaPID: Integer;
 begin
   Outgoing.BeginMessage('GetSimbaPID', 0);
   try
     Outgoing.Send();
 
-    Outgoing.ReadData(Result, SizeOf(TProcessID));
+    Outgoing.ReadData(Result, SizeOf(Integer));
   finally
     Outgoing.EndMessage();
   end;
@@ -111,13 +111,13 @@ begin
   end;
 end;
 
-function TSimbaScriptCommunication.GetSimbaTargetPID: TProcessID;
+function TSimbaScriptCommunication.GetSimbaTargetPID: Integer;
 begin
   Outgoing.BeginMessage('GetSimbaTargetPID', 0);
   try
     Outgoing.Send();
 
-    Outgoing.ReadData(Result, SizeOf(TProcessID));
+    Outgoing.ReadData(Result, SizeOf(Integer));
   finally
     Outgoing.EndMessage();
   end;

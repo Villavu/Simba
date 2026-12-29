@@ -34,12 +34,12 @@ type
     procedure KeyDown(Key: EKeyCode); virtual; abstract;
     procedure KeyUp(Key: EKeyCode); virtual; abstract;
 
-    function GetProcessStartTime(PID: SizeUInt): TDateTime; virtual; abstract;
-    function GetProcessMemUsage(PID: SizeUInt): Int64; virtual; abstract;
-    function GetProcessPath(PID: SizeUInt): String; virtual; abstract;
-    function IsProcess64Bit(PID: SizeUInt): Boolean; virtual; abstract;
-    function IsProcessRunning(PID: SizeUInt): Boolean; virtual; abstract;
-    procedure TerminateProcess(PID: SizeUInt); virtual; abstract;
+    function GetProcessStartTime(PID: Integer): TDateTime; virtual; abstract;
+    function GetProcessMemUsage(PID: Integer): Int64; virtual; abstract;
+    function GetProcessPath(PID: Integer): String; virtual; abstract;
+    function IsProcess64Bit(PID: Integer): Boolean; virtual; abstract;
+    function IsProcessRunning(PID: Integer): Boolean; virtual; abstract;
+    procedure TerminateProcess(PID: Integer); virtual; abstract;
     procedure SetHandleInheritable(Handle: THandle; Value: Boolean); virtual; abstract;
 
     function IsWindowActive(Window: TWindowHandle): Boolean; virtual; abstract;
@@ -64,14 +64,13 @@ type
     function HighResolutionTime: Double; virtual; abstract;
     function UnixTime: Int64; virtual; abstract;
 
-    procedure OpenDirectory(Path: String); virtual; abstract;
-
     // Not abstract
     procedure PreciseSleep(Milliseconds: Double); virtual;
 
     procedure PlaySound(Path: String); virtual;
     procedure StopSound; virtual;
 
+    procedure OpenDirectory(Path: String); virtual;
     procedure OpenFile(Path: String); virtual;
     procedure OpenURL(URL: String); virtual;
 
@@ -111,6 +110,11 @@ end;
 procedure TSimbaNativeInterface.StopSound;
 begin
   { not critical }
+end;
+
+procedure TSimbaNativeInterface.OpenDirectory(Path: String);
+begin
+  LCLIntf.OpenDocument(IncludeTrailingPathDelimiter(Path));
 end;
 
 procedure TSimbaNativeInterface.OpenFile(Path: String);

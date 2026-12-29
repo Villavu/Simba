@@ -42,7 +42,6 @@ uses
   simba.ide_controller,
   simba.vartype_windowhandle,
   simba.vartype_box,
-  simba.process,
   simba.dialog,
   simba.nativeinterface,
   simba.initializations;
@@ -177,7 +176,7 @@ procedure TSimbaWindowSelector.Pick;
 var
   Selected, WinAtCursor: TWindowHandle;
   Highlighter: TWindowHighlighter;
-  Pid: TProcessID;
+  Pid: Integer;
   Bounds: TBox;
 begin
   Selected := 0;
@@ -206,10 +205,10 @@ begin
       Debug(DEBUG_GREEN);
       DebugLn('Window Selected: %d',  [Selected]);
       DebugLn(' - Dimensions: %dx%d', [Bounds.Width - 1, Bounds.Height - 1]);
-      DebugLn(' - PID: %d (%s)',      [Pid, IfThen(IsProcess64Bit(Pid), '64 bit', '32 bit')]);
+      DebugLn(' - PID: %d (%s)',      [Pid, IfThen(SimbaNativeInterface.IsProcess64Bit(Pid), '64 bit', '32 bit')]);
       DebugLn(' - Title: "%s"',       [Selected.GetTitle()]);
       DebugLn(' - ClassName: "%s"',   [Selected.GetClassName()]);
-      DebugLn(' - Executable: "%s"',  [GetProcessPath(Pid)]);
+      DebugLn(' - Executable: "%s"',  [SimbaNativeInterface.GetProcessPath(Pid)]);
       DebugLn(DEBUG_FOCUS);
 
       SimbaController.WindowSelection := Selected;

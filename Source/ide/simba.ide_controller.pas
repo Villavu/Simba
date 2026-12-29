@@ -19,13 +19,12 @@ uses
   simba.ide_output_components,
   simba.ide_codetools_parser,
   simba.target,
-  simba.image,
-  simba.process;
+  simba.image;
 
 type
   SimbaController = class
   private class var
-    FProcessSelection: TProcessID;
+    FProcessSelection: Integer;
     FWindowSelection: TWindowHandle;
     FTarget: TSimbaTarget;
   public
@@ -56,7 +55,7 @@ type
     class function GetDesktopImage: TSimbaImage; static;
 
     class property WindowSelection: TWindowHandle read FWindowSelection write FWindowSelection;
-    class property ProcessSelection: TProcessID read FProcessSelection write FProcessSelection;
+    class property ProcessSelection: Integer read FProcessSelection write FProcessSelection;
 
     class destructor Destroy;
   end;

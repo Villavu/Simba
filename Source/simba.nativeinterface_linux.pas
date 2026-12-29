@@ -38,12 +38,12 @@ type
     procedure KeyDown(Key: EKeyCode); override;
     procedure KeyUp(Key: EKeyCode); override;
 
-    function GetProcessStartTime(PID: SizeUInt): TDateTime; override;
-    function GetProcessMemUsage(PID: SizeUInt): Int64; override;
-    function GetProcessPath(PID: SizeUInt): String; override;
-    function IsProcess64Bit(PID: SizeUInt): Boolean; override;
-    function IsProcessRunning(PID: SizeUInt): Boolean; override;
-    procedure TerminateProcess(PID: SizeUInt); override;
+    function GetProcessStartTime(PID: Integer): TDateTime; override;
+    function GetProcessMemUsage(PID: Integer): Int64; override;
+    function GetProcessPath(PID: Integer): String; override;
+    function IsProcess64Bit(PID: Integer): Boolean; override;
+    function IsProcessRunning(PID: Integer): Boolean; override;
+    procedure TerminateProcess(PID: Integer); override;
     procedure SetHandleInheritable(Handle: THandle; Value: Boolean); override;
 
     function GetWindows: TWindowHandleArray; override;
@@ -69,15 +69,13 @@ type
     function HighResolutionTime: Double; override;
     function UnixTime: Int64; override;
     procedure PreciseSleep(Milliseconds: Double); override;
-
-    procedure OpenDirectory(Path: String); override;
   end;
 
 implementation
 
 uses
   x, keysym, baseunix, unix, linux, lcltype, ctypes,
-  simba.process, simba.xlib, simba.vartype_windowhandle, simba.vartype_box;
+  simba.xlib, simba.vartype_windowhandle, simba.vartype_box;
 
 const
   _SC_PAGESIZE = 30;
@@ -545,7 +543,7 @@ begin
   SimbaXLib.XSync(False);
 end;
 
-function TSimbaNativeInterface_Linux.GetProcessStartTime(PID: SizeUInt): TDateTime;
+function TSimbaNativeInterface_Linux.GetProcessStartTime(PID: Integer): TDateTime;
 var
   Info: stat;
 begin
@@ -555,7 +553,7 @@ begin
     Result := FileDateToDateTime(Info.st_ctime);
 end;
 
-function TSimbaNativeInterface_Linux.GetProcessMemUsage(PID: SizeUInt): Int64;
+function TSimbaNativeInterface_Linux.GetProcessMemUsage(PID: Integer): Int64;
 var
   List: TStringList;
   Resident, Shared: Int64;
@@ -578,12 +576,12 @@ begin
   end;
 end;
 
-function TSimbaNativeInterface_Linux.GetProcessPath(PID: SizeUInt): String;
+function TSimbaNativeInterface_Linux.GetProcessPath(PID: Integer): String;
 begin
   Result := fpReadLink('/proc/' + IntToStr(PID) + '/exe');
 end;
 
-function TSimbaNativeInterface_Linux.IsProcess64Bit(PID: SizeUInt): Boolean;
+function TSimbaNativeInterface_Linux.IsProcess64Bit(PID: Integer): Boolean;
 var
   Stream: TMemoryStream;
 begin
@@ -605,14 +603,15 @@ begin
   Stream.Free();
 end;
 
-function TSimbaNativeInterface_Linux.IsProcessRunning(PID: SizeUInt): Boolean;
+function TSimbaNativeInterface_Linux.IsProcessRunning(PID: Integer): Boolean;
 begin
-  Result := fpkill(PID, 0) <> 0;
+  Result := (PID > 0) and ((fpkill(PID, 0) = 0) or (fpgeterrno() = ESysEPERM));
 end;
 
-procedure TSimbaNativeInterface_Linux.TerminateProcess(PID: SizeUInt);
+procedure TSimbaNativeInterface_Linux.TerminateProcess(PID: Integer);
 begin
-  fpkill(PID, SIGKILL);
+  if (PID > 0) then // 0 is us, and -1 is everything!
+    fpkill(PID, SIGKILL);
 end;
 
 procedure TSimbaNativeInterface_Linux.SetHandleInheritable(Handle: System.THandle; Value: Boolean); // LCLType has its own THandle
@@ -937,11 +936,6 @@ begin
   timeout.tv_nsec := ns mod NanoSecsPerSec;
 
   fpnanosleep(@timeout, nil);
-end;
-
-procedure TSimbaNativeInterface_Linux.OpenDirectory(Path: String);
-begin
-  RunProcess('xdg-open', [Path]);
 end;
 
 end.

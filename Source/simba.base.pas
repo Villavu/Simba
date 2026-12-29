@@ -214,8 +214,6 @@ type
   TWindowHandle = type UInt64;
   TWindowHandleArray = array of TWindowHandle;
 
-  TProcessID = type Integer;
-  PProcessID = ^TProcessID;
   PWindowHandle = ^TWindowHandle;
   PWindowHandleArray = ^TWindowHandleArray;
 

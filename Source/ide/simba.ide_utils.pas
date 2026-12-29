@@ -14,7 +14,7 @@ uses
   simba.base;
 
 function ImageWidthForDPI(DPI: Integer): Integer;
-function RunDump(FileName: String; Commands: TStringArray): TStringList;
+function RunDump(FileName: String; Command: String): String;
 
 type
   TApplicationHelper = class helper for TApplication
@@ -56,37 +56,33 @@ begin
     Result := 32; // 200% +
 end;
 
-function RunDump(FileName: String; Commands: TStringArray): TStringList;
+// Dumps in another process, as a plugin could crash or hang. Only done again if FileName changes
+function RunDump(FileName: String; Command: String): String;
 var
-  DumpFileName, Output: String;
+  DumpFileName: String;
+  Process: TSimbaProcess;
 begin
   DumpFileName := SimbaEnv.DumpsPath + TSimbaFile.FileHash(FileName);
 
-  Result := TStringList.Create();
-  Result.LineBreak := #0;
-
-  try
-    if FileExists(DumpFileName) then
-      Result.LoadFromFile(DumpFileName)
-    else
-    begin
-      try
-        if not RunProcessTimeout(Application.ExeName, Commands + [DumpFileName], 5000, Output) then
-          SimbaException('Timed out');
-
-        Result.LoadFromFile(DumpFileName);
-      except
-        on E: Exception do
-          if (Output <> '') then
-            SimbaException(E.Message + ': ' + Output)
-          else
-            SimbaException(E.Message);
+  if not FileExists(DumpFileName) then
+  begin
+    Process := TSimbaProcess.Create(Application.ExeName, [Command, DumpFileName]);
+    try
+      Process.Piped := True;
+      Process.Start();
+      if not Process.WaitFor(5000) then
+      begin
+        Process.Terminate();
+        SimbaException('Timed out: ' + Process.Read() + Process.ReadError());
       end;
+      if (Process.ExitCode <> 0) then
+        SimbaException('Failed: ' + Process.Read() + Process.ReadError());
+    finally
+      Process.Free();
     end;
-  except
-    Result.Free();
-    raise;
   end;
+
+  Result := TSimbaFile.FileRead(DumpFileName);
 end;
 
 function TApplicationHelper.RunInThreadAndWait(Proc: TProcedureNested): String;

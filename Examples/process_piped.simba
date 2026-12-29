@@ -1,0 +1,24 @@
+// With Piped a script can read what a program prints.
+
+const
+  COUNT = {$IFDEF WINDOWS}'-n'{$ELSE}'-c'{$ENDIF};
+
+var
+  Process: TProcess;
+  Line: String;
+begin
+  Process := new TProcess('ping', [COUNT, '4', '127.0.0.1']);
+  Process.Piped := True;
+  Process.Start();
+
+  // Print each line as soon as the program does
+  Line := Process.ReadUntil(#10);
+  while (Line <> '') do // empty when the program has finished
+  begin
+    WriteLn('> ', Line.Trim());
+    Line := Process.ReadUntil(#10);
+  end;
+
+  WriteLn('Errors: ', Process.ReadError());
+  WriteLn('Exit code: ', Process.ExitCode);
+end.

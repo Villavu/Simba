@@ -22,7 +22,7 @@ implementation
 uses
   simba.ide_codetools_insight,
   simba.threading,
-  simba.initializations, simba.ide_utils, simba.env, simba.ide_events;
+  simba.initializations, simba.ide_utils, simba.ide_events, simba.vartype_string;
 
 procedure DoCreate;
 
@@ -46,34 +46,23 @@ procedure DoCreate;
 
   procedure SetupBaseParsers;
   var
-    List: TStringList;
-    I: Integer;
+    Section: String;
     Parser: TCodeParser;
   begin
-    List := nil;
-
     try
-      List := RunDump(Application.ExeName, ['--dumpcompiler']);
-
-      for I := 0 to List.Count - 1 do
+      for Section in RunDump(Application.ExeName, '--dumpcompiler').Split(#0) do
       begin
-        if (List.Names[I] = '') then
-          Continue;
-
         Parser := TCodeParser.Create();
         Parser.SourceType := EParserSourceType.SIMBA;
-        Parser.SetScript(List.ValueFromIndex[I], List.Names[I]);
+        Parser.SetScript(Section.After('='), Section.Before('='));
         Parser.Run();
 
         TCodeinsight.AddBaseParser(Parser);
       end;
     except
       on E: Exception do
-        DebugLn('[TSimbaForm.SetupCodeTools]: ' + E.ToString());
+        DebugLn('[Codetools]: Failed to dump the compiler: ' + E.Message);
     end;
-
-    if (List <> nil) then
-      List.Free();
   end;
 
 begin

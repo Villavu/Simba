@@ -39,12 +39,12 @@ type
     procedure KeyDown(Key: EKeyCode); override;
     procedure KeyUp(Key: EKeyCode); override;
 
-    function GetProcessStartTime(PID: SizeUInt): TDateTime; override;
-    function GetProcessMemUsage(PID: SizeUInt): Int64; override;
-    function GetProcessPath(PID: SizeUInt): String; override;
-    function IsProcess64Bit(PID: SizeUInt): Boolean; override;
-    function IsProcessRunning(PID: SizeUInt): Boolean; override;
-    procedure TerminateProcess(PID: SizeUInt); override;
+    function GetProcessStartTime(PID: Integer): TDateTime; override;
+    function GetProcessMemUsage(PID: Integer): Int64; override;
+    function GetProcessPath(PID: Integer): String; override;
+    function IsProcess64Bit(PID: Integer): Boolean; override;
+    function IsProcessRunning(PID: Integer): Boolean; override;
+    procedure TerminateProcess(PID: Integer); override;
     procedure SetHandleInheritable(Handle: THandle; Value: Boolean); override;
 
     function GetWindows: TWindowHandleArray; override;
@@ -71,8 +71,6 @@ type
     function UnixTime: Int64; override;
     procedure PreciseSleep(Milliseconds: Double); override;
 
-    procedure OpenDirectory(Path: String); override;
-
     procedure PlaySound(Path: String); override;
     procedure StopSound; override;
   end;
@@ -81,7 +79,7 @@ implementation
 
 uses
   windows, jwapsapi, dwmapi, multimon, mmsystem,
-  simba.process, simba.vartype_windowhandle, simba.vartype_box;
+  simba.vartype_windowhandle, simba.vartype_box;
 
 type
   MONITOR_DPI_TYPE = (
@@ -498,7 +496,7 @@ begin
   SendInput(1, @Input, SizeOf(Input));
 end;
 
-function TSimbaNativeInterface_Windows.GetProcessStartTime(PID: SizeUInt): TDateTime;
+function TSimbaNativeInterface_Windows.GetProcessStartTime(PID: Integer): TDateTime;
 var
   CreationTime, ExitTime, KernelTime, UserTime: TFileTime;
   FileTime: TFileTime;
@@ -517,7 +515,7 @@ begin
   CloseHandle(Handle);
 end;
 
-function TSimbaNativeInterface_Windows.GetProcessMemUsage(PID: SizeUInt): Int64;
+function TSimbaNativeInterface_Windows.GetProcessMemUsage(PID: Integer): Int64;
 var
   Handle: THandle;
   pmcEx: PROCESS_MEMORY_COUNTERS_EX;
@@ -538,9 +536,9 @@ begin
   CloseHandle(Handle);
 end;
 
-function TSimbaNativeInterface_Windows.GetProcessPath(PID: SizeUInt): String;
+function TSimbaNativeInterface_Windows.GetProcessPath(PID: Integer): String;
 var
-  Buffer: array[1..MAX_PATH] of Char;
+  Buffer: array[1..MAX_PATH] of WideChar;
   BufferSize: UInt32 = MAX_PATH;
   Handle: THandle;
 begin
@@ -549,14 +547,14 @@ begin
   Handle := OpenProcess(SYNCHRONIZE or PROCESS_QUERY_LIMITED_INFORMATION, False, PID);
   if (Handle > 0) then
   begin
-    if QueryFullProcessImageNameA(Handle, 0, @Buffer[1], @BufferSize) then
-      Result := Copy(Buffer, 1, BufferSize);
+    if QueryFullProcessImageNameW(Handle, 0, @Buffer[1], @BufferSize) then
+      Result := UTF8Encode(UnicodeString(PWideChar(@Buffer[1])));
 
     CloseHandle(Handle);
   end;
 end;
 
-function TSimbaNativeInterface_Windows.IsProcess64Bit(PID: SizeUInt): Boolean;
+function TSimbaNativeInterface_Windows.IsProcess64Bit(PID: Integer): Boolean;
 const
   PROCESSOR_ARCHITECTURE_AMD64 = 9;
 var
@@ -580,7 +578,7 @@ begin
   end;
 end;
 
-function TSimbaNativeInterface_Windows.IsProcessRunning(PID: SizeUInt): Boolean;
+function TSimbaNativeInterface_Windows.IsProcessRunning(PID: Integer): Boolean;
 var
   Handle: THandle;
   ExitCode: UInt32;
@@ -594,7 +592,7 @@ begin
   CloseHandle(Handle);
 end;
 
-procedure TSimbaNativeInterface_Windows.TerminateProcess(PID: SizeUInt);
+procedure TSimbaNativeInterface_Windows.TerminateProcess(PID: Integer);
 var
   Handle: THandle;
 begin
@@ -602,7 +600,7 @@ begin
   if (Handle = 0) then
     Exit;
 
-  Windows.TerminateProcess(Handle, 0);
+  Windows.TerminateProcess(Handle, 1); // the exit code, 0 looks like success
 
   CloseHandle(Handle);
 end;
@@ -878,11 +876,6 @@ begin
   // Only spin if the timer happened to wake early
   while (HighResolutionTime() < Target) do
     ThreadSwitch();
-end;
-
-procedure TSimbaNativeInterface_Windows.OpenDirectory(Path: String);
-begin
-  RunProcess('explorer.exe', ['/root,"' + Path + '"']);
 end;
 
 procedure TSimbaNativeInterface_Windows.PlaySound(Path: String);

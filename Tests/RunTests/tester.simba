@@ -1,6 +1,7 @@
 var
   Files: TStringArray;
-  FileName, Output: String;
+  FileName: String;
+  Process: TScriptProcess;
   Fail, Pass: Integer;
 begin
   Files := DirSearch(DirParent({$macro DIR}), '*.simba');
@@ -10,14 +11,18 @@ begin
   begin
     WriteLn('Testing: ' + PathExtractNameWithoutExt(FileName));
 
-    if RunSimbaScript(FileName, ['--silent=true'], Output) then
+    Process := new TScriptProcess(FileName, ['--silent=true']);
+    Process.Piped := True;
+    Process.Start();
+    Process.WaitFor();
+    if (Process.ExitCode = 0) then
     begin
       WriteLn('Passed');
 
       Inc(Pass);
     end else
     begin
-      WriteLn('Failed "' + Trim(Output) + '"');
+      WriteLn('Failed "' + Trim(Process.Read() + Process.ReadError()) + '"');
 
       Inc(Fail);
     end;

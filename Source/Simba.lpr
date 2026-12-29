@@ -20,7 +20,7 @@ uses
   simba.form_notes, simba.form_settings, simba.form_openexample,
   simba.form_backups, simba.form_findinfiles, simba.form_downloadsimba, simba.form_package,
   simba.form_colorpickhistory,
-  simba.plugin_dump, simba.script_runner,
+  simba.script_plugin, simba.script_runner,
   simba.initializations, simba.ide_analytics, simba.script,
   simba.openssl,
   simba.ide_colorpicker, simba.ide_windowselector, simba.ide_areaselector,
@@ -86,9 +86,9 @@ begin
 
   if Application.HasOption('dumpplugin') then
   begin
-    with DumpPlugin(Application.GetOptionValue('dumpplugin')) do
+    with TSimbaScriptPlugin.Create(Application.GetOptionValue('dumpplugin')) do
     try
-      SaveToFile(Application.Params[Application.ParamCount]);
+      Dump(Application.Params[Application.ParamCount]);
     finally
       Free();
     end;
